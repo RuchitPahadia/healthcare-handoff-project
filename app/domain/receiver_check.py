@@ -43,8 +43,9 @@ _FORMS = {CHOICE: {"option_id"}, NAME: {"text"}, DOSE: {"amount", "unit"},
 # the kinds that can be asked by name, as ``answers`` calls them
 _NAMED = {MEDICATION: answers.MEDICATION, ALLERGY: answers.ALLERGY, PENDING_TEST: answers.TEST}
 _LOCAL_TIME = "%Y-%m-%dT%H:%M"
-# set to 1 only if the registered test says so: a short handoff then gets one more question
-EXTRA_WHEN_SHORT = 0
+# one more exact question on a handoff with fewer than two medicines or allergies. Set to 1
+# after the registered run missed its target (Amendment 2, experiments/results/typed.md)
+EXTRA_WHEN_SHORT = 1
 
 NOT_SURE = "I am not sure"
 NOT_RECORDED = "Not recorded"

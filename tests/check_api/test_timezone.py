@@ -79,9 +79,10 @@ def test_a_time_shown_in_one_zone_is_not_asked_again_in_another(seed):
     missed = SimpleNamespace(
         fact_ref="items[t]", kind="PENDING_TEST", field="due_date", prompt="When is it due?",
         is_correct=False, source_line=receiver_check.source_line(view(), "items[t]"))
-    # two questions, and two exact ones that are not the time
+    # two questions, and exact ones enough that are not the time
     stable = view(illness_severity="STABLE", allergy_status="HAS_ALLERGIES",
-                  facts=(FactView("a", "ALLERGY", {"substance": "Latex"}),))
+                  facts=(FactView("a", "ALLERGY", {"substance": "Latex"}),
+                         FactView("m", "MEDICATION", {"drug": "Furosemide", "action": "STOP"})))
     seen = receiver_check.shown_text([missed], stable, IST)
     planned = receiver_check.build_check(stable, Random(seed), shown=seen, zone=IST)
     due = "25 Dec 2026, 10:41 UTC+05:30"

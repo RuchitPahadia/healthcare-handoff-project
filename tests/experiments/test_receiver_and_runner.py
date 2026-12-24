@@ -20,7 +20,9 @@ from experiments.stats import ROOT
 def test_views_have_exactly_n_askable_facts(n, severity):
     for built in e3.build(5, n, severity, 25):
         assert len(rc.askable_facts(built["view"])) == n
-        assert len(built["asked"]) == min(rc.budget(built["view"]), n)
+        facts = min(rc.budget(built["view"]), n)
+        # a short handoff gets one more question, about another fact or one of these
+        assert facts <= len(built["asked"]) <= len(built["state"].questions) <= facts + 1
 
 
 def test_which_wrong_option_is_picked_changes_nothing():
@@ -128,7 +130,7 @@ def test_restarting_at_every_miss_under_the_old_and_present_rules(tmp_path):
         # typed answers cannot be guessed, so only a memory of the lines shown gets there
         assert rows["old", "guess", n]["passed_within"]["100"]["rate"] < 0.45
         old, now = rows["old", "guess_and_remember", n], rows["present", "guess_and_remember", n]
-        assert old["b"] == 2
+        assert 2 <= old["b"] < 3  # facts asked about; short handoffs may have a third
         shares = [old["passed_within"][str(k)]["rate"] for k in restart.CHECKS]
         assert shares == sorted(shares) and shares[-1] > 0.9  # free restarts: nearly always
         # present rules: three checks and no more

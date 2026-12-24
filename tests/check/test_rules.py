@@ -633,7 +633,9 @@ def test_a_line_that_names_a_drug_comes_after_the_question_for_it():
 
 @pytest.mark.parametrize("dose,line", [("500 mg", "give 0.5 g again"),
                                        ("0.5 g", "give 500 mg again")])
-def test_the_same_dose_in_another_unit_is_known_as_shown(dose, line):
+def test_the_same_dose_in_another_unit_is_known_as_shown(monkeypatch, dose, line):
+    # one more question would have nothing else to ask here
+    monkeypatch.setattr(rc, "EXTRA_WHEN_SHORT", 0)
     view = one_fact("MEDICATION", drug="Zorblax", action="START", dose=dose)
     named = [("facts[f1]", "drug")]  # so that the dose would be asked
 
@@ -807,6 +809,11 @@ def leaks(planned, zone):
             if (earlier.answer_type == later.answer_type == "TIME"
                     and abs(earlier.due - later.due) <= timedelta(minutes=30)):
                 continue
+            # the one more question of a short handoff: its line comes only after a miss on
+            # the first one about this fact, and then the check has failed already
+            if later.fact_ref == earlier.fact_ref and later is planned[-1] and exact(earlier):
+                assert not answers_by(earlier.prompt, later, zone)
+                continue
             another = later.prompt.startswith("Name another") and earlier.answer_type == "NAME"
             lines = [a.source_line for a in earlier.accepted] \
                 if earlier.prompt.startswith("Name another") else [earlier.source_line]
@@ -832,8 +839,9 @@ def test_later_checks_keep_every_rule(zone):
             if exact_facts(view) >= 2:
                 assert sum(map(exact, planned)) >= 2, (seed, number)
             lead = [q.kind in ("MEDICATION", "ALLERGY") for q in planned]
-            # later, two exact questions not yet answered on screen may leave no place
-            if number == 0 or any(lead):
+            # later, two exact questions not yet answered on screen may leave no place, and
+            # the one more question of a short handoff comes last
+            if number == 0 or any(lead[:rc.budget(view)]):
                 assert lead[0], (seed, number)
             assert not leaks(planned, zone), (seed, number)
             while (q := rc.next_question(state)) is not None:

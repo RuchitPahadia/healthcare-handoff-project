@@ -53,8 +53,12 @@ def test_shape_and_counts(view, seed):
     planned = rc.build_check(view, random.Random(seed))
     askable = rc.askable_facts(view)
     assert {"illness_severity", "allergy_status", "follow_up_deadline"} <= {f.ref for f in askable}
-    assert 2 <= len(planned) <= rc.budget(view)
-    assert len({q.fact_ref for q in planned}) == len(planned)
+    # with fewer than two medicines or allergies one more, which may be about the same fact
+    short = sum(f.kind in ("MEDICATION", "ALLERGY") for f in askable) < 2
+    assert 2 <= len(planned) <= rc.budget(view) + short
+    asked = [q.fact_ref for q in planned]
+    assert len(set(asked)) == len(asked) or (
+        short and len(set(asked[:-1])) == len(asked) - 1 and exact(planned[-1]))
     assert {q.fact_ref for q in planned} <= {f.ref for f in askable}
     all_questions = every(planned)
     ids = [q.id for q in all_questions] + [o.id for q in all_questions for o in q.options]

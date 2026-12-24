@@ -271,3 +271,66 @@ test('search is typed without losing a letter, and asked for once the typing sto
   await expect(page.getByRole('heading', { name: 'Synthetic Patient Two' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Synthetic Patient One' })).toHaveCount(0)
 })
+
+test('a slow machine loses no letter, also when a filter is clicked straight after', async ({
+  page,
+  context,
+}) => {
+  await app.signIn(context, 'doctor1')
+  const slow = async (rate: number) => {
+    const cdp = await context.newCDPSession(page)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate })
+  }
+  const typed = 'Synthetic Patient Two, typed without any pause at all'
+
+  for (const path of ['/patients', '/handoffs']) {
+    await page.goto(app.url + path)
+    await settled(page)
+    await slow(6)
+    const box = page.getByRole('searchbox')
+    await box.pressSequentially(typed, { delay: 0 })
+    await settled(page)
+    await expect(box).toHaveValue(typed)
+    await slow(1)
+  }
+
+  await page.goto(`${app.url}/handoffs`)
+  await settled(page)
+  await slow(6)
+  const box = page.getByRole('searchbox')
+  await box.pressSequentially('Synthetic Patient', { delay: 0 })
+  await page.getByRole('button', { name: 'Sent by me' }).click()
+  await expect(page).toHaveURL(/filter=sent/)
+  await settled(page)
+  await expect(box).toHaveValue('Synthetic Patient')
+  await expect(page).toHaveURL(/q=Synthetic(\+|%20)Patient/)
+  await slow(1)
+
+  // Back brings the box along.
+  await page.goBack()
+  await expect(page).not.toHaveURL(/filter=sent/)
+  await page.getByRole('link', { name: 'Handoffs' }).first().click()
+  await expect(box).toHaveValue('')
+})
+
+test('a list that did not all come says so, without a wrong number', async ({ page, context }) => {
+  await app.signIn(context, 'doctor1')
+  // As if there were 100 more of the sent ones, and not one draft among those that came.
+  await page.route(/\/api\/handoffs\?.*role=sender/, async (route) => {
+    const answer = await route.fetch()
+    const body = (await answer.json()) as { total: number; items: { status: string }[] }
+    body.items = body.items.filter((h) => h.status === 'PENDING_REVIEW')
+    body.total = body.items.length + 100
+    await route.fulfill({ response: answer, json: body })
+  })
+  // Something sent and waiting, whatever the tests before have accepted.
+  await sentHandoff(app, 'doctor1', 'nurse', {})
+  await page.goto(app.url)
+
+  const sent = page.getByRole('region', { name: 'Sent, not accepted yet' })
+  await expect(sent).toContainText('Not all are listed here.')
+  await expect(sent).not.toContainText('there are')
+  await expect(sent.getByRole('link', { name: 'All sent by me' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Your drafts' })).toHaveCount(0)
+  await expect(page.getByText('Some of your drafts may not be listed here.')).toBeVisible()
+})

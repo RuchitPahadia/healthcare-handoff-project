@@ -76,7 +76,8 @@ export const HandoffsPage: React.FC = () => {
     const next = new URLSearchParams(params)
     // Anything but turning the page starts again at the first one.
     next.delete('offset')
-    for (const [key, value] of Object.entries(changes)) {
+    // The box may be a key ahead of the address.
+    for (const [key, value] of Object.entries({ q: text, ...changes })) {
       if (value) next.set(key, value)
       else next.delete(key)
     }

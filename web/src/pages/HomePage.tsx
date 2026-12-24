@@ -31,16 +31,17 @@ async function load(): Promise<HomeData> {
   return { waiting, escalated, mine, tasks }
 }
 
-/** Under a section whose list did not all come. */
-const NotAll: React.FC<{ total: number; to: string; label: string }> = ({ total, to, label }) =>
-  total > 0 && (
-    <p className="mt-1 text-sm text-muted">
-      Not all are listed here: there are {total}.{' '}
-      <Link to={to} className="link inline-flex min-h-11 items-center">
-        {label}
-      </Link>
-    </p>
-  )
+/** Where a list did not all come. */
+const NotAll: React.FC<{ text: string; to: string; label: string }> = ({ text, to, label }) => (
+  <p className="mt-1 text-sm text-muted">
+    {text}{' '}
+    <Link to={to} className="link inline-flex min-h-11 items-center">
+      {label}
+    </Link>
+  </p>
+)
+
+const notAll = (total: number) => `Not all are listed here: there are ${total}.`
 
 const Section: React.FC<{ title: string; children: React.ReactNode; after?: React.ReactNode }> = ({
   title,
@@ -153,11 +154,13 @@ export const HomePage: React.FC = () => {
         <Section
           title="Waiting for you to accept"
           after={
-            <NotAll
-              total={view.more.waiting}
-              to="/handoffs?filter=waiting"
-              label="All waiting for you"
-            />
+            view.more.waiting > 0 && (
+              <NotAll
+                text={notAll(view.more.waiting)}
+                to="/handoffs?filter=waiting"
+                label="All waiting for you"
+              />
+            )
           }
         >
           {view.waiting.map((handoff, index) => (
@@ -175,11 +178,13 @@ export const HomePage: React.FC = () => {
         <Section
           title="Escalated"
           after={
-            <NotAll
-              total={view.more.escalated}
-              to="/handoffs?filter=escalated"
-              label="All escalated handoffs"
-            />
+            view.more.escalated > 0 && (
+              <NotAll
+                text={notAll(view.more.escalated)}
+                to="/handoffs?filter=escalated"
+                label="All escalated handoffs"
+              />
+            )
           }
         >
           {view.escalated.map((handoff) => (
@@ -218,15 +223,7 @@ export const HomePage: React.FC = () => {
       )}
 
       {view && view.returned.length > 0 && (
-        <Section
-          title="Returned to you"
-          // With drafts below, the note is under those.
-          after={
-            !view.drafts.length && (
-              <NotAll total={view.more.mine} to="/handoffs" label="All handoffs" />
-            )
-          }
-        >
+        <Section title="Returned to you">
           {view.returned.map((handoff) => (
             <HandoffRow
               key={handoff.id}
@@ -242,7 +239,13 @@ export const HomePage: React.FC = () => {
         <Section
           title="Sent, not accepted yet"
           after={
-            <NotAll total={view.more.mine} to="/handoffs?filter=sent" label="All sent by me" />
+            view.more.mine > 0 && (
+              <NotAll
+                text="Not all are listed here."
+                to="/handoffs?filter=sent"
+                label="All sent by me"
+              />
+            )
           }
         >
           {view.sent.map((handoff) => (
@@ -267,10 +270,7 @@ export const HomePage: React.FC = () => {
       )}
 
       {view && view.drafts.length > 0 && (
-        <Section
-          title="Your drafts"
-          after={<NotAll total={view.more.mine} to="/handoffs" label="All handoffs" />}
-        >
+        <Section title="Your drafts">
           {view.drafts.map((handoff) => (
             <HandoffRow
               key={handoff.id}
@@ -280,6 +280,15 @@ export const HomePage: React.FC = () => {
             />
           ))}
         </Section>
+      )}
+
+      {/* Outside the sections: every row that came may have been a sent one. */}
+      {view && view.more.mine > 0 && (
+        <NotAll
+          text="Some of your drafts may not be listed here."
+          to="/handoffs"
+          label="All handoffs"
+        />
       )}
     </Layout>
   )

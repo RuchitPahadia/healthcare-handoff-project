@@ -528,6 +528,9 @@ def cell(job: tuple) -> dict:
             for measure in MEASURES:
                 if measure == "first_failure" and attacker not in ("restart", "lists"):
                     continue
+                if (attacker, measure) == ("restart", "single"):  # without a restart it is attacker 3
+                    rows[measure] = result["attackers"]["best"][measure]
+                    continue
                 n = everything if measure == "all" else single
                 with seeded("typed", attacker, measure):
                     won = sum(attack(app, ids[i], worlds[i], learned, attacker, measure,

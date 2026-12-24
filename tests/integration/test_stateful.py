@@ -32,11 +32,12 @@ from app.main import app
 from app.models.audit_log import AuditLog
 from app.models.handoff import Handoff
 from app.models.handoff_item import HandoffItem, ItemStatusEnum
-from app.models.receiver_check import CheckStatusEnum, ReceiverCheck, ReceiverCheckQuestion
+from app.models.receiver_check import CheckStatusEnum, ReceiverCheck
 from app.models.user import RoleEnum, User
 from app.services import check_service
 from app.utils import create_access_token
 from tests import helpers
+from tests.check_api.conftest import right_body, wrong_body
 from tests.integration.common import FACTS
 
 LONG = os.environ.get("HANDOFF_STATEFUL") == "long"
@@ -316,13 +317,11 @@ class Ward(RuleBasedStateMachine):
         who = "receiver"
         with self.sessions() as db:
             owner = db.get(ReceiverCheck, check["id"]).receiver_id
-            question = db.get(ReceiverCheckQuestion, check["question"]["id"])
-            option = next(o["id"] for o in question.options
-                          if (o["id"] == question.correct_option_id) == right)
+            sent = (right_body if right else wrong_body)(db, check["question"]["id"])
         who = self.names[owner]
         response = self.call(
             who, "POST", f"/checks/{check['id']}/answers",
-            {"question_id": question.id, "option_id": option},
+            sent,
             lambda body: None if body["check"]["status"] == "OPEN" else custody.FinishCheck(
                 self.ids[who], body["check"]["status"] == "PASSED"))
         return response.json()["check"] if response.status_code == 200 else None

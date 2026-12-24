@@ -1,8 +1,13 @@
 """Receiver check: plan questions about a handoff, take answers, decide pass or fail.
 
 Pure. The random generator is passed in (use ``random.SystemRandom()`` in the service).
-No function needs the clock. All wrong options, and the follow-up of every question,
-are fixed when the check is built, so answering needs neither the view nor a generator.
+No function needs the clock. All wrong options, every answer that counts, and the
+follow-up of every question are fixed when the check is built, so answering needs neither
+the view nor a generator.
+
+A question is answered by choosing one of four options, or exactly: by typing a name or a
+dose, entering a time, or choosing a person (Amendment 2 in docs/EVALUATION.md). Typed
+answers are marked by ``app.domain.answers``.
 
 A service stores the records of ``records(state)`` as rows and rebuilds the state with
 ``restore(rows)``.
@@ -10,12 +15,14 @@ A service stores the records of ``records(state)`` as rows and rebuilds the stat
 
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone, tzinfo
 from functools import lru_cache
 from random import Random
 from typing import Callable, Iterable, List, Optional, Sequence, Tuple
 
+from app.domain import answers
 from app.domain import check_pools as pools
 from app.domain.types import (
     ALLERGY, CONTINGENCY, HAS_ALLERGIES, MEDICATION, NONE_KNOWN, STABLE, UNKNOWN, UNSTABLE,
@@ -28,6 +35,16 @@ ALLERGY_STATUS = "ALLERGY_STATUS"
 DEADLINE = "DEADLINE"
 HIGH_RISK_KINDS = (ALLERGY, MEDICATION, CONTINGENCY, PENDING_TEST)
 ALWAYS_KINDS = (ILLNESS_SEVERITY, ALLERGY_STATUS, DEADLINE)
+
+# what the receiver enters: ``Question.answer_type``
+CHOICE, NAME, DOSE, TIME, PERSON = "CHOICE", "NAME", "DOSE", "TIME", "PERSON"
+_FORMS = {CHOICE: {"option_id"}, NAME: {"text"}, DOSE: {"amount", "unit"},
+          TIME: {"local_time"}, PERSON: {"user_id"}}
+# the kinds that can be asked by name, as ``answers`` calls them
+_NAMED = {MEDICATION: answers.MEDICATION, ALLERGY: answers.ALLERGY, PENDING_TEST: answers.TEST}
+_LOCAL_TIME = "%Y-%m-%dT%H:%M"
+# set to 1 only if the registered test says so: a short handoff then gets one more question
+EXTRA_WHEN_SHORT = 0
 
 NOT_SURE = "I am not sure"
 NOT_RECORDED = "Not recorded"
@@ -64,29 +81,52 @@ class Option:
 
 
 @dataclass(frozen=True)
+class Accepted:
+    """One fact that makes a typed answer true."""
+    ref: str
+    text: str
+    source_line: str
+
+
+@dataclass(frozen=True)
+class Entry:
+    """What the receiver entered: the fields of one form, or ``not_sure``."""
+    option_id: Optional[str] = None
+    text: Optional[str] = None
+    amount: Optional[str] = None
+    unit: Optional[str] = None
+    local_time: object = None  # a naive datetime, or text such as "2026-12-25T10:41"
+    user_id: Optional[str] = None
+    not_sure: bool = False
+
+
+@dataclass(frozen=True)
 class Question:
     id: str
     fact_ref: str
     kind: str
     field: str
     prompt: str
-    options: Tuple[Option, ...]
-    correct_option_id: str
-    source_line: str
+    options: Tuple[Option, ...]  # empty unless CHOICE
+    correct_option_id: Optional[str]
+    source_line: str  # after a miss, the line that was shown
     is_follow_up: bool = False
-    selected_option_id: Optional[str] = None
+    answer_type: str = CHOICE
+    accepted: Tuple[Accepted, ...] = ()  # typed questions: the own fact first
+    due: Optional[datetime] = None  # TIME: naive UTC
+    person_id: Optional[str] = None  # PERSON
+    entry: Optional[Entry] = None
+    is_correct: Optional[bool] = None
     follow_up: Optional["Question"] = None
 
     @property
     def answered(self) -> bool:
-        return self.selected_option_id is not None
-
-    @property
-    def is_correct(self) -> Optional[bool]:
-        return self.selected_option_id == self.correct_option_id if self.answered else None
+        return self.entry is not None
 
     @property
     def correct_text(self) -> str:
+        if self.answer_type != CHOICE:
+            return self.accepted[0].text
         return next(o.text for o in self.options if o.id == self.correct_option_id)
 
 
@@ -202,11 +242,6 @@ def format_datetime(value: datetime, zone: tzinfo = timezone.utc) -> str:
         hours, rest = divmod(abs(minutes), 60)
         offset = f"{'-' if minutes < 0 else '+'}{hours:02d}:{rest:02d}"
     return f"{_format_date(local)}, {local:%H:%M} UTC{offset}"
-
-
-def _zone_name(zone: tzinfo) -> str:
-    name = getattr(zone, "key", "UTC")
-    return name if name == "UTC" else f"{name} time"
 
 
 def _format_date(value: datetime) -> str:
@@ -359,52 +394,6 @@ def _from_pool(rng: Random, pool: Sequence[str], correct: str, blob: str,
     return None if chosen is None else [_match_case(c, correct) for c in chosen]
 
 
-def _number(value: float) -> str:
-    return f"{value:.6f}".rstrip("0").rstrip(".")
-
-
-def _wrong_doses(rng: Random, correct: str, true_doses: Sequence[str],
-                 blob: str) -> Optional[List[str]]:
-    parsed = parse_dose(correct)
-    if parsed is None or not 0.001 <= parsed[0] <= 1e6:
-        return None
-    amount, space, written, unit = parsed
-    taken = {_dose_key(amount, unit)}
-    for text in true_doses:
-        other = parse_dose(text)
-        if other:
-            taken.add(_dose_key(other[0], other[3]))
-    for number, found in re.findall(r"(\d+(?:\.\d+)?)\s*(mg|mcg|g|units|ml|mmol)\b", blob,
-                                    re.IGNORECASE):
-        taken.add(_dose_key(float(number), found.lower()))
-
-    def usable(values):
-        return [v for v in values
-                if _number(v) != "0" and _dose_key(v, unit) not in taken]
-
-    values = usable(v for v in pools.DOSE_LADDERS[unit] if amount / 8 <= v <= amount * 8)
-    if len(values) < 3:
-        values = usable(amount * f for f in (0.25, 0.5, 1.5, 2, 3, 4, 5, 6, 8, 10))
-    lower = sorted(v for v in values if v < amount)
-    higher = sorted(v for v in values if v > amount)
-    ranks = [k for k in range(4) if k <= len(lower) and 3 - k <= len(higher)]
-    if not ranks:
-        return None
-    k = rng.choice(ranks)  # four neighbouring strengths
-    chosen = lower[len(lower) - k:] + higher[:3 - k]
-    return [f"{_number(v)}{space}{_inflect(written, unit, v)}" for v in chosen]
-
-
-def _inflect(written: str, unit: str, amount: float) -> str:
-    """"1 tablet", "2 tablets": the unit must not give the right answer away."""
-    if unit not in ("tablets", "puffs", "units"):
-        return written
-    word = unit[:-1] if amount == 1 else unit
-    if written.isupper():
-        return word.upper()
-    return word.capitalize() if written[:1].isupper() else word
-
-
 _THRESHOLD = re.compile(r"(?<![\w./:-])\d+(?:\.\d+)?(?![\w:-]|\.\d)")
 
 
@@ -471,42 +460,15 @@ def _wrong_coded(rng: Random, table: dict, groups, correct: str,
     return None if chosen is None else [_match_case(c, correct) for c in chosen]
 
 
+def _minute(value: datetime) -> datetime:
+    return value.replace(second=0, microsecond=0)
+
+
 def _shift(base: datetime, delta: timedelta) -> Optional[datetime]:
     try:
         return base + delta
     except OverflowError:
         return None
-
-
-def _minute(value: datetime) -> datetime:
-    return value.replace(second=0, microsecond=0)
-
-
-def _wrong_times(rng: Random, base: datetime, steps: Sequence[timedelta], render,
-                 true_values: Sequence[datetime] = (),
-                 key=_minute) -> Optional[List[str]]:
-    """Four evenly spaced values with the right one at a random place, so all fit alike.
-
-    Values are compared by ``key``, never as written: which ones are offered must not
-    depend on the zone they are written in.
-    """
-    taken = {key(v) for v in true_values} | {key(base)}
-    ranks = rng.sample(range(4), 4)
-    steps = rng.sample(list(steps), len(steps))
-    for rank in ranks:
-        for step in steps:
-            values = [_shift(base, step * (i - rank)) for i in range(4) if i != rank]
-            if any(v is None for v in values):
-                continue
-            if not taken & {key(v) for v in values}:
-                return [render(v) for v in values]
-    return None
-
-
-# every pair differs by at least 2 hours
-_HOUR_STEPS = tuple(timedelta(hours=h) for h in (2, 3, 4, 6))
-# never one day apart: the reader's local date must not be among the wrong ones
-_DAY_STEPS = tuple(timedelta(days=d) for d in (2, 3, 4))
 
 
 # ---------------------------------------------------------------- questions
@@ -517,21 +479,85 @@ def _fields(view: HandoffView, fact: AskableFact) -> List[str]:
     if fact.kind == ALLERGY_STATUS:
         return ["status", "count"]
     if fact.kind == DEADLINE:
-        return ["due", "date"]
+        return ["due"]
     if fact.kind == MEDICATION:
-        return ["drug", "action", "dose", "route", "frequency"]
+        return ["drug", "action", "dose", "route", "frequency", "reason"]
     if fact.kind == ALLERGY:
         return ["substance", "reaction", "severity"]
     if fact.kind == CONTINGENCY:
         return ["condition", "action"]
-    if view.receiver_id and _find(view, fact.ref).owner_id == view.receiver_id:
-        return ["title", "due_date"]  # they took it themselves after an earlier accept
     return ["title", "due_date", "owner"]
+
+
+@dataclass(frozen=True)
+class _Typed:
+    """A question answered exactly, before it has an id."""
+    answer_type: str
+    prompt: str
+    accepted: Tuple[Accepted, ...]
+    due: Optional[datetime] = None
+    person_id: Optional[str] = None
+
+
+def _askable(field: str, written: str) -> bool:
+    """Can be asked by name, and what is written passes as its own answer."""
+    return answers.askable_name(field, written) and answers.same_name(field, written, written)
+
+
+def _named(view: HandoffView, ref: str, field: str, records: Sequence,
+           value, zone: tzinfo) -> Tuple[Accepted, ...]:
+    """Every record whose name can be typed, the one ``ref`` points at first."""
+    prefix = "items" if ref.startswith("items[") else "facts"
+    found = []
+    for record in sorted(records, key=lambda r: f"{prefix}[{r.id}]" != ref):
+        other = f"{prefix}[{record.id}]"
+        found.append(Accepted(other, value(record), source_line(view, other, field, zone)))
+    return tuple(found)
+
+
+def _exact(view: HandoffView, ref: str, field: str, answer_type: str, prompt: str, text: str,
+           zone: tzinfo, due: Optional[datetime] = None,
+           person_id: Optional[str] = None) -> _Typed:
+    """A typed question with one fact behind it."""
+    fact = Accepted(ref, text, source_line(view, ref, field, zone))
+    return _Typed(answer_type, prompt, (fact,), due, person_id)
+
+
+def _time(view: HandoffView, ref: str, field: str, prompt: str, due: datetime,
+          zone: tzinfo) -> Optional[_Typed]:
+    """None for a time at the edge of the calendar, which could not be entered."""
+    entered = _local(due, zone).replace(tzinfo=None, second=0, microsecond=0)
+    if not answers.same_time(due, entered, zone):
+        return None
+    return _exact(view, ref, field, TIME, prompt, format_datetime(due, zone), zone, due=due)
+
+
+_CHANGES = {"Start": "to be started", "Stop": "to be stopped",
+            "Increase dose": "to have its dose increased",
+            "Decrease dose": "to have its dose decreased", "Hold": "to be held"}
+
+
+def _by_reason(view: HandoffView, record: FactView, zone: tzinfo) -> Optional[_Typed]:
+    """"Which medication is to be started because of ...?", unless the reason names one."""
+    reason = _value(record, "reason").rstrip(". ")
+    peers = _facts(view, MEDICATION)
+    if not reason or not _askable(answers.MEDICATION, _value(record, "drug")) or any(
+            contains(reason, _value(f, "drug"))
+            or _names(reason, answers.MEDICATION, _value(f, "drug")) for f in peers):
+        return None
+    same = [f for f in peers if _action(f) == _action(record)
+            and normalise(_value(f, "reason").rstrip(". ")) == normalise(reason)
+            and _askable(answers.MEDICATION, _value(f, "drug"))]
+    accepted = _named(view, f"facts[{record.id}]", "reason", same,
+                      lambda f: _value(f, "drug"), zone)
+    prompt = f"Which medication is {_CHANGES[_action(record)]} because of \"{reason}\"?"
+    return _Typed(NAME, prompt, accepted)
 
 
 def _draft(view: HandoffView, fact: AskableFact, field: str, rng: Random, blob: str,
            zone: tzinfo):
-    """(prompt, correct text, three wrong texts), or None if this cannot be asked."""
+    """(prompt, correct text, three wrong texts), a ``_Typed``, or None if this cannot
+    be asked."""
     if fact.kind == ILLNESS_SEVERITY:
         if field == "priority":
             correct = PRIORITY_LABELS.get(view.priority)
@@ -561,72 +587,56 @@ def _draft(view: HandoffView, fact: AskableFact, field: str, rng: Random, blob: 
 
     if fact.kind == DEADLINE:
         due = view.follow_up_deadline
-        # the zone by name: the offset on the day would hint at which side of a clock
-        # change the answer is
-        prompt = ("When is the follow-up deadline?" if field == "due"
-                  else f"On which date ({_zone_name(zone)}) does the follow-up fall due?")
+        prompt = "When is the follow-up deadline?"
         if due is None:
-            wrong = (["Within 6 hours", "Within 12 hours", "Within 24 hours"] if field == "due"
-                     else ["Today", "Tomorrow", "In 2 days"])
-            return prompt, NOT_RECORDED, wrong
-        if field == "due":
-            render, steps, key = (lambda v: format_datetime(v, zone)), _HOUR_STEPS, _minute
-        else:  # whole days on the local calendar, so that a clock change cannot uneven them
-            due = _local(due, zone).replace(tzinfo=None)
-            render, steps, key = _format_date, _DAY_STEPS, datetime.date
-        wrong = _wrong_times(rng, due, steps, render, key=key)
-        return None if wrong is None else (prompt, render(due), wrong)
+            return prompt, NOT_RECORDED, ["Within 6 hours", "Within 12 hours",
+                                          "Within 24 hours"]
+        return _time(view, fact.ref, field, prompt, due, zone)
 
     record = _find(view, fact.ref)
     if fact.kind == PENDING_TEST:
         title = _clean(record.title)
         same = [t for t in view.tasks if normalise(t.title or "") == normalise(title)]
         if field == "title":
-            wrong = _from_pool(rng, pools.TESTS, title, blob)
-            return None if wrong is None else (
-                "Which of these tests is still pending?", title, wrong)
-        if field == "due_date":
-            if record.due_date is None:
+            if not _askable(answers.TEST, title):
                 return None
-            wrong = _wrong_times(rng, record.due_date, _HOUR_STEPS,
-                                 lambda v: format_datetime(v, zone),
-                                 [t.due_date for t in same if t.due_date])
-            return None if wrong is None else (
-                f"When is the pending test \"{title}\" due?",
-                format_datetime(record.due_date, zone), wrong)
+            tests = [t for t in _pending_tests(view) if _askable(answers.TEST, _clean(t.title))]
+            return _Typed(NAME, "Which test is still pending?", _named(
+                view, fact.ref, field, tests, lambda t: _clean(t.title), zone))
+        # one answer only: two tests of this name that differ cannot be told apart
+        if field == "due_date":
+            if record.due_date is None or len(
+                    {_minute(t.due_date) for t in same if t.due_date}) > 1:
+                return None
+            return _time(view, fact.ref, field, f"When is the pending test \"{title}\" due?",
+                         record.due_date, zone)
         owner = _clean(record.owner_label)
-        if not owner:
+        if (not owner or not record.owner_id or not record.owner_active
+                or record.owner_id == view.receiver_id  # they took it after an earlier accept
+                or any(t.owner_id not in (None, record.owner_id) for t in same)):
             return None
-        taken = {normalise(owner)} | {normalise(t.owner_label or "") for t in same}
-        others = {}
-        for label in map(_clean, view.staff_labels):
-            if label and normalise(label) not in taken:
-                others.setdefault(normalise(label), label)
-        wrong = _pick(rng, list(others.values()), owner)
-        return None if wrong is None else (
-            f"Who owns the pending test \"{title}\"?", owner, wrong)
+        return _exact(view, fact.ref, field, PERSON, f"Who owns the pending test \"{title}\"?",
+                      owner, zone, person_id=record.owner_id)
 
     peers = _facts(view, fact.kind)
-    correct = _action(record) if (fact.kind, field) == (MEDICATION, "action") \
-        else _value(record, field)
-
     if fact.kind == MEDICATION:
+        if field == "reason":
+            return _by_reason(view, record, zone)
         drug = _value(record, "drug")
         same = [f for f in peers if normalise(_value(f, "drug")) == normalise(drug)]
         if field != "drug" and len({normalise(_action(f) if field == "action"
                                               else _value(f, field)) for f in same}) > 1:
             return None
-        parsed = parse_dose(correct) if field == "dose" else None
-        if parsed and 0.001 <= parsed[0] <= 1e6:  # "05 mg", "5.0 mg", "1,000 mg"
-            correct = f"{_number(parsed[0])}{parsed[1]}{parsed[2]}"
+        correct = _action(record) if field == "action" else _value(record, field)
         stopped = _action(record) in ("Stop", "Hold")
         if field == "drug":
-            phrase = {"Start": "to be started", "Stop": "to be stopped",
-                      "Increase dose": "to have its dose increased",
-                      "Decrease dose": "to have its dose decreased",
-                      "Hold": "to be held"}[_action(record)]
+            prompt = f"Which medication is {_CHANGES[_action(record)]}?"
+            if _askable(answers.MEDICATION, drug):
+                started = [f for f in peers if _action(f) == _action(record)
+                           and _askable(answers.MEDICATION, _value(f, "drug"))]
+                return _Typed(NAME, prompt, _named(
+                    view, fact.ref, field, started, lambda f: _value(f, "drug"), zone))
             wrong = _from_pool(rng, pools.DRUGS, correct, blob)
-            prompt = f"Which medication is {phrase}?"
         elif field == "action":
             true = {_action(f) for f in same}
             wrong = rng.sample([v for v in ACTION_LABELS.values() if v not in true], 3) \
@@ -635,8 +645,10 @@ def _draft(view: HandoffView, fact: AskableFact, field: str, rng: Random, blob: 
         elif not correct:
             return None
         elif field == "dose":
-            wrong = _wrong_doses(rng, correct, [_value(f, "dose") for f in same], blob)
-            prompt = f"What dose of {drug} is written?"
+            if not answers.askable_dose(correct):
+                return None
+            return _exact(view, fact.ref, field, DOSE, f"What dose of {drug} is written?",
+                          correct, zone)
         else:
             table, groups = ((_ROUTE_INDEX, pools.ROUTES) if field == "route"
                              else (_FREQUENCY_INDEX, pools.FREQUENCIES))
@@ -650,7 +662,14 @@ def _draft(view: HandoffView, fact: AskableFact, field: str, rng: Random, blob: 
                           else f"How often is {drug} to be given?")
     elif fact.kind == ALLERGY:
         substance = _value(record, "substance")
+        correct = _value(record, field)
         if field == "substance":
+            prompt = "What is this patient recorded as allergic to?"
+            if _askable(answers.ALLERGY, substance):
+                named = [f for f in peers
+                         if _askable(answers.ALLERGY, _value(f, "substance"))]
+                return _Typed(NAME, prompt, _named(
+                    view, fact.ref, field, named, lambda f: _value(f, "substance"), zone))
             # wide, so that a short word is not always among short foods
             wrong = _from_pool(rng, pools.ALLERGENS, correct, blob, nearest=24)
             prompt = "Which of these is recorded as an allergy for this patient?"
@@ -668,6 +687,7 @@ def _draft(view: HandoffView, fact: AskableFact, field: str, rng: Random, blob: 
             wrong = [v for v in options if v != correct] if len(same) == 1 else None
             prompt = f"What severity is recorded for the {substance} allergy?"
     else:
+        correct = _value(record, field)
         related = [_value(f, field) for f in peers]
         if field == "condition":
             wrong = (_wrong_numbers(rng, correct, blob, related)
@@ -696,6 +716,13 @@ def _build(view, fact, field, rng, blob, option_rng: Optional[OptionRng] = None,
                    zone)
     if draft is None:
         return None
+    if isinstance(draft, _Typed):
+        return Question(
+            id=_new_id(rng), fact_ref=fact.ref, kind=fact.kind, field=field,
+            prompt=draft.prompt, options=(), correct_option_id=None,
+            source_line=draft.accepted[0].source_line, is_follow_up=is_follow_up,
+            answer_type=draft.answer_type, accepted=draft.accepted, due=draft.due,
+            person_id=draft.person_id)
     prompt, correct, wrong = draft
     correct, *wrong = [t.rstrip(". ") or t for t in (correct, *wrong)]  # a full stop stands out
     if len({normalise(t) for t in (correct, *wrong, NOT_SURE)}) != 5:
@@ -717,7 +744,6 @@ _POOLED = {
     (ALLERGY, "reaction"): pools.REACTIONS,
     (CONTINGENCY, "condition"): pools.CONDITIONS,
     (CONTINGENCY, "action"): pools.ACTIONS,
-    (PENDING_TEST, "title"): pools.TESTS,
 }
 
 
@@ -729,22 +755,65 @@ def _pool_texts(kind: str, field: str) -> frozenset:
 def _stands_out(question: Question) -> bool:
     """The right answer is the only option that is not in the pool, so whoever knows the
     pools can pick it without having read the handoff."""
+    if question.answer_type != CHOICE:
+        return False
     pool = _pool_texts(question.kind, question.field)
     return (normalise(question.correct_text) not in pool
             and all(normalise(o.text) in pool for o in question.options
                     if o.id != question.correct_option_id and o.text != NOT_SURE))
 
 
-# ---------------------------------------------------------------- planning
+# ---------------------------------------------------------------- what a text gives away
+
+_ACTION_WORDS = {"started": "Start", "stopped": "Stop", "increased": "Increase dose",
+                 "decreased": "Decrease dose", "held": "Hold"}
+_DOSES_IN = re.compile(r"([0-9][0-9.,]*)\s*(micrograms?|mcg|µg|μg|mg|g|units?|ml|mmol|puffs?|"
+                       r"tablets?)(?![a-z])", re.IGNORECASE)
+_ANOTHER = "Name another "
+
+
+@lru_cache(maxsize=8192)
+def _name_words(field: str, text: str) -> str:
+    return f" {' '.join(answers._words(field, answers._plain(text)))} "
+
+
+def _names(text: str, field: str, written: str) -> bool:
+    """Whether the text holds this name as a receiver would type it, under any listed name."""
+    words = _name_words(field, text)
+    return any(f" {' '.join(name)} " in words
+               for part in answers._written_parts(field, written)
+               for name in (part, *answers._table(field).get("".join(part), ())))
+
+
+@lru_cache(maxsize=1024)
+def _times_near(due: datetime, zone: tzinfo) -> Tuple[str, ...]:
+    """Every written time that would pass as ``due``."""
+    near = (_shift(_minute(due), timedelta(minutes=m)) for m in range(-30, 31))
+    return tuple(format_datetime(t, zone) for t in near if t is not None)
+
+
+def _says(text: str, question: Question, zone: tzinfo) -> bool:
+    """Whether somebody who has read ``text`` can answer the question."""
+    if question.answer_type == NAME:
+        return any(contains(text, a.text) or _names(text, _NAMED[question.kind], a.text)
+                   for a in question.accepted)
+    if contains(text, question.correct_text):
+        return True
+    if question.answer_type == DOSE:  # "0.5 g" gives "500 mg" away
+        return any(answers.same_dose(question.correct_text, amount.rstrip(".,"), unit)
+                   for amount, unit in _DOSES_IN.findall(text))
+    if question.answer_type == TIME:
+        return any(contains(text, t) for t in _times_near(question.due, zone))
+    return False
+
 
 def _shown_by_prompt(question: Question) -> str:
     """The prompt, plus what its wording implies."""
-    if question.kind == MEDICATION and question.field == "drug":
-        phrases = {"started": "Start", "stopped": "Stop", "increased": "Increase dose",
-                   "decreased": "Decrease dose", "held": "Hold"}
-        for word, label in phrases.items():
-            if question.prompt.endswith(f"{word}?"):
-                return f"{question.prompt} | {label}"
+    if question.kind == MEDICATION and question.field in ("drug", "reason"):
+        found = re.search(r"is to (?:be|have its dose) (started|stopped|increased|decreased|held)",
+                          question.prompt)
+        if found:
+            return f"{question.prompt} | {_ACTION_WORDS[found[1]]}"
     return question.prompt
 
 
@@ -761,34 +830,127 @@ def shown_text(questions: Iterable, view: Optional[HandoffView] = None,
         parts.append(_shown_by_prompt(question))
         if question.is_correct is False:
             parts.append(question.source_line)
-            if view is not None:
-                parts.append(source_line(view, question.fact_ref, question.field, zone))
+            if view is not None:  # the line shown may be that of another accepted fact
+                ref = next((a.ref for a in getattr(question, "accepted", None) or ()
+                            if a.source_line == question.source_line), question.fact_ref)
+                parts.append(source_line(view, ref, question.field, zone))
     return " | ".join(parts)
 
 
-def _gives_away(question: Question, other: Question) -> bool:
-    return contains(_shown_by_prompt(question), other.correct_text)
+# ---------------------------------------------------------------- planning
+
+def _another(question: Question) -> str:
+    """The prompt for a second name of the kind ``question`` asks for."""
+    if question.kind == ALLERGY:
+        return f"{_ANOTHER}allergy recorded for this patient."
+    if question.kind == PENDING_TEST:
+        return f"{_ANOTHER}test that is still pending."
+    return f"{_ANOTHER}medication that is {question.prompt[len('Which medication is '):-1]}."
 
 
-def _compatible(new: Question, chosen: Sequence[Question]) -> bool:
-    if _gives_away(new, new):
+def _partner(old: Question, new: Question) -> bool:
+    """``new`` asks for another name than ``old`` did, so what ``old`` showed no longer counts."""
+    return (new.prompt.startswith(_ANOTHER) and old.answer_type == NAME
+            and old.field != "reason" and new.prompt == _another(old))
+
+
+def _gives_away(question: Question, other: Question, zone: tzinfo) -> bool:
+    return _says(_shown_by_prompt(question), other, zone)
+
+
+def _lines(question: Question) -> Sequence[str]:
+    """The lines a miss on this question can show."""
+    if question.prompt.startswith(_ANOTHER):
+        return [a.source_line for a in question.accepted]
+    return [question.source_line]
+
+
+def _compatible(new: Question, chosen: Sequence[Question], zone: tzinfo) -> bool:
+    """Whether ``new`` can be asked after ``chosen``, going by the prompts."""
+    if _gives_away(new, new, zone):
         return False
     for old in chosen:
         # an allergy question says that there are allergies
         if {new.kind, old.kind} == {ALLERGY, ALLERGY_STATUS}:
             return False
-        if new.prompt == old.prompt or _gives_away(new, old) or _gives_away(old, new):
+        if new.prompt == old.prompt or _gives_away(old, new, zone):
+            return False
+        # a later prompt may name what was typed before, but not what was chosen from options
+        if old.answer_type == CHOICE and _gives_away(new, old, zone):
             return False
     return True
 
 
-def _source_lines_safe(new: Question, chosen: Sequence[Question]) -> bool:
+def _source_lines_safe(new: Question, chosen: Sequence[Question], zone: tzinfo) -> bool:
     """A line shown after a miss should not answer a question still to come."""
-    return not any(contains(old.source_line, new.correct_text) for old in chosen)
+    return not any(_says(line, new, zone)
+                   for old in chosen if not _partner(old, new) for line in _lines(old))
 
 
-def _ordered(facts: Sequence[AskableFact], asked: dict, rng: Random) -> List[AskableFact]:
-    """High-risk first, one of each kind first, unasked before asked, otherwise random."""
+def _as_another(new: Question, chosen: Sequence[Question]) -> Optional[Question]:
+    """``new`` as it is asked after ``chosen``: "Name another ..." if its name question has
+    been asked already, or None if there is no other name to ask for."""
+    if new.answer_type != NAME or new.field == "reason":
+        return new
+    first = next((q for q in chosen if q.answer_type == NAME and q.prompt == new.prompt), None)
+    if first is None:
+        return new
+    field, own = _NAMED[new.kind], new.accepted[0].text
+    if (answers.same_name(field, first.accepted[0].text, own)
+            # its own name may have been typed already, at a question by reason
+            or any(_NAMED.get(q.kind) == field and q is not first and q.answer_type == NAME
+                   and any(answers.same_name(field, a.text, own) for a in q.accepted)
+                   for q in chosen)
+            or all(_names(first.source_line, field, a.text) for a in new.accepted)):
+        return None
+    return replace(new, prompt=_another(new))
+
+
+def _sequence(questions: Sequence[Question], zone: tzinfo,
+              safe: bool) -> Optional[List[Question]]:
+    """The questions as asked in this order, or None if the order does not work."""
+    chosen: List[Question] = []
+    for draft in questions:
+        question = _as_another(draft, chosen)
+        if (question is None or not _compatible(question, chosen, zone)
+                or (safe and not _source_lines_safe(question, chosen, zone))):
+            return None
+        chosen.append(question)
+    return chosen
+
+
+def _leads(question) -> bool:
+    """Lists show deadlines and tests before a check starts, so these come first."""
+    return question.kind in (MEDICATION, ALLERGY)
+
+
+def _is_exact(question: Question) -> bool:
+    """Counts as one of the two exact questions. A person or a name by reason does not."""
+    return question.answer_type in (NAME, DOSE, TIME) and question.field != "reason"
+
+
+def _two_exact(pool: Sequence[Question], zone: tzinfo, safe: bool) -> Optional[List[Question]]:
+    """The first two of ``pool``, in order of preference, about two facts, that can be asked."""
+    for i, first in enumerate(pool):
+        for second in pool[i + 1:]:
+            if second.fact_ref == first.fact_ref:
+                continue
+            orders = [(first, second)]
+            if _leads(second) or not _leads(first):
+                orders.append((second, first))
+            for order in orders:
+                found = _sequence(order, zone, safe)
+                if found:
+                    return found
+    return None
+
+
+def _ordered(facts: Sequence[AskableFact], asked: dict, rng: Random,
+             taken: Sequence[str] = (), plan_first: bool = False) -> List[AskableFact]:
+    """High-risk first, one of each kind first, unasked before asked, otherwise random.
+
+    ``taken``: the kinds chosen already. ``plan_first``: a contingency goes before all.
+    """
     shuffled = list(facts)
     rng.shuffle(shuffled)
     kinds = list(HIGH_RISK_KINDS + ALWAYS_KINDS)
@@ -796,11 +958,14 @@ def _ordered(facts: Sequence[AskableFact], asked: dict, rng: Random) -> List[Ask
     # asked only when there is no allergy to ask about, so "none" is nearly always right
     kinds.sort(key=lambda k: k == ALLERGY_STATUS)
     shuffled.sort(key=lambda f: asked.get(f.ref, 0))
-    seen: dict = {}
+    seen = Counter(taken)
     keys = {}
     for fact in shuffled:
-        turn = seen[fact.kind] = seen.get(fact.kind, -1) + 1
+        turn = seen[fact.kind]
+        seen[fact.kind] += 1
         high = fact.kind in HIGH_RISK_KINDS
+        if plan_first and fact.kind == CONTINGENCY and turn == 0:
+            turn = -1
         keys[fact.ref] = (0 if high else 1, turn if high else 0,
                           asked.get(fact.ref, 0), kinds.index(fact.kind))
     return sorted(shuffled, key=lambda f: keys[f.ref])
@@ -809,6 +974,16 @@ def _ordered(facts: Sequence[AskableFact], asked: dict, rng: Random) -> List[Ask
 # fields a receiver can often answer unread: the budget shows the severity, the sender owns new
 # tasks, and a drug's route is mostly ordinary clinical knowledge
 _WEAK_FIELDS = {(ILLNESS_SEVERITY, "severity"), (PENDING_TEST, "owner"), (MEDICATION, "route")}
+
+
+def _rank(question: Question) -> int:
+    """Exact, then a name by reason (only where the plain form will not do), then a choice;
+    weak fields last."""
+    if (question.kind, question.field) in _WEAK_FIELDS:
+        return 3
+    if question.field == "reason":
+        return 1
+    return 0 if _is_exact(question) else 2
 
 
 def _field_order(view, fact, asked_fields: dict, rng: Random) -> List[str]:
@@ -824,6 +999,9 @@ def build_check(view: HandoffView, rng: Random,
                 zone: tzinfo = timezone.utc) -> Tuple[Question, ...]:
     """The planned questions, each carrying its follow-up (or None).
 
+    First two exact questions about two facts, medicines and allergies before tests by name
+    and times; the other places go by ``_ordered``.
+
     ``history``: (fact_ref, field) pairs already asked on this content.
     ``option_rng``: a fresh, repeatable generator per question, so that every check offers
     the same texts for it. Without it the right answer is the one that keeps coming back.
@@ -831,66 +1009,147 @@ def build_check(view: HandoffView, rng: Random,
     question it already answers is asked only when the budget cannot be filled otherwise.
     """
     def burnt(question: Question) -> bool:
-        return bool(shown) and contains(shown, question.correct_text)
+        return bool(shown) and _says(shown, question, zone)
 
-    spent: List[Question] = []
-    asked_fields: dict = {}
-    asked: dict = {}
-    for ref, field in history:
-        asked_fields[(ref, field)] = asked_fields.get((ref, field), 0) + 1
-        asked[ref] = asked.get(ref, 0) + 1
+    asked_fields = Counter(history)
+    asked = Counter(ref for ref, _ in asked_fields.elements())
     blob = _blob(view)
-    ordered = _ordered(askable_facts(view), asked, rng)
+    facts = _ordered(askable_facts(view), asked, rng)
+    built = {}
+
+    def drafts(fact: AskableFact) -> List[Question]:
+        """Every question this fact allows, the preferred first."""
+        if fact.ref not in built:
+            found = [_build(view, fact, field, rng, blob, option_rng, zone=zone)
+                     for field in _field_order(view, fact, asked_fields, rng)]
+            built[fact.ref] = sorted(filter(None, found), key=lambda q: (
+                asked_fields[(fact.ref, q.field)], _rank(q)))
+        return built[fact.ref]
+
+    exact = [q for fact in facts for q in drafts(fact) if _is_exact(q)]
+    turn = {fact.ref: i for i, fact in enumerate(rng.sample(facts, len(facts)))}
+    # medicines and allergies, then tests by name, then times; within each, unasked first
+    exact.sort(key=lambda q: (0 if _leads(q) else 1 if q.answer_type == NAME else 2,
+                              asked[q.fact_ref], turn[q.fact_ref],
+                              asked_fields[(q.fact_ref, q.field)], q.answer_type == DOSE))
+
     limit = budget(view)
     chosen: List[Question] = []
-    for fact in ordered:
-        if len(chosen) >= limit:
+    # a question already answered on screen is better than only one exact question
+    for allowed, safe in ((False, True), (False, False), (True, True), (True, False)):
+        chosen = _two_exact([q for q in exact if allowed or not burnt(q)], zone, safe) or []
+        if chosen:
             break
+    else:
+        chosen = [q for q in exact if not burnt(q) and _compatible(q, (), zone)][:1]
+
+    spent: List[Question] = []
+
+    def pick(fact: AskableFact, before: Sequence[Question]) -> Optional[Question]:
         fallback = telling = None
-        for field in sorted(_field_order(view, fact, asked_fields, rng),
-                            key=lambda f: (asked_fields.get((fact.ref, f), 0),
-                                           (fact.kind, f) in _WEAK_FIELDS)):
-            question = _build(view, fact, field, rng, blob, option_rng, zone=zone)
-            if question is None or not _compatible(question, chosen):
+        for draft in drafts(fact):
+            question = _as_another(draft, before)
+            if question is None or not _compatible(question, before, zone):
                 continue
             if burnt(question):
-                spent.append(question)
+                spent.append(draft)
                 continue
             if _stands_out(question):  # only if the fact has no other question
                 telling = telling or question
                 continue
-            if _source_lines_safe(question, chosen):
+            if _source_lines_safe(question, before, zone):
+                return question
+            fallback = fallback or question
+        # keep the fact in its place even if an earlier line repeats its answer
+        return fallback or telling
+
+    # the first question is about a medicine or an allergy, if a place is left for one
+    if len(chosen) < limit and not any(map(_leads, chosen)):
+        for fact in filter(_leads, facts):
+            question = pick(fact, ())
+            sequence = question and _sequence([question, *chosen], zone, safe=False)
+            if sequence:
+                chosen = sequence
+                break
+
+    refs = {q.fact_ref for q in chosen}
+    kinds = [q.kind for q in chosen]
+    rest = _ordered([f for f in facts if f.ref not in refs], asked, rng, kinds,
+                    plan_first=limit >= 4 and CONTINGENCY not in kinds)
+    held: List[Question] = []
+    for fact in rest:
+        if len(chosen) >= limit:
+            break
+        question = pick(fact, chosen)
+        if question is None:
+            continue
+        # a time or a status that a line shows already gives its place to another fact
+        if (question.kind in ALWAYS_KINDS
+                and not _source_lines_safe(question, chosen, zone)):
+            held.append(question)
+        else:
+            chosen.append(question)
+    for question in held:  # unless there is no other
+        if len(chosen) < limit and _compatible(question, chosen, zone):
+            chosen.append(question)
+    for draft in spent:  # better a question already answered on screen than too few
+        question = _as_another(draft, chosen)
+        if (len(chosen) < limit and question
+                and question.fact_ref not in {q.fact_ref for q in chosen}
+                and _compatible(question, chosen, zone)):
+            chosen.append(question)
+
+    if EXTRA_WHEN_SHORT and len(_facts(view, MEDICATION) + _facts(view, ALLERGY)) < 2:
+        refs = {q.fact_ref for q in chosen}
+        fields = {(q.fact_ref, q.field) for q in chosen}
+        # a fact not asked yet before another field of one, such as the dose after the name
+        for draft in sorted(exact, key=lambda q: (
+                q.fact_ref in refs, burnt(q), not _source_lines_safe(q, chosen, zone))):
+            question = _as_another(draft, chosen)
+            if ((draft.fact_ref, draft.field) not in fields and question
+                    and _compatible(question, chosen, zone)):
                 chosen.append(question)
                 break
-            fallback = fallback or question
-        else:
-            # keep the fact in its place even if an earlier line repeats its answer
-            if fallback or telling:
-                chosen.append(fallback or telling)
-    for question in spent:  # better a question already answered on screen than too few
-        if (len(chosen) < limit and question.fact_ref not in {q.fact_ref for q in chosen}
-                and _compatible(question, chosen)):
-            chosen.append(question)
     if len(chosen) < 2:  # the pass rule is not defined for fewer
         raise CheckError("NOT_ENOUGH_QUESTIONS")
 
-    facts = {f.ref: f for f in ordered}
-    planned = []
-    for question in chosen:
-        others = [q for q in chosen if q is not question]
+    by_ref = {f.ref: f for f in facts}
+    planned: List[Question] = []
+    for i, question in enumerate(chosen):
+        if question.fact_ref in {q.fact_ref for q in planned}:
+            planned.append(question)  # the fact's one follow-up is with its first question
+            continue
+        used = {q.field for q in chosen if q.fact_ref == question.fact_ref}
         options = []
-        for field in _field_order(view, facts[question.fact_ref], asked_fields, rng):
-            if field == question.field:
+        for field in _field_order(view, by_ref[question.fact_ref], asked_fields, rng):
+            if field in used:
                 continue
-            extra = _build(view, facts[question.fact_ref], field, rng, blob, option_rng,
+            extra = _build(view, by_ref[question.fact_ref], field, rng, blob, option_rng,
                            is_follow_up=True, zone=zone)
-            if (extra and not _gives_away(extra, extra)
-                    and not any(_gives_away(extra, q) for q in others)):
+            if extra and _fits_after(extra, question, chosen[:i], chosen[i + 1:], zone):
                 options.append(extra)
-        # best: one that does not repeat the answer just missed
-        options.sort(key=lambda e: (burnt(e), _gives_away(e, question), _stands_out(e)))
+        # best: the quicker kind, then one that does not repeat the answer just missed
+        options.sort(key=lambda e: (burnt(e), e.answer_type != CHOICE,
+                                    _gives_away(e, question, zone), _stands_out(e)))
         planned.append(replace(question, follow_up=options[0] if options else None))
     return tuple(planned)
+
+
+def _fits_after(extra: Question, parent: Question, earlier: Sequence[Question],
+                later: Sequence[Question], zone: tzinfo) -> bool:
+    """Whether ``extra`` can follow a miss on ``parent`` without answering anything else."""
+    if (_gives_away(extra, extra, zone)
+            or extra.prompt in {q.prompt for q in (parent, *earlier, *later)}
+            or any(q.answer_type == CHOICE and _gives_away(extra, q, zone) for q in earlier)):
+        return False
+    for other in later:
+        if other.prompt.startswith(_ANOTHER):  # what the miss showed no longer counts
+            left = tuple(a for a in other.accepted
+                         if not _names(parent.source_line, _NAMED[other.kind], a.text))
+            other = replace(other, accepted=left)
+        if _gives_away(extra, other, zone):
+            return False
+    return True
 
 
 # ---------------------------------------------------------------- answering
@@ -912,7 +1171,8 @@ def restore(stored: Iterable[Question]) -> CheckState:
     """Rebuild a state from stored records; planned ones must be in asking order."""
     stored = list(stored)
     follow_ups = {q.fact_ref: q for q in stored if q.is_follow_up}
-    return CheckState(tuple(replace(q, follow_up=follow_ups.get(q.fact_ref))
+    # popped: of two questions about one fact, the follow-up belongs to the first
+    return CheckState(tuple(replace(q, follow_up=follow_ups.pop(q.fact_ref, None))
                             for q in stored if not q.is_follow_up))
 
 
@@ -925,22 +1185,115 @@ def next_question(state: CheckState) -> Optional[Question]:
     return None
 
 
-def answer(state: CheckState, question_id: str,
-           option_id: str) -> Tuple[CheckState, AnswerOutcome]:
-    """Answer the current question; anything else is rejected."""
+def _not_used(state: CheckState, question: Question) -> Tuple[Accepted, ...]:
+    """The accepted facts of a name question that were neither named rightly nor shown on a
+    source line earlier in this check."""
+    field = _NAMED[question.kind]
+    done = [q for p in state.questions for q in (p, p.follow_up) if q and q.answered]
+    named = [q.entry.text for q in done
+             if q.answer_type == NAME and q.is_correct and _NAMED[q.kind] == field]
+    shown = [q.source_line for q in done if not q.is_correct]
+    return tuple(a for a in question.accepted
+                 if not any(answers.same_name(field, a.text, text) for text in named)
+                 and not any(_names(line, field, a.text) for line in shown))
+
+
+def _read_time(value) -> Optional[datetime]:
+    """A local time without an offset, or None."""
+    if isinstance(value, datetime):
+        return value if value.tzinfo is None else None
+    try:
+        return datetime.strptime(value, _LOCAL_TIME)
+    except (TypeError, ValueError):
+        return None
+
+
+def _check_form(question: Question, entry: Entry) -> None:
+    """Reject what cannot be marked, before and without looking at the right answer."""
+    given = {name for name, value in vars(entry).items()
+             if name != "not_sure" and value is not None}
+    if entry.not_sure:
+        given.add("not_sure")
+    if given != _FORMS[question.answer_type] and not (
+            question.answer_type != CHOICE and given == {"not_sure"}):
+        raise CheckError("WRONG_ANSWER_FORM")
+    if entry.not_sure:
+        return
+    if question.answer_type == CHOICE and entry.option_id not in {o.id for o in question.options}:
+        raise CheckError("UNKNOWN_OPTION")
+    if question.answer_type == DOSE:
+        if answers.read_amount(entry.amount) is None:
+            raise CheckError("UNREADABLE_AMOUNT")
+        if entry.unit not in answers.UNITS:
+            raise CheckError("UNKNOWN_OPTION")
+    if question.answer_type == TIME and _read_time(entry.local_time) is None:
+        raise CheckError("UNKNOWN_OPTION")
+
+
+def _mark(state: CheckState, question: Question, entry: Entry,
+          zone: tzinfo) -> Tuple[bool, str]:
+    """(right, the source line to show if not)."""
+    line, accepted = question.source_line, question.accepted
+    if question.answer_type == NAME:
+        left = _not_used(state, question)
+        line = (left or accepted)[0].source_line
+        if question.prompt.startswith(_ANOTHER):
+            accepted = left or accepted
+    if entry.not_sure:
+        return False, line
+    if question.answer_type == CHOICE:
+        return entry.option_id == question.correct_option_id, line
+    if question.answer_type == NAME:
+        field = _NAMED[question.kind]
+        return any(answers.same_name(field, a.text, entry.text) for a in accepted), line
+    if question.answer_type == DOSE:
+        return answers.same_dose(question.correct_text, entry.amount, entry.unit), line
+    if question.answer_type == TIME:
+        return answers.same_time(question.due, _read_time(entry.local_time), zone), line
+    return entry.user_id == question.person_id, line
+
+
+def answer(state: CheckState, question_id: str, entry: Entry,
+           zone: tzinfo = timezone.utc) -> Tuple[CheckState, AnswerOutcome]:
+    """Answer the current question; anything else is rejected.
+
+    ``zone``: the zone of the check, in which an entered time is read.
+    """
     current = next_question(state)
     if current is None or current.id != question_id:
         raise CheckError("NOT_CURRENT_QUESTION")
-    if option_id not in {o.id for o in current.options}:
-        raise CheckError("UNKNOWN_OPTION")
-    done = replace(current, selected_option_id=option_id)
+    _check_form(current, entry)
+    correct, line = _mark(state, current, entry, zone)
+    done = replace(current, entry=entry, is_correct=correct, source_line=line)
     questions = tuple(
         done if q.id == question_id
         else replace(q, follow_up=done) if q.follow_up and q.follow_up.id == question_id
         else q
         for q in state.questions)
-    correct = done.is_correct
-    return CheckState(questions), AnswerOutcome(correct, None if correct else done.source_line)
+    return CheckState(questions), AnswerOutcome(correct, None if correct else line)
+
+
+def right_entry(question: Question, zone: tzinfo = timezone.utc) -> Entry:
+    """An entry that is right, for tests and experiments: the question's own fact."""
+    if question.answer_type == CHOICE:
+        return Entry(option_id=question.correct_option_id)
+    if question.answer_type == NAME:
+        return Entry(text=question.correct_text)
+    if question.answer_type == DOSE:  # the number as written, not as a float
+        written = question.correct_text.strip()
+        return Entry(amount=re.match(r"[0-9., ]*[0-9]", written).group(),
+                     unit=answers._written_dose(written)[1])
+    if question.answer_type == TIME:
+        local = _local(question.due, zone).replace(tzinfo=None, second=0, microsecond=0)
+        return Entry(local_time=local)
+    return Entry(user_id=question.person_id)
+
+
+def wrong_entry(question: Question) -> Entry:
+    """An entry that is wrong: "not sure", in the form of the question."""
+    if question.answer_type == CHOICE:
+        return Entry(option_id=question.options[-1].id)
+    return Entry(not_sure=True)
 
 
 def passes(asked: int, wrong: int) -> bool:

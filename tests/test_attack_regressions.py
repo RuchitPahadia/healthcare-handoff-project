@@ -5,12 +5,13 @@ import pytest
 from app.models.audit_log import AuditLog
 from app.models.handoff import Handoff
 from app.models.handoff_item import HandoffItem
-from app.models.receiver_check import ReceiverCheck, ReceiverCheckQuestion
+from app.models.receiver_check import ReceiverCheck
 from app.models.user import RoleEnum, User
 from app.repositories.handoff_repo import HandoffRepository
 from app.services.check_service import CheckService
 from app.services.custody_service import CustodyService
 from tests import helpers
+from tests.check_api.conftest import right_body, wrong_body
 from tests.helpers import World
 
 FACTS = [
@@ -39,12 +40,10 @@ def start(world):
 
 def answer(world, check, right=True):
     question = check["question"]
-    world.db.expire_all()
-    good = world.db.get(ReceiverCheckQuestion, question["id"]).correct_option_id
-    pick = good if right else next(o["id"] for o in question["options"] if o["id"] != good)
+    body = right_body if right else wrong_body
     response = world.client.post(
         f"/checks/{check['id']}/answers", headers=world.receiver,
-        json={"question_id": question["id"], "option_id": pick})
+        json=body(world.db, question["id"]))
     assert response.status_code == 200, response.text
     return response.json()["check"]
 
@@ -71,7 +70,8 @@ def seen_by_sender(world):
 # ---------------------------------------------------------------- restarting checks for free
 
 def test_the_same_prompt_always_comes_with_the_same_options(world):
-    """Else the right answer is the one text that keeps coming back."""
+    """Else the right answer is the one text that keeps coming back. A typed question has no
+    options and always asks for the same kind of entry."""
     world.submit()
     offered = {}
     for _ in range(40):
@@ -80,7 +80,7 @@ def test_the_same_prompt_always_comes_with_the_same_options(world):
             break
         check = response.json()
         question = check["question"]
-        texts = frozenset(o["text"] for o in question["options"])
+        texts = (question["answer_type"], frozenset(o["text"] for o in question["options"]))
         offered.setdefault(question["prompt"], set()).add(texts)
         reopen(world, check)
     assert offered

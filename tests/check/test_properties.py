@@ -38,6 +38,15 @@ def every(questions):
     return [q for p in questions for q in (p, p.follow_up) if q]
 
 
+def answers_of(question):
+    """Every text that answers the question."""
+    return [a.text for a in question.accepted] or [question.correct_text]
+
+
+def exact(question):
+    return question.answer_type in ("NAME", "DOSE", "TIME") and question.field != "reason"
+
+
 @SETTINGS
 @given(views(), seeds)
 def test_shape_and_counts(view, seed):
@@ -51,6 +60,17 @@ def test_shape_and_counts(view, seed):
     ids = [q.id for q in all_questions] + [o.id for q in all_questions for o in q.options]
     assert len(set(ids)) == len(ids)
     for q in all_questions:
+        assert q.source_line == rc.source_line(view, q.fact_ref, q.field)
+        assert "\n" not in q.source_line
+        if q.answer_type != "CHOICE":
+            assert q.options == () and q.correct_option_id is None and q.accepted
+            assert q.accepted[0].ref == q.fact_ref
+            assert q.accepted[0].source_line == q.source_line
+            for a in q.accepted:
+                assert a.source_line == rc.source_line(view, a.ref, q.field)
+            assert q.answer_type == "NAME" or len(q.accepted) == 1
+            continue
+        assert q.accepted == ()
         texts = [o.text for o in q.options]
         assert len(texts) == 5 and texts[-1] == "I am not sure"
         assert [o.id for o in q.options].count(q.correct_option_id) == 1
@@ -59,8 +79,6 @@ def test_shape_and_counts(view, seed):
         assert len(set(keys)) == 5 and "  " not in keys
         doses = [grams(t) for t in texts if grams(t) is not None]
         assert len(set(doses)) == len(doses)
-        assert q.source_line == rc.source_line(view, q.fact_ref, q.field)
-        assert "\n" not in q.source_line
     for q in planned:
         if q.follow_up:
             assert q.follow_up.is_follow_up and not q.is_follow_up
@@ -70,9 +88,19 @@ def test_shape_and_counts(view, seed):
 @SETTINGS
 @given(views(), seeds)
 def test_high_risk_facts_come_first(view, seed):
+    """Among those not chosen for being exact."""
     planned = rc.build_check(view, random.Random(seed))
-    high = [q.kind in rc.HIGH_RISK_KINDS for q in planned]
+    high = [q.kind in rc.HIGH_RISK_KINDS for q in planned if not exact(q)]
     assert high == sorted(high, reverse=True)
+
+
+@SETTINGS
+@given(views(), seeds)
+def test_a_medicine_or_allergy_comes_first_among_exact_questions(view, seed):
+    planned = rc.build_check(view, random.Random(seed))
+    lead = [q for q in planned if q.kind in ("MEDICATION", "ALLERGY")]
+    if any(exact(q) for q in lead):
+        assert planned[0] in lead
 
 
 @SETTINGS
@@ -84,7 +112,6 @@ def test_no_wrong_option_is_true_for_the_handoff(view, seed):
     for q in every(rc.build_check(view, random.Random(seed))):
         wrong = [o.text for o in q.options[:4] if o.id != q.correct_option_id]
         fact = next((f for f in view.facts if q.fact_ref == f"facts[{f.id}]"), None)
-        task = next((t for t in view.tasks if q.fact_ref == f"items[{t.id}]"), None)
         pooled = q.field in ("drug", "substance", "reaction", "condition", "title") or (
             q.field == "action" and q.kind == "CONTINGENCY")
         for text in wrong:
@@ -106,56 +133,84 @@ def test_no_wrong_option_is_true_for_the_handoff(view, seed):
                     assert not {"BD", "q12h", "twice daily"} & set(values)
                 if q.field == "route" and words(text).strip() in ("po", "oral"):
                     assert not {"PO", "oral", "by mouth"} & set(values)
-        if task is not None and q.field == "owner":
-            owners = {words(t.owner_label or "") for t in view.tasks
-                      if words(t.title) == words(task.title)}
-            staff = {words(s) for s in view.staff_labels}
-            for text in wrong:
-                assert words(text) in staff and words(text) not in owners
-
-
-def test_owner_question_needs_three_other_people():
-    from app.domain.types import HandoffView, TaskView
-    task = TaskView(id="t", title="Serum potassium", item_type="LAB_TEST",
-                    due_date=datetime(2026, 12, 25, 14), owner_label="dr.a@example.test")
-
-    def fields(staff):
-        view = HandoffView(id="h", summary="x", tasks=(task,), staff_labels=staff)
-        return {q.field for seed in range(80)
-                for q in every(rc.build_check(view, random.Random(seed))) if q.kind == "PENDING_TEST"}
-
-    two = ("dr.a@example.test", "b@x.test", "B@x.test", "c@x.test")
-    assert "owner" not in fields(two)
-    assert "owner" in fields(two + ("d@x.test",))
 
 
 @SETTINGS
 @given(views(), seeds)
-def test_deadline_options_are_two_hours_apart(view, seed):
+def test_only_an_active_owner_who_is_not_the_receiver_is_asked_for(view, seed):
     for q in every(rc.build_check(view, random.Random(seed))):
-        if q.field not in ("due", "due_date", "date"):
+        if q.field != "owner":
             continue
-        found = [o.text for o in q.options[:4] if o.text.endswith("UTC")]
-        stamps = sorted(datetime.strptime(t, "%d %b %Y, %H:%M UTC") for t in found
-                        if int(t.split()[2].rstrip(",")) >= 1000)
-        assert all((b - a).total_seconds() >= 7200 for a, b in zip(stamps, stamps[1:]))
+        task = next(t for t in view.tasks if q.fact_ref == f"items[{t.id}]")
+        assert q.answer_type == "PERSON" and q.person_id == task.owner_id
+        assert task.owner_active and task.owner_id not in (None, view.receiver_id)
+
+
+def test_a_task_with_two_owners_or_two_times_is_not_asked_about_exactly():
+    """Only one answer is accepted, so it must be the only one that could be meant."""
+    from app.domain.types import HandoffView, TaskView
+
+    def task(i, owner, hour):
+        return TaskView(id=f"t{i}", title="Serum potassium", item_type="LAB_TEST",
+                        due_date=datetime(2026, 12, 25, hour), owner_id=owner, owner_label=owner)
+
+    def fields(*tasks):
+        view = HandoffView(id="h", summary="x", tasks=tasks)
+        return {q.field for seed in range(80)
+                for q in every(rc.build_check(view, random.Random(seed))) if q.kind == "PENDING_TEST"}
+
+    assert {"owner", "due_date"} <= fields(task(1, "a", 14), task(2, "a", 14))
+    assert "owner" not in fields(task(1, "a", 14), task(2, "b", 14))
+    assert "due_date" not in fields(task(1, "a", 14), task(2, "a", 20))
+
+
+@SETTINGS
+@given(views(), seeds)
+def test_a_time_question_is_about_the_written_time(view, seed):
+    for q in every(rc.build_check(view, random.Random(seed))):
+        if q.answer_type == "TIME":
+            assert q.correct_text == rc.format_datetime(q.due) and q.correct_text in q.source_line
 
 
 @SETTINGS
 @given(views(), seeds)
 def test_no_prompt_gives_an_answer_away(view, seed):
+    """A later prompt may name what was typed before, never the other way round."""
     planned = rc.build_check(view, random.Random(seed))
-    for q in planned:
-        for other in planned:
-            assert not has(q.prompt, other.correct_text), (q.prompt, other.correct_text)
-    for p in planned:
-        if p.follow_up:
-            assert not has(p.follow_up.prompt, p.follow_up.correct_text)
-            for other in planned:
-                if other is not p:
-                    assert not has(p.follow_up.prompt, other.correct_text)
+    for i, p in enumerate(planned):
+        for j, other in enumerate(planned):
+            # other is still to come (or is p), or p is read after options of other were seen
+            if j >= i or other.answer_type == "CHOICE":
+                for text in answers_of(other):
+                    assert not has(p.prompt, text), (p.prompt, text)
+    for i, p in enumerate(planned):
+        if not p.follow_up:
+            continue
+        assert not any(has(p.follow_up.prompt, t) for t in answers_of(p.follow_up))
+        for j, other in enumerate(planned):
+            if j == i or (j < i and other.answer_type != "CHOICE"):
+                continue
+            left = [t for t in answers_of(other)  # what the miss showed counts no longer
+                    if not (other.prompt.startswith("Name another") and has(p.source_line, t))]
+            assert not any(has(p.follow_up.prompt, t) for t in left)
     kinds = {q.kind for q in planned}
     assert not {"ALLERGY", "ALLERGY_STATUS"} <= kinds
+
+
+@SETTINGS
+@given(views(), seeds, st.lists(st.booleans(), min_size=12, max_size=12))
+def test_right_passes_and_not_sure_fails_in_any_order(view, seed, pattern):
+    state = rc.start(view, random.Random(seed))
+    turns = iter(pattern)
+    given_wrong = False
+    while (q := rc.next_question(state)) is not None:
+        right = next(turns) or q.is_follow_up
+        entry = rc.right_entry(q) if right else rc.wrong_entry(q)
+        state, outcome = rc.answer(state, q.id, entry)
+        assert outcome.correct == right, (q, entry)
+        given_wrong |= not right
+        assert rc.restore(rc.records(state)) == state
+    assert rc.result(state).passed == (not given_wrong)
 
 
 @SETTINGS

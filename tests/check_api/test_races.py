@@ -8,12 +8,13 @@ from sqlalchemy.orm import sessionmaker
 from app.db.base import Base
 from app.db.database import make_engine
 from app.db.unit_of_work import unit_of_work
+from app.domain.receiver_check import Entry
 from app.exceptions import NotCurrentQuestion
 from app.models.handoff import Handoff
 from app.models.receiver_check import ReceiverCheck, ReceiverCheckQuestion
 from app.models.user import RoleEnum, User
 from app.services.check_service import CheckService
-from tests.check_api.conftest import make_handoff
+from tests.check_api.conftest import make_handoff, right_body, wrong_body
 
 SENDER, RECEIVER = "sender-id", "receiver-id"
 
@@ -31,9 +32,9 @@ def sessions(tmp_path):
     engine.dispose()
 
 
-def new_handoff(sessions):
+def new_handoff(sessions, facts=2):
     with sessions() as db:
-        return make_handoff(db, SENDER, RECEIVER)
+        return make_handoff(db, SENDER, RECEIVER, facts)
 
 
 def start(db, handoff_id):
@@ -60,24 +61,43 @@ def both_at_once(*calls):
     return out
 
 
-def options(sessions, question_id):
+def entries(sessions, question_id):
+    """(a right and a wrong entry) for a stored question, as the API would build them."""
     with sessions() as db:
-        row = db.get(ReceiverCheckQuestion, question_id)
-        wrong = next(o["id"] for o in row.options if o["id"] != row.correct_option_id)
-        return row.correct_option_id, wrong
+        bodies = right_body(db, question_id), wrong_body(db, question_id)
+    return tuple(Entry(**{k: v for k, v in body.items() if k != "question_id"})
+                 for body in bodies)
 
 
-def answer(sessions, check_id, question_id, option_id):
+def stored(row) -> Entry:
+    return Entry(**(row.given or {"option_id": row.selected_option_id}))
+
+
+def answer(sessions, check_id, question_id, entry):
     with sessions() as db:
         with unit_of_work(db):
-            return CheckService(db).answer(check_id, RECEIVER, question_id, option_id)
+            return CheckService(db).answer(check_id, RECEIVER, question_id, entry)
 
 
-def test_second_answer_with_stale_objects_is_refused(sessions):
-    handoff_id = new_handoff(sessions)
+def first_of_type(sessions, typed: bool):
+    """A new check whose first question is typed, or a choice reached by answering."""
+    handoff_id = new_handoff(sessions, 4)  # two of its four questions are choices
     with sessions() as db:
         check = start(db, handoff_id)
-    right, wrong = options(sessions, check.question.id)
+    while (check.question.answer_type != "CHOICE") is not typed:
+        right, _wrong = entries(sessions, check.question.id)
+        check = answer(sessions, check.id, check.question.id, right).check
+        if check.question is None:
+            return None
+    return check
+
+
+@pytest.mark.parametrize("typed", [True, False], ids=["typed", "choice"])
+def test_second_answer_with_stale_objects_is_refused(sessions, typed):
+    check = None
+    while check is None:  # which questions a check holds is random
+        check = first_of_type(sessions, typed)
+    right, wrong = entries(sessions, check.question.id)
     with sessions() as late:
         # loaded before the other request answered, and kept in this session
         held = (late.get(ReceiverCheck, check.id),
@@ -88,15 +108,16 @@ def test_second_answer_with_stale_objects_is_refused(sessions):
                 CheckService(late).answer(check.id, RECEIVER, check.question.id, right)
         assert held
     with sessions() as db:
-        assert db.get(ReceiverCheckQuestion, check.question.id).selected_option_id == wrong
+        assert stored(db.get(ReceiverCheckQuestion, check.question.id)) == wrong
 
 
-def test_same_question_answered_at_the_same_moment(sessions):
+@pytest.mark.parametrize("typed", [True, False], ids=["typed", "choice"])
+def test_same_question_answered_at_the_same_moment(sessions, typed):
     for _ in range(10):
-        handoff_id = new_handoff(sessions)
-        with sessions() as db:
-            check = start(db, handoff_id)
-        picks = options(sessions, check.question.id)
+        check = None
+        while check is None:
+            check = first_of_type(sessions, typed)
+        picks = entries(sessions, check.question.id)
         out = both_at_once(*(
             lambda pick=pick: answer(sessions, check.id, check.question.id, pick)
             for pick in picks))
@@ -105,7 +126,8 @@ def test_same_question_answered_at_the_same_moment(sessions):
         won = next(n for n, r in enumerate(out) if not isinstance(r, Exception))
         with sessions() as db:
             row = db.get(ReceiverCheckQuestion, check.question.id)
-            assert row.selected_option_id == picks[won]
+            assert stored(row) == picks[won]
+            assert row.is_correct is (won == 0)
 
 
 def test_two_starts_at_the_same_moment_give_one_check(sessions):
@@ -134,9 +156,9 @@ def test_no_pass_survives_voiding_during_the_final_answer(sessions):
         with sessions() as db:
             check = start(db, handoff_id)
         for _ in range(check.budget - 1):
-            right, _wrong = options(sessions, check.question.id)
+            right, _wrong = entries(sessions, check.question.id)
             check = answer(sessions, check.id, check.question.id, right).check
-        right, _wrong = options(sessions, check.question.id)
+        right, _wrong = entries(sessions, check.question.id)
 
         answered, voided = both_at_once(
             lambda: answer(sessions, check.id, check.question.id, right),

@@ -18,7 +18,7 @@ from app.models.receiver_check import CheckStatusEnum, ReceiverCheck, ReceiverCh
 from app.models.user import RoleEnum, User
 from app.services.people import labels
 from tests import helpers
-from tests.check_api.conftest import correct_option, wrong_option
+from tests.check_api.conftest import right_body, right_texts, wrong_body
 from tests.integration.common import Ward, ok
 
 # every piece of free text in the handoff is made of words that occur nowhere else
@@ -143,9 +143,8 @@ class Scene:
         """The markers and the right answer to every question of every check so far."""
         self.db.expire_all()
         people = {name.casefold() for name in labels(self.db).values()}
-        answers = {
-            next(o["text"] for o in q.options if o["id"] == q.correct_option_id).casefold()
-            for q in self.db.query(ReceiverCheckQuestion)}
+        answers = {text.casefold() for q in self.db.query(ReceiverCheckQuestion)
+                   for text in right_texts(q)}
         # who owns a task is asked by name, and the account list shows those anyway
         return set(MARKERS) | set(ENUM_VALUES) | (answers - people)
 
@@ -273,7 +272,12 @@ def recipes(s: Scene) -> dict:
         # the calls that cannot move the check on; answering is tried afterwards
         ("POST", "/checks/{check_id}/answers"): plain(
             f"{check}/answers", {"question_id": "stale", "option_id": "x"},
-            {"question_id": question["id"], "option_id": "not-an-option"}, {}),
+            {"question_id": question["id"], "option_id": "not-an-option"},
+            # every form, unreadable or in two forms at once: none can be recorded
+            {"question_id": question["id"], "option_id": "x", "text": "Zzz"},
+            {"question_id": question["id"], "amount": "many", "unit": "mg"},
+            {"question_id": question["id"], "local_time": "soon"},
+            {"question_id": question["id"], "user_id": "nobody"}, {}),
         ("POST", "/checks/{check_id}/reopen"): plain("/checks/nothing/reopen"),
     }
 
@@ -354,17 +358,15 @@ def test_answering_shows_only_the_next_question_and_the_missed_line(scene, right
     check = scene.check
     while check["question"] is not None:
         question = check["question"]
-        pick = correct_option if right else wrong_option
-        answered = scene.call("POST", f"/checks/{check['id']}/answers", {
-            "question_id": question["id"], "option_id": pick(scene.db, question["id"])})
+        sent = (right_body if right else wrong_body)(scene.db, question["id"])
+        answered = scene.call("POST", f"/checks/{check['id']}/answers", sent)
         response = ok(answered)
         scene.scan(answered)
         check = response["check"]
         assert bool(response["source_line"]) is not right
         scene.scan(scene.call("GET", f"/checks/{check['id']}"))
         # answering the same question again
-        scene.scan(scene.call("POST", f"/checks/{check['id']}/answers", {
-            "question_id": question["id"], "option_id": question["options"][0]["id"]}))
+        scene.scan(scene.call("POST", f"/checks/{check['id']}/answers", sent))
         if check["question"] is not None:
             scene.scan(scene.call("GET", scene.url))
             scene.scan(scene.call("GET", "/handoffs"))

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.db.unit_of_work import unit_of_work
+from app.domain.receiver_check import Entry
 from app.dependencies import CurrentUser, get_current_user
 from app.schemas.check import (
     AnswerRequest, AnswerResponse, CheckResponse, CheckStartRequest,
@@ -50,8 +51,9 @@ def answer_check(
 ):
     # a wrong answer is a normal response, so it is committed like any other
     with unit_of_work(db):
+        entry = Entry(**request.model_dump(exclude={"question_id"}, exclude_none=True))
         outcome = CheckService(db).answer(
-            check_id, current_user.user_id, request.question_id, request.option_id)
+            check_id, current_user.user_id, request.question_id, entry)
     return outcome
 
 

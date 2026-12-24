@@ -7,6 +7,7 @@ An action a build does not have is None: "not available", never a pass.
 """
 
 import json
+import re
 import uuid
 from datetime import datetime, timedelta
 
@@ -272,15 +273,34 @@ class Final(Stabilised):
             question = check.get("question")
             if check["status"] != "OPEN" or not question:
                 return
-            right = self.query("SELECT correct_option_id FROM receiver_check_questions "
-                               "WHERE id=?", (question["id"],))[0][0]
-            option = right if correct else next(
-                o["id"] for o in question["options"] if o["id"] != right)
             response = self.call(p, "POST", f"/checks/{check['id']}/answers",
-                                 json={"question_id": question["id"], "option_id": option})
+                                 json={"question_id": question["id"],
+                                       **self._entry(question, correct)})
             if response.status_code != 200:
                 return
             check = response.json()["check"]
+
+    def _entry(self, question: dict, correct: bool) -> dict:
+        """The form that answers this question rightly or wrongly. A build without typed
+        answers names no answer type and has the choice form only."""
+        if question.get("answer_type", "CHOICE") == "CHOICE":
+            right = self.query("SELECT correct_option_id FROM receiver_check_questions "
+                               "WHERE id=?", (question["id"],))[0][0]
+            return {"option_id": right if correct else next(
+                o["id"] for o in question["options"] if o["id"] != right)}
+        if not correct:
+            return {"not_sure": True}
+        expected = json.loads(self.query("SELECT expected FROM receiver_check_questions "
+                                         "WHERE id=?", (question["id"],))[0][0])
+        text = expected["accepted"][0]["text"]
+        if question["answer_type"] == "NAME":
+            return {"text": text}
+        if question["answer_type"] == "TIME":  # the harness starts its checks in UTC
+            return {"local_time": expected["due"][:16]}
+        if question["answer_type"] == "PERSON":
+            return {"user_id": expected["person_id"]}
+        amount, unit = re.match(r"\s*([0-9., ]*[0-9])\s*(\S+)", text).groups()
+        return {"amount": amount, "unit": unit}
 
     def do_check_pass(self, hid, p):
         self._finish(hid, p, True)

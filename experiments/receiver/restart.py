@@ -4,7 +4,8 @@
 
 docs/DECISIONS.md (decision 21) quotes a 97.6% pass rate for this attack on a stable patient.
 The simulation behind that figure was not kept, so this script replaces it with one that
-can be rerun. It plays the attack on app/domain/receiver_check.py the way the service builds
+can be rerun. A typed answer cannot be guessed: it is entered only once a source line holds it.
+It plays the attack on app/domain/receiver_check.py the way the service builds
 a check (same wrong options every time, earlier questions and shown text passed on), under
 two rules for closing a check before its end:
 
@@ -29,7 +30,8 @@ from experiments.receiver import e3
 from experiments.stats import MASTER_SEED, meta, rate, show
 
 RULES = ("old", "present")
-STRATEGIES = {"guess": "guess", "guess_and_remember": "guess, then use the source lines shown"}
+STRATEGIES = {"guess": "guess, typed questions left unanswered",
+              "guess_and_remember": "guess, then use the source lines shown"}
 CHECKS = (3, 10, 20, 40, 60, 100)  # the attacker gives up after this many checks
 MAX_FAILED = 3
 QUOTED = 0.976
@@ -40,6 +42,16 @@ def _asked(state: rc.CheckState) -> list:
     current = rc.next_question(state)
     return [q for q in rc.records(state)
             if q.answered or (current is not None and q.id == current.id)]
+
+
+def _enter(question: rc.Question, lines, rng: Random) -> rc.Entry:
+    """An option that a remembered line holds, or any; what must be typed, only from a line."""
+    if question.answer_type != rc.CHOICE:
+        known = any(rc.contains(x, question.correct_text) for x in lines)
+        return rc.right_entry(question) if known else rc.wrong_entry(question)
+    options = question.options[:-1]
+    found = [o for o in options if any(rc.contains(x, o.text) for x in lines)]
+    return rc.Entry(option_id=rng.choice(found or options).id)
 
 
 def attack(view, rule: str, remember: bool, seed: str, limit: int = max(CHECKS)) -> tuple:
@@ -57,10 +69,7 @@ def attack(view, rule: str, remember: bool, seed: str, limit: int = max(CHECKS))
         while question:
             fact_ref = question.fact_ref
             lines = memory.get(fact_ref, ())
-            found = [o for o in question.options[:-1]
-                     if any(rc.contains(x, o.text) for x in lines)]
-            choice = rng.choice(found or question.options[:-1])
-            state, outcome = rc.answer(state, question.id, choice.id)
+            state, outcome = rc.answer(state, question.id, _enter(question, lines, rng))
             question = rc.next_question(state)
             if not outcome.correct:
                 if remember:

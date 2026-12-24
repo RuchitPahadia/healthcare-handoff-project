@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from app.domain import receiver_check
-from app.domain.types import HandoffView, TaskView
+from app.domain.types import FactView, HandoffView, TaskView
 from app.models.handoff_item import HandoffItem, ItemStatusEnum, ItemTypeEnum
 from app.models.receiver_check import ReceiverCheckQuestion
 
@@ -54,32 +54,24 @@ def questions(zone, seed, ref, field, **extra):
 
 @pytest.mark.parametrize("seed", range(20))
 @pytest.mark.parametrize("ref,field", [("follow_up_deadline", "due"), ("items[t]", "due_date")])
-def test_the_same_instants_are_offered_in_every_zone(seed, ref, field):
-    """Or a receiver could reopen in another zone and keep what both lists share."""
-    def instants(zone):
+def test_the_same_instant_is_asked_for_in_every_zone(seed, ref, field):
+    """Or a receiver could reopen in another zone and be asked for another time."""
+    for zone in (timezone.utc, IST, ZoneInfo("Pacific/Kiritimati")):
         built = questions(zone, seed, ref, field)
-        parsed = {}
-        for option in built.options[:4]:
-            text, _, offset = option.text.partition(" UTC")
-            local = datetime.strptime(text, "%d %b %Y, %H:%M")
-            hours, minutes = (offset[1:] or "00:00").split(":")
-            delta = timedelta(hours=int(hours), minutes=int(minutes))
-            parsed[option.id == built.correct_option_id, local - delta] = True
-        return set(parsed)
-
-    utc = instants(timezone.utc)
-    assert instants(IST) == utc
-    assert instants(ZoneInfo("Pacific/Kiritimati")) == utc
-    assert (True, NOW) in utc
+        assert built.due == NOW and built.options == ()
+        state = receiver_check.CheckState((built,))
+        entry = receiver_check.right_entry(built, zone)
+        assert receiver_check.answer(state, built.id, entry, zone)[1].correct
+        # the local time of the zone, not that of another one
+        other = IST if zone is timezone.utc else timezone.utc
+        assert not receiver_check.answer(state, built.id, entry, other)[1].correct
 
 
-def test_the_date_question_uses_the_local_date_and_names_the_zone():
+def test_a_time_question_is_read_on_the_local_date():
     late = datetime(2026, 12, 25, 20, 0)  # already the 26th in India
-    built = questions(IST, 3, "follow_up_deadline", "date", deadline=late)
-    correct = next(o.text for o in built.options if o.id == built.correct_option_id)
-    assert correct == "26 Dec 2026"
-    assert "(Asia/Kolkata time)" in built.prompt
-    assert "(UTC)" in questions(timezone.utc, 3, "follow_up_deadline", "date").prompt
+    built = questions(IST, 3, "follow_up_deadline", "due", deadline=late)
+    assert built.correct_text == "26 Dec 2026, 01:30 UTC+05:30"
+    assert receiver_check.right_entry(built, IST).local_time == datetime(2026, 12, 26, 1, 30)
 
 
 @pytest.mark.parametrize("seed", range(30))
@@ -87,7 +79,9 @@ def test_a_time_shown_in_one_zone_is_not_asked_again_in_another(seed):
     missed = SimpleNamespace(
         fact_ref="items[t]", kind="PENDING_TEST", field="due_date", prompt="When is it due?",
         is_correct=False, source_line=receiver_check.source_line(view(), "items[t]"))
-    stable = view(illness_severity="STABLE")  # two questions, others to choose from
+    # two questions, and two exact ones that are not the time
+    stable = view(illness_severity="STABLE", allergy_status="HAS_ALLERGIES",
+                  facts=(FactView("a", "ALLERGY", {"substance": "Latex"}),))
     seen = receiver_check.shown_text([missed], stable, IST)
     planned = receiver_check.build_check(stable, Random(seed), shown=seen, zone=IST)
     due = "25 Dec 2026, 10:41 UTC+05:30"

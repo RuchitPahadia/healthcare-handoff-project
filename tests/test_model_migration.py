@@ -1,10 +1,15 @@
-"""Migrations 0002 to 0004 on a database that already holds rows."""
+"""Migrations 0002 to 0005 on a database that already holds rows."""
+
+import json
 
 import pytest
 from alembic import command
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
+from app.domain.receiver_check import Entry
+from app.services.check_service import CheckService
 from tests.test_migrations import alembic_config, empty_database, schema_differences  # noqa: F401
 
 # id, status, accepted
@@ -153,3 +158,94 @@ def test_questions_are_dropped_and_their_audit_rows_stay_readable(old_database):
     command.upgrade(alembic_config(), "head")
     assert schema_differences(old_database) == []
     assert len(rows(old_database, "SELECT id, created_by FROM handoffs")) == len(HANDOFFS)
+
+
+OPTIONS = json.dumps([{"id": "yes", "text": "Stable"}, {"id": "no", "text": "I am not sure"}])
+
+
+def add_check(engine, check, handoff, status, answered=0):
+    """A choice check of two questions, as the 0004 code wrote it."""
+    run(engine,
+        "INSERT INTO receiver_checks (id, handoff_id, receiver_id, content_version, status, "
+        "budget, created_at) VALUES (:id, :handoff, 'receiver', 1, :status, 2, :at)",
+        id=check, handoff=handoff, status=status, at=WHEN)
+    for position in range(2):
+        done = position < answered
+        run(engine,
+            "INSERT INTO receiver_check_questions (id, check_id, position, fact_ref, kind, field, "
+            "prompt, options, correct_option_id, is_follow_up, selected_option_id, is_correct, "
+            "source_line, asked_at, answered_at) VALUES (:id, :check, :position, :ref, "
+            "'ILLNESS_SEVERITY', 'severity', 'How ill?', :options, 'yes', 0, :chosen, :right, "
+            "'Illness severity: Stable', :asked, :answered)",
+            id=f"{check}-{position}", check=check, position=position,
+            ref="illness_severity", options=OPTIONS,
+            chosen="yes" if done else None, right=True if done else None,
+            asked=WHEN if position <= answered else None, answered=WHEN if done else None)
+
+
+def answer(engine, check, question, option):
+    with Session(engine, autoflush=False) as db:
+        reply = CheckService(db).answer(check, "receiver", question, Entry(option_id=option))
+        db.commit()
+        return reply
+
+
+def test_checks_from_before_typed_answers_go_on_as_they_were(old_database):
+    command.upgrade(alembic_config(), "0004")
+    add_check(old_database, "open", "pending", "OPEN", answered=1)
+    add_check(old_database, "passed", "accepted", "PASSED", answered=2)
+
+    command.upgrade(alembic_config(), "head")
+
+    assert rows(old_database, "SELECT id, status, timezone FROM receiver_checks") == {
+        "open": ("OPEN", "UTC"), "passed": ("PASSED", "UTC")}
+    assert set(rows(old_database, "SELECT id, answer_type, expected, given FROM "
+                                  "receiver_check_questions").values()) == {("CHOICE", None, None)}
+    reply = answer(old_database, "open", "open-1", "yes")
+    assert reply.correct and reply.check.status == "PASSED"
+    assert schema_differences(old_database) == []
+
+
+def test_downgrade_leaves_rows_the_code_before_typed_answers_can_read(old_database):
+    command.upgrade(alembic_config(), "head")
+    add_check(old_database, "choice", "draft", "OPEN")
+    add_check(old_database, "typed", "pending", "OPEN")
+    add_check(old_database, "passed", "accepted", "PASSED", answered=2)
+    # an open check with one typed question, even one not yet asked, and a finished one
+    typed = ("UPDATE receiver_check_questions SET answer_type = 'NAME', options = '[]', "
+             "correct_option_id = NULL, expected = :expected, selected_option_id = NULL, "
+             "given = :given, is_correct = :right WHERE id = :id")
+    run(old_database, typed, id="typed-1", expected="{}", given=None, right=None)
+    run(old_database, typed, id="passed-0", expected="{}", given='{"text": "Latex"}', right=True)
+    run(old_database, typed, id="passed-1", expected="{}", given='{"not_sure": true}', right=False)
+
+    command.downgrade(alembic_config(), "0004")
+
+    assert rows(old_database, "SELECT id, status, finished_at IS NOT NULL FROM receiver_checks") == {
+        "choice": ("OPEN", 0), "typed": ("VOID", 1), "passed": ("PASSED", 0)}
+    stored = rows(old_database, "SELECT id, options, correct_option_id, selected_option_id "
+                                "FROM receiver_check_questions")
+    assert len(stored) == 6
+    assert stored["typed-0"] == (OPTIONS, "yes", None)  # a choice row is left as it was
+    assert stored["typed-1"] == ("[]", "typed-right", None)
+    assert stored["passed-0"] == ("[]", "typed-right", "typed-right")
+    assert stored["passed-1"] == ("[]", "typed-right", "typed-wrong")
+    (log,) = rows(old_database, "SELECT entity_id, user_id, action, old_values, new_values "
+                                "FROM audit_logs WHERE entity_type = 'RECEIVER_CHECK'").items()
+    assert log[0] == "typed" and log[1][:2] == (None, "CHECK_VOID")
+    assert json.loads(log[1][2]) == {"status": "OPEN"}
+    assert json.loads(log[1][3]) == {
+        "status": "VOID", "handoff_id": "pending", "content_version": 1}
+    columns = {c["name"] for c in inspect(old_database).get_columns("receiver_check_questions")}
+    assert not columns & {"answer_type", "expected", "given"}
+
+    # the index that allows one open check is still only about open ones
+    with pytest.raises(IntegrityError):
+        add_check(old_database, "second", "draft", "OPEN")
+    add_check_row = ("INSERT INTO receiver_checks (id, handoff_id, receiver_id, content_version, "
+                     "status, budget, created_at) VALUES ('old', 'draft', 'receiver', 1, "
+                     "'FAILED', 2, :at)")
+    run(old_database, add_check_row, at=WHEN)
+
+    command.upgrade(alembic_config(), "head")
+    assert schema_differences(old_database) == []

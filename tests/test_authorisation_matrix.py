@@ -160,6 +160,7 @@ MATRIX = {
     ("POST", "/handoffs"):               (row(401, 403, 403, 201, 201, 403, 201, 401), DRAFT),
     ("GET", "/handoffs"):                (signed_in(200), DRAFT),
     ("GET", H):                          (row(401, 403, 403, 200, 200, 403, 200, 401), DRAFT),
+    ("GET", H + "/history"):             (row(401, 403, 403, 200, 200, 403, 200, 401), DRAFT),
     ("PATCH", H):                        (row(401, 403, 403, 200, 403, 403, 403, 401), DRAFT),
     ("POST", H + "/readiness-check"):    (row(401, 403, 403, 200, 200, 403, 200, 401), DRAFT),
     ("POST", H + "/submit"):             (row(401, 403, 403, 200, 403, 403, 403, 401), DRAFT),

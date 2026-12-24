@@ -168,6 +168,8 @@ def recipes(s: Scene) -> dict:
         ("GET", "/handoffs"): plain("/handoffs") + plain("/handoffs?status=PENDING_REVIEW")
         + plain(f"/handoffs?patient_id={s.ward.patient_id}") + plain("/handoffs?status=no"),
         ("GET", "/handoffs/{handoff_id}"): plain(h) + plain("/handoffs/nothing"),
+        ("GET", "/handoffs/{handoff_id}/history"): plain(f"{h}/history")
+        + plain("/handoffs/nothing/history"),
         ("PATCH", "/handoffs/{handoff_id}"): plain(
             h, {}, {"priority": "LOW"}, {**stale, "priority": "LOW"}, {"facts": None}),
         ("POST", "/handoffs/{handoff_id}/readiness-check"): plain(f"{h}/readiness-check"),

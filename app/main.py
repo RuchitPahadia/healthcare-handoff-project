@@ -18,6 +18,7 @@ from app.middleware import BodyLimit
 from app.auth.routes import router as auth_router
 from app.api.v1.patients import router as patients_router
 from app.api.v1.handoffs import router as handoffs_router
+from app.api.v1.history import router as history_router
 from app.api.v1.items import router as items_router
 from app.api.v1.users import router as users_router
 from app.api.v1.checks import router as checks_router
@@ -142,6 +143,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(patients_router)
     app.include_router(handoffs_router)
+    app.include_router(history_router)
     app.include_router(items_router)
     app.include_router(users_router)
     app.include_router(checks_router)

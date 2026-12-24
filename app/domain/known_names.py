@@ -33,8 +33,8 @@ piperacillin-tazobactam | tazocin | zosyn | pip-taz | piptaz
 ceftriaxone | rocephin | monocef
 cefalexin | cephalexin | keflex
 meropenem | meronem | merrem
-vancomycin | vancocin
-gentamicin | gentamycin | genticin
+vancomycin | vancocin | vancomycin hydrochloride
+gentamicin | gentamycin | genticin | gentamicin sulfate
 metronidazole | flagyl
 azithromycin | zithromax | azithral
 clarithromycin | klaricid | klacid | biaxin
@@ -45,7 +45,7 @@ flucloxacillin | floxapen
 phenoxymethylpenicillin | penicillin v
 benzylpenicillin | penicillin g
 co-trimoxazole | septrin | bactrim | trimethoprim sulfamethoxazole
-ciprofloxacin | ciproxin | cipro | ciplox
+ciprofloxacin | ciproxin | cipro | ciplox | ciprofloxacin hydrochloride
 levofloxacin | levaquin | tavanic
 linezolid | zyvox
 fluconazole | diflucan
@@ -55,23 +55,23 @@ furosemide | frusemide | lasix
 bumetanide | burinex
 spironolactone | aldactone
 bendroflumethiazide | bendrofluazide
-amlodipine | norvasc | istin | amlong
+amlodipine | norvasc | istin | amlong | amlodipine besilate | amlodipine besylate
 lisinopril | zestril | prinivil
 ramipril | tritace | altace | cardace
 losartan | cozaar | losar
-bisoprolol | concor | cardicor
-labetalol | trandate
+bisoprolol | concor | cardicor | bisoprolol fumarate
+labetalol | trandate | labetalol hydrochloride
 metoprolol | lopressor | betaloc
 digoxin | lanoxin
 amiodarone | cordarone
 glyceryl trinitrate | gtn | nitroglycerin
-atorvastatin | lipitor | atorva
+atorvastatin | lipitor | atorva | atorvastatin calcium
 simvastatin | zocor
-warfarin | coumadin | marevan
+warfarin | coumadin | marevan | warfarin sodium
 apixaban | eliquis
 rivaroxaban | xarelto
 dabigatran | pradaxa
-enoxaparin | clexane | lovenox
+enoxaparin | clexane | lovenox | enoxaparin sodium
 dalteparin | fragmin
 fondaparinux | arixtra
 clopidogrel | plavix | clopilet
@@ -79,29 +79,29 @@ ticagrelor | brilique | brilinta
 omeprazole | losec | prilosec | omez
 pantoprazole | protonix | pantocid | pan
 lansoprazole | zoton | prevacid
-ondansetron | zofran | emeset
+ondansetron | zofran | emeset | ondansetron hydrochloride
 metoclopramide | maxolon | reglan | primperan | perinorm
 prochlorperazine | stemetil
 cyclizine | valoid
 domperidone | motilium
 lactulose | duphalac
 senna | sennosides | senokot
-salbutamol | albuterol | ventolin | asthalin | proair
+salbutamol | albuterol | ventolin | asthalin | proair | salbutamol sulfate
 tiotropium | spiriva
 ipratropium | atrovent
 prednisolone | omnacortil
 hydrocortisone | solu-cortef
 dexamethasone | decadron
-metformin | glucophage | glycomet
+metformin | glucophage | glycomet | metformin hydrochloride
 gliclazide | diamicron
 soluble insulin | insulin soluble | regular insulin | actrapid | insulin actrapid
 insulin glargine | glargine | lantus
 insulin aspart | novorapid | novolog
 insulin lispro | humalog
-levothyroxine | thyroxine | eltroxin | thyronorm
+levothyroxine | thyroxine | eltroxin | thyronorm | levothyroxine sodium
 morphine | morphine sulfate | morphine sulphate
-oxycodone | oxynorm | oxycontin
-tramadol | ultram
+oxycodone | oxynorm | oxycontin | oxycodone hydrochloride
+tramadol | ultram | tramadol hydrochloride
 fentanyl | durogesic
 naloxone | narcan
 haloperidol | haldol | serenace
@@ -109,10 +109,10 @@ lorazepam | ativan
 diazepam | valium
 midazolam | hypnovel
 chlordiazepoxide | librium
-sertraline | zoloft | lustral
+sertraline | zoloft | lustral | sertraline hydrochloride
 fluoxetine | prozac
 levetiracetam | keppra | levipil
-phenytoin | dilantin | epanutin | eptoin
+phenytoin | dilantin | epanutin | eptoin | phenytoin sodium
 carbamazepine | tegretol
 sodium valproate | epilim
 co-careldopa | sinemet | carbidopa levodopa | levodopa carbidopa
@@ -140,6 +140,13 @@ chlortalidone | chlorthalidone
 indometacin | indomethacin
 estradiol | oestradiol
 hyoscine butylbromide | buscopan
+lithium | lithium carbonate | priadel
+heparin | heparin sodium
+codeine | codeine phosphate
+amitriptyline | amitriptyline hydrochloride
+diltiazem | diltiazem hydrochloride
+verapamil | verapamil hydrochloride
+vitamin b12 | b12
 """)
 
 ALLERGEN_OTHER_NAMES = _groups("""
@@ -225,11 +232,22 @@ suppositories spray gel lotion powder ampoule ampoules vial vials pen pens
 modified prolonged release dispersible effervescent mr sr xl xr cr ec
 """.split())
 
+# ways to give a medicine; beside its name they say nothing about which one it is
+ROUTE_WORDS = frozenset("""
+iv im sc po pr sl oral orally intravenous intravenously intramuscular subcutaneous subcut
+subcutaneously rectal sublingual inhaled nebulised nebulized topical
+""".split())
+
+# words of a test's name that may be left out, but not swapped for each other
+OPPOSITES = (("before", "after"), ("pre", "post"), ("morning", "evening"), ("am", "pm"),
+             ("today", "tomorrow"))
+
 # written beside a generic name in brackets; not the same as any one medicine
 BRANDS_ONLY = ("Pabrinex",)
 
 # generic names in hospital use, and allergens a medicine might be mistaken for
 KNOWN_MEDICINES = _names("""
+iodide, iodine,
 abacavir, abatacept, abiraterone, acamprosate, acarbose, acebutolol, aceclofenac,
 acenocoumarol, acetazolamide, acetylcysteine, aciclovir, acitretin, adalimumab, adapalene,
 adefovir, adenosine, adrenaline, albendazole, alendronic acid, alfacalcidol, alfentanil,

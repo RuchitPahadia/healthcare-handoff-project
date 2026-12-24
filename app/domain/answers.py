@@ -21,6 +21,7 @@ UNITS = ("mg", "mcg", "g", "units", "ml", "mmol", "puffs", "tablets")  # what th
 _MAX_LENGTH = 200  # no name is this long, and nothing longer is worked on
 _MAX_WORDS = 3
 _TYPO_LETTERS = 6
+_TYPO_WORD = 4  # in "Hepatitis B" or "CT head" a letter of the short word is the meaning
 _TOLERANCE = timedelta(minutes=30)
 
 # a number with a unit, a percentage or a ratio; "B12" has no unit after it, so it stays
@@ -34,6 +35,7 @@ _BARE = re.compile(r"(?<![a-z0-9])(?<!\b[a-z] )(?<!\b[a-z]-)"
 # times of day, durations and "12-lead"; other numbers can name a test, as in "CA 125"
 _TEST_TIMES = re.compile(r"(?<![a-z0-9])(?:[0-9]{1,2}[:.][0-9]{2}(?:\s*[ap]m)?"
                          r"|[0-9]+\s*-?\s*(?:lead|hours|hour|hrs|hr|h|am|pm))(?![a-z0-9])")
+_MICROGRAMS = ("microgram", "micrograms", "mcg", "µg", "μg")
 _BRACKET = re.compile(r"[(\[]([^()\[\]]*)[)\]]")
 
 
@@ -61,13 +63,41 @@ def _words(field: str, part: str) -> Tuple[str, ...]:
     else:
         part = _BARE.sub(" ", _STRENGTH.sub(" ", part))
     # letters and digits stay together, so "HbA1c" and "B12" are one word
-    words = [w for w in re.findall(r"[^\W_]+", part) if w != "and"]
+    words = [w for w in re.findall(r"[^\W_]+", part) if w not in ("and", "with")]
     if field == TEST:
         words = [_singular(w) for w in words]
         return tuple(w for w in words if w not in names.TEST_FILLER_WORDS)
     if field == ALLERGY:
         words = [_singular(w) for w in words if w not in names.ALLERGY_FILLER_WORDS]
-    return tuple(w for w in words if w not in names.FORMS)
+    return tuple(w for w in words if w not in names.FORMS and w not in names.ROUTE_WORDS)
+
+
+def _strengths(text: str) -> frozenset:
+    """The numbers that are left out of a name. Grams and micrograms are read as mg."""
+    text, found = _plain(text), set()
+    for match in _STRENGTH.finditer(text):
+        number, unit = re.match(r"([0-9.,]+)\s*([^\W\d_]*)", match.group()).groups()
+        scale = 1000 if unit == "g" else 0.001 if unit in _MICROGRAMS else 1
+        found.add((number, scale))
+    for match in _BARE.finditer(_STRENGTH.sub(" ", text)):
+        found |= {(n, 1) for n in re.split("[./](?=[0-9]{2})|/", match.group())}
+    numbers = set()
+    for number, scale in found:
+        try:
+            numbers.add(round(float(number.replace(",", "").rstrip(".")) * scale, 6))
+        except ValueError:
+            numbers.add(number)
+    return frozenset(numbers)
+
+
+def _contradicts(field: str, written: str, entered: str) -> bool:
+    """A left-out word may be missing, but not wrong: "NovoMix 50" is not "NovoMix 30"."""
+    if field != TEST:
+        strengths = _strengths(written)
+        return bool(strengths) and not _strengths(entered) <= strengths
+    have, typed = (set(re.findall(r"[^\W_]+", _plain(t))) for t in (written, entered))
+    return any(a in have and b in typed and not {a, b} <= have
+               for pair in names.OPPOSITES for a, b in (pair, pair[::-1]))
 
 
 @lru_cache(maxsize=8192)
@@ -124,6 +154,11 @@ def _classes() -> frozenset:
 
 
 @lru_cache(maxsize=None)
+def _brands() -> frozenset:
+    return frozenset("".join(_words(MEDICATION, _plain(n))) for n in names.BRANDS_ONLY)
+
+
+@lru_cache(maxsize=None)
 def _phrases() -> tuple:
     """Test names that can stand inside a longer name, longest first."""
     found = {}
@@ -157,11 +192,15 @@ def _written_parts(field: str, written: str) -> List[Tuple[str, ...]]:
         return []
     parts = list(_parts(field, written))
     if field != TEST and len(parts) > 1:
-        # A bracket counts on its own only if it is a listed name and not a class.
-        # "(anaphylaxis)" or "(IV)" would otherwise be an answer.
-        listed = [p for p in parts[1:] if "".join(p) in _known() and p not in _classes()]
-        others = [p for p in parts[1:] if p not in _classes()]
-        parts = parts[:1] + listed + [parts[0] + tuple(w for p in others for w in p)]
+        # A bracket counts on its own only if it is a listed name and not a class:
+        # "(anaphylaxis)" or "(IV)" is no answer. Nor is another medicine, as in
+        # "Apixaban (warfarin)", nor the class before a name, as in "Insulin (Lantus)".
+        first, others = parts[0], [p for p in parts[1:] if p not in _classes()]
+        named = "".join(first) in _known() and first not in _classes()
+        listed = [p for p in others if "".join(p) in _known() and (
+            not named or "".join(p) in _brands() or p in _table(field).get("".join(first), ()))]
+        alone = [] if first in _classes() and others else [first]
+        parts = alone + listed + [first + tuple(w for p in others for w in p)]
     elif len(parts) > 1:
         parts = [tuple(w for p in parts for w in p)]  # a test's bracket says more, not the same
     return parts
@@ -191,16 +230,47 @@ def _letters(words) -> int:
     return sum(c.isalpha() for w in words for c in w)
 
 
-def _misspells_another(words: Tuple[str, ...], entered: str) -> bool:
-    """Whether the changed word of a longer name is a name itself: "TFT" for "LFT"."""
+def _one_slip(words: Tuple[str, ...], typed: Tuple[str, ...]) -> bool:
+    """One slip in one of the longer words that does not make another name.
+
+    With as many words as the name has, they are compared one by one: "CTA head" is no
+    slip of "CT head". Otherwise a space was left out or added, and they are joined.
+    """
+    if set(words) <= set(typed):  # a further word is no slip: "Influenza B swab"
+        return False
+    slipped = False
+    entered = "".join(typed)
     for order in permutations(words):
         for index, word in enumerate(order):
             before, after = "".join(order[:index]), "".join(order[index + 1:])
-            if entered.startswith(before) and entered.endswith(after):
+            if len(typed) == len(words):
+                segment = typed[index] if order[:index] == typed[:index] \
+                    and order[index + 1:] == typed[index + 1:] else ""
+            elif (entered.startswith(before) and entered.endswith(after)
+                    and len(entered) >= len(before) + len(after)):
                 segment = entered[len(before):len(entered) - len(after)]
-                if segment in _known() and _one_edit(word, segment):
-                    return True
-    return False
+            else:
+                segment = ""
+            if segment and _letters([word]) >= _TYPO_WORD and _one_edit(word, segment):
+                if segment in _known():  # "TFT" for "LFT"
+                    return False
+                slipped = True
+    return slipped
+
+
+@lru_cache(maxsize=None)
+def _left_out(field: str) -> tuple:
+    """The longer words that do not matter, for a slip in one of them."""
+    words = (names.TEST_FILLER_WORDS if field == TEST
+             else names.FORMS | names.ROUTE_WORDS | names.ALLERGY_FILLER_WORDS)
+    return tuple(w for w in words if len(w) >= _TYPO_WORD
+                 and w not in {o for pair in names.OPPOSITES for o in pair})
+
+
+def _is_exactly(field: str, parts: list, accepted: list, words: Tuple[str, ...]) -> bool:
+    entered = "".join(words)
+    return (any(entered in _orders(name) for name in accepted)
+            or field == TEST and any(_canonical(words) == _canonical(part) for part in parts))
 
 
 def _matches(field: str, parts: list, words: Tuple[str, ...]) -> bool:
@@ -211,19 +281,20 @@ def _matches(field: str, parts: list, words: Tuple[str, ...]) -> bool:
         accepted.append(part)
         for key in _orders(part):
             accepted += _table(field).get(key, ())
-    if any(entered in _orders(name) for name in accepted):
-        return True
-    if field == TEST and any(_canonical(words) == _canonical(part) for part in parts):
+    if _is_exactly(field, parts, accepted, words):
         return True
     # a name we know is what it says, however close it is to the written one
     if entered in _known() or all(_letters(p) < _TYPO_LETTERS for p in parts):
         return False
-    for name in accepted:
-        if _letters(name) < _TYPO_LETTERS or len(name) > 4:
-            continue
-        if any(_one_edit(order, entered) for order in _orders(name)):
-            if not _misspells_another(name, entered):
-                return True
+    if any(_letters(name) >= _TYPO_LETTERS and len(name) <= 4 and _one_slip(name, words)
+           for name in accepted):
+        return True
+    # the one slip may be in a word that does not matter: "Troponin levle"
+    for index, word in enumerate(words):
+        rest = words[:index] + words[index + 1:]
+        if rest and word not in _known() and _is_exactly(field, parts, accepted, rest) and any(
+                _one_edit(plain, word) for plain in _left_out(field)):
+            return True
     return False
 
 
@@ -232,6 +303,8 @@ def same_name(field: str, written: str, entered: str) -> bool:
     if not askable_name(field, written):
         return False
     if not isinstance(entered, str) or len(entered) > _MAX_LENGTH:
+        return False
+    if _contradicts(field, written, entered):
         return False
     parts = _written_parts(field, written)
     typed = _parts(field, entered)
@@ -261,6 +334,11 @@ def read_amount(text: str) -> Optional[float]:
     return value if value > 0 else None
 
 
+_LONG_UNITS = {"milligram": "mg", "milligrams": "mg", "gram": "g", "grams": "g", "gm": "g",
+               "iu": "units", "millilitre": "ml", "millilitres": "ml", "milliliter": "ml",
+               "milliliters": "ml"}
+
+
 def _written_dose(written: str):
     """(amount, unit) of a written dose, or None."""
     from app.domain.receiver_check import parse_dose
@@ -271,8 +349,9 @@ def _written_dose(written: str):
     # parse_dose drops any comma before three digits, so the number is read here first
     if not number or read_amount(number.group()) is None:
         return None
+    unit = written.strip()[number.end():].strip()
     parsed = parse_dose(number.group().replace(" ", "").replace(",", "")
-                        + written.strip()[number.end():])
+                        + _LONG_UNITS.get(unit.lower(), unit))
     if not parsed or parsed[3] not in UNITS:
         return None
     return read_amount(number.group()), parsed[3]
@@ -300,6 +379,8 @@ def same_dose(written: str, amount: str, unit: str) -> bool:
 def same_time(expected: datetime, entered: datetime, zone: tzinfo) -> bool:
     """At most 30 minutes either side. ``expected`` is naive UTC, ``entered`` local."""
     try:
+        if entered.tzinfo is not None:
+            return False
         expected = expected.replace(second=0, microsecond=0)  # the page shows minutes
         for fold in (0, 1):  # a local time happens twice when the clock goes back
             local = entered.replace(tzinfo=zone, fold=fold)

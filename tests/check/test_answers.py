@@ -1,6 +1,6 @@
 """The marking rules of Amendment 2, sentence by sentence."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -49,7 +49,7 @@ def test_another_name_counts_if_a_list_says_so():
     right(T, "Chest X-ray", "CXR", "chest xray")
     wrong(T, "Repeat U&E", "sodium", "serum potassium")
     wrong(M, "co-codamol", "paracetamol")
-    wrong(M, "lithium carbonate", "lithium citrate", "lithium")
+    wrong(M, "lithium carbonate", "lithium citrate")
 
 
 def test_a_class_does_not_count_for_a_drug_nor_the_other_way():
@@ -320,3 +320,55 @@ def test_british_and_american_spellings():
     right(M, "ciclosporin", "cyclosporine")
     right(M, "colecalciferol", "cholecalciferol")
     right(M, "torasemide", "torsemide")
+
+
+# ---- found by an attempt to break the rules, 25 December 2026
+
+@pytest.mark.parametrize("field, written, entered", [
+    ("TEST", "Hepatitis B", "Hepatitis C"), ("TEST", "CT head", "CTA head"),
+    ("TEST", "Troponin T", "Troponin I"), ("TEST", "MRI head", "MRA head"),
+    ("TEST", "Influenza A swab", "Influenza B swab"),
+    ("MEDICATION", "Humulin R", "Humulin N"), ("MEDICATION", "Humulin R insulin", "Humulin N insulin"),
+    ("MEDICATION", "NovoMix 30", "NovoMix 50"), ("MEDICATION", "Mixtard 30", "Mixtard 50"),
+    ("MEDICATION", "Glucose 5%", "Glucose 50%"),
+    ("MEDICATION", "Sodium chloride 0.9%", "Sodium chloride 3%"),
+    ("MEDICATION", "Co-codamol 30/500", "Co-codamol 8/500"),
+    ("MEDICATION", "Insulin (Lantus)", "Insulin"), ("MEDICATION", "Insulin (Actrapid)", "Insulin"),
+    ("MEDICATION", "Apixaban (warfarin)", "Warfarin"),
+    ("MEDICATION", "Clopidogrel (aspirin)", "Aspirin"),
+    ("TEST", "Morning cortisol", "Evening cortisol"),
+    ("TEST", "Before dialysis bloods", "After dialysis bloods"),
+    ("ALLERGY", "Iodine", "Iodide"),
+])
+def test_a_close_look_alike_is_another_name(field, written, entered):
+    assert not same_name(field, written, entered)
+    assert same_name(field, written, written)
+
+
+@pytest.mark.parametrize("field, written, entered", [
+    ("MEDICATION", "Piperacillin with tazobactam", "Tazocin"),
+    ("MEDICATION", "Piperacillin with tazobactam", "Piperacillin-tazobactam"),
+    ("MEDICATION", "Co-amoxiclav", "Amoxicillin with clavulanic acid"),
+    ("TEST", "Coagulation screen", "Coagulation sceen"), ("TEST", "Troponin level", "Troponin levle"),
+    ("TEST", "Morning cortisol", "Cortisol"), ("MEDICATION", "Metformin", "Metformin tabets"),
+    ("MEDICATION", "Metformin", "Metformin oral"), ("MEDICATION", "IV Ceftriaxone", "Ceftriaxone"),
+    ("MEDICATION", "Metformin hydrochloride", "Metformin"), ("MEDICATION", "Vitamin B12", "B12"),
+    ("MEDICATION", "Lithium carbonate", "Lithium"), ("MEDICATION", "Insulin (Lantus)", "Lantus"),
+    ("MEDICATION", "NovoMix 30", "NovoMix"), ("MEDICATION", "Paracetamol 0.5 g", "Paracetamol 500 mg"),
+    ("MEDICATION", "Paracetamol 500 mg", "Paracetamol 500"),
+    ("MEDICATION", "Blood thinner (warfarin)", "Warfarin"),
+    ("MEDICATION", "Furosemide (Lasix)", "Lasix"),
+])
+def test_words_that_say_nothing_about_which_one_may_differ(field, written, entered):
+    assert same_name(field, written, entered)
+
+
+@pytest.mark.parametrize("written, amount, unit", [
+    ("2 grams", "2", "g"), ("500 milligrams", "0.5", "g"), ("5 IU", "5", "units")])
+def test_units_written_in_full_are_known(written, amount, unit):
+    assert askable_dose(written) and same_dose(written, amount, unit)
+
+
+def test_a_time_with_an_offset_is_not_read_as_local():
+    due = datetime(2026, 1, 1, 10, 0)
+    assert not same_time(due, due.replace(tzinfo=timezone(timedelta(hours=5))), timezone.utc)

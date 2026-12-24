@@ -22,6 +22,18 @@ def test_a_cell_plays_every_attacker_and_twice_the_same(content):
     assert typed.cell((*SMALL, content, "WATCHER")) == first
 
 
+def test_a_run_that_was_stopped_goes_on_with_the_cells_it_has(tmp_path, monkeypatch):
+    monkeypatch.setattr(typed, "cell", lambda job: {"job": list(job[4:])})
+    first = typed.play(7, 4, 2, (8, 60), 1, str(tmp_path))
+    kept = sorted(tmp_path.glob("after-*.json"))
+    assert len(first) == len(kept) == 6
+    kept[0].unlink()
+    monkeypatch.setattr(typed, "cell", lambda job: {"job": list(job[4:]), "again": True})
+    second = typed.play(7, 4, 2, (8, 60), 1, str(tmp_path))
+    assert sum("again" in row for row in second) == 1
+    assert [row["job"] for row in second] == [row["job"] for row in first]
+
+
 def test_the_target_needs_the_upper_end_of_the_interval():
     assert typed.verdict(rate(10, 2000)) == "met"  # 0.5%, at most 0.9%
     assert typed.verdict(rate(19, 2000)) == "not shown"  # 0.95%

@@ -10,6 +10,7 @@ import pytest
 from app.domain import receiver_check as rc
 from app.models.receiver_check import ReceiverCheck
 from app.services import check_service
+from app.services.people import labels
 from experiments import run_all
 from experiments.receiver import e3, restart, typed, unread
 from experiments.stats import ROOT
@@ -284,15 +285,15 @@ def test_passing_without_reading_is_repeatable_and_counts_attempts():
     def play():
         app, seen = unread.App(5), []
         ids = [app.handoff("UNSTABLE", "one fact", i) for i in range(3)]
+        names = labels(app.db)
         draws = Random(5)
         seeded = SimpleNamespace(SystemRandom=lambda: draws,
                                  token_hex=lambda size: draws.randbytes(size).hex())
         with mock.patch.object(check_service, "secrets", seeded):
             for attacker in ("random", "commonest"):
                 for i, handoff_id in enumerate(ids):
-                    world = typed.world_of(app, typed.case_of(5, i), "one fact", "UNSTABLE",
-                                           learned)
-                    world.people = sorted(app.users.values())
+                    world = typed.world_of(typed.case_of(5, i), "one fact", "UNSTABLE", learned,
+                                           names, names[app.sender])
                     won = typed.attack(app, handoff_id, world, learned, attacker, "all",
                                        Random(f"{attacker}:{i}"))
                     checks = app.db.query(ReceiverCheck).filter_by(handoff_id=handoff_id).all()

@@ -504,9 +504,12 @@ def _askable(field: str, written: str) -> bool:
     return answers.askable_name(field, written) and answers.same_name(field, written, written)
 
 
-def _named(view: HandoffView, ref: str, field: str, records: Sequence,
-           value, zone: tzinfo) -> Tuple[Accepted, ...]:
-    """Every record whose name can be typed, the one ``ref`` points at first."""
+def _named(view: HandoffView, ref: str, field: str, records: Sequence, name_field: str,
+           value, zone: tzinfo) -> Optional[Tuple[Accepted, ...]]:
+    """Every record whose name answers the question, the one ``ref`` points at first. None if
+    one of them cannot be typed: whoever entered that one would be told it is wrong."""
+    if not all(_askable(name_field, value(r)) for r in records):
+        return None
     prefix = "items" if ref.startswith("items[") else "facts"
     found = []
     for record in sorted(records, key=lambda r: f"{prefix}[{r.id}]" != ref):
@@ -546,12 +549,11 @@ def _by_reason(view: HandoffView, record: FactView, zone: tzinfo) -> Optional[_T
             or _names(reason, answers.MEDICATION, _value(f, "drug")) for f in peers):
         return None
     same = [f for f in peers if _action(f) == _action(record)
-            and normalise(_value(f, "reason").rstrip(". ")) == normalise(reason)
-            and _askable(answers.MEDICATION, _value(f, "drug"))]
-    accepted = _named(view, f"facts[{record.id}]", "reason", same,
+            and normalise(_value(f, "reason").rstrip(". ")) == normalise(reason)]
+    accepted = _named(view, f"facts[{record.id}]", "reason", same, answers.MEDICATION,
                       lambda f: _value(f, "drug"), zone)
     prompt = f"Which medication is {_CHANGES[_action(record)]} because of \"{reason}\"?"
-    return _Typed(NAME, prompt, accepted)
+    return accepted and _Typed(NAME, prompt, accepted)
 
 
 def _draft(view: HandoffView, fact: AskableFact, field: str, rng: Random, blob: str,
@@ -598,11 +600,9 @@ def _draft(view: HandoffView, fact: AskableFact, field: str, rng: Random, blob: 
         title = _clean(record.title)
         same = [t for t in view.tasks if normalise(t.title or "") == normalise(title)]
         if field == "title":
-            if not _askable(answers.TEST, title):
-                return None
-            tests = [t for t in _pending_tests(view) if _askable(answers.TEST, _clean(t.title))]
-            return _Typed(NAME, "Which test is still pending?", _named(
-                view, fact.ref, field, tests, lambda t: _clean(t.title), zone))
+            accepted = _named(view, fact.ref, field, _pending_tests(view), answers.TEST,
+                              lambda t: _clean(t.title), zone)
+            return accepted and _Typed(NAME, "Which test is still pending?", accepted)
         # one answer only: two tests of this name that differ cannot be told apart
         if field == "due_date":
             if record.due_date is None or len(
@@ -632,10 +632,10 @@ def _draft(view: HandoffView, fact: AskableFact, field: str, rng: Random, blob: 
         if field == "drug":
             prompt = f"Which medication is {_CHANGES[_action(record)]}?"
             if _askable(answers.MEDICATION, drug):
-                started = [f for f in peers if _action(f) == _action(record)
-                           and _askable(answers.MEDICATION, _value(f, "drug"))]
-                return _Typed(NAME, prompt, _named(
-                    view, fact.ref, field, started, lambda f: _value(f, "drug"), zone))
+                accepted = _named(view, fact.ref, field,
+                                  [f for f in peers if _action(f) == _action(record)],
+                                  answers.MEDICATION, lambda f: _value(f, "drug"), zone)
+                return accepted and _Typed(NAME, prompt, accepted)
             wrong = _from_pool(rng, pools.DRUGS, correct, blob)
         elif field == "action":
             true = {_action(f) for f in same}
@@ -666,10 +666,9 @@ def _draft(view: HandoffView, fact: AskableFact, field: str, rng: Random, blob: 
         if field == "substance":
             prompt = "What is this patient recorded as allergic to?"
             if _askable(answers.ALLERGY, substance):
-                named = [f for f in peers
-                         if _askable(answers.ALLERGY, _value(f, "substance"))]
-                return _Typed(NAME, prompt, _named(
-                    view, fact.ref, field, named, lambda f: _value(f, "substance"), zone))
+                accepted = _named(view, fact.ref, field, peers, answers.ALLERGY,
+                                  lambda f: _value(f, "substance"), zone)
+                return accepted and _Typed(NAME, prompt, accepted)
             # wide, so that a short word is not always among short foods
             wrong = _from_pool(rng, pools.ALLERGENS, correct, blob, nearest=24)
             prompt = "Which of these is recorded as an allergy for this patient?"

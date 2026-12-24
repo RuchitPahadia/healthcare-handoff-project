@@ -305,8 +305,9 @@ def as_answer(question: dict, value, world: SimpleNamespace):
         return value and {"local_time": value.strftime("%Y-%m-%dT%H:%M")}
     if kind == "PERSON":
         return {"user_id": world.ids[value]} if value in world.ids else None
-    dose = rc.parse_dose(value)
-    return dose and {"amount": f"{dose[0]:g}", "unit": dose[3]}
+    from app.domain import answers  # not in the version played as "before"
+    dose = answers._written_dose(value)
+    return dose and {"amount": str(dose[0]), "unit": dose[1]}
 
 
 def is_time(ask: tuple) -> bool:
@@ -575,13 +576,28 @@ def world_of(case: dict, content: str, severity: str, learned: Learned, names: d
                            ids={name: user_id for user_id, name in sorted(names.items())})
 
 
-def play(seed: int, single: int, everything: int, learning: tuple, processes: int) -> list:
+def kept(folder: str, job: tuple) -> dict:
+    """``cell``, or what an earlier run that was stopped has left of it."""
+    if not folder:
+        return cell(job)
+    name = "-".join(re.findall(r"\w+", f"{'after' if TYPED else 'before'} {job}"))
+    path = Path(folder) / f"{name}.json"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_suffix(".part")
+        part.write_text(json.dumps(cell(job)), encoding="utf-8")
+        part.replace(path)
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def play(seed: int, single: int, everything: int, learning: tuple, processes: int,
+         keep: str = "") -> list:
     jobs = [(seed, learning, single, everything, content, severity)
             for content in CONTENTS for severity in PRIORITIES]
     if processes == 1:
-        return [cell(job) for job in jobs]
+        return [kept(keep, job) for job in jobs]
     with ProcessPoolExecutor(processes) as pool:
-        return list(pool.map(cell, jobs))
+        return list(pool.map(kept, [keep] * len(jobs), jobs))
 
 
 def play_before(args: argparse.Namespace) -> list:
@@ -597,7 +613,7 @@ def play_before(args: argparse.Namespace) -> list:
             [sys.executable, "-m", "experiments.receiver.typed", "--raw", str(out),
              "--seed", str(args.seed), "--single", str(args.single), "--all", str(args.all),
              "--processes", str(args.processes), "--learning-seed", str(args.learning_seed),
-             "--learning-cases", str(args.learning_cases)],
+             "--learning-cases", str(args.learning_cases), "--keep", args.keep],
             cwd=tree, check=True, env={**os.environ, "PYTHONPATH": str(tree)})
         return json.loads(out.read_text(encoding="utf-8"))
 
@@ -662,9 +678,11 @@ def main(argv=None) -> None:
     parser.add_argument("--learning-seed", type=int, default=LEARNING_SEED)
     parser.add_argument("--learning-cases", type=int, default=LEARNING_CASES)
     parser.add_argument("--processes", type=int, default=3)
+    parser.add_argument("--keep", default="", help="a new folder for finished cells, so that a "
+                        "run that was stopped can go on; never use one twice for changed code")
     args = parser.parse_args(argv)
     here = (args.seed, args.single, args.all, (args.learning_seed, args.learning_cases),
-            args.processes)
+            args.processes, args.keep)
     if args.raw:
         args.raw.write_text(json.dumps(play(*here)), encoding="utf-8")
         return

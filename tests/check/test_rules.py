@@ -595,6 +595,23 @@ def test_a_medicine_is_asked_by_reason_only_if_the_reason_names_none():
     assert reason("Zorblax level low") is None and reason("instead of vexamab") is None
 
 
+FLUID = "sodium chloride 0.9% with potassium chloride 20 mmol"  # too long to be typed
+
+
+@pytest.mark.parametrize("facts", [
+    (("MEDICATION", {"drug": "Aspirin", "action": "START", "dose": "75 mg", "reason": "clots"}),
+     ("MEDICATION", {"drug": FLUID, "action": "START", "dose": "1 g", "reason": "clots"})),
+    (("ALLERGY", {"substance": "Penicillin", "reaction": "Rash"}),
+     ("ALLERGY", {"substance": "Any plaster with zinc oxide glue on it", "reaction": "Rash"})),
+])
+def test_a_name_is_not_asked_for_if_another_true_one_cannot_be_typed(facts):
+    view = replace(sample("STABLE"), tasks=(), facts=tuple(
+        FactView(f"f{i}", kind, payload) for i, (kind, payload) in enumerate(facts)))
+    for seed in range(40):
+        for question in every(rc.build_check(view, Random(seed))):
+            assert question.answer_type != "NAME", question.prompt
+
+
 def test_the_reason_is_asked_where_the_plain_form_will_not_do():
     """Both plain forms are used up, and there is a third medicine."""
     view = meds("Zorblax", "Vexamab", "Quorin", severity="UNSTABLE",

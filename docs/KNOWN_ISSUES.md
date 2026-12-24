@@ -13,7 +13,8 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 
 ## Receiver check
 - **Time zones.** The page uses the browser's time zone data and the check uses the server's. In a few zones the two can differ if the browser's data is old, so someone who did read could be marked wrong on a time.
-- **Other handoffs of the same patient stay readable during a check.** If one of them lists the same allergy, for example, it gives that answer away.
+- **The missed facts stay readable during a check.** They are counted by kind over every handoff you sent, also one of the checked patient, and name no handoff or person.
+- **A passed check that a later change voided has no time** in the history or the median.
 - **A second tab opened before the check keeps showing the handoff** until it is loaded again. Tabs do not tell each other that a check has started.
 - **An escalation by the sender closes an open check as void**, even if an answer was already wrong, so that attempt is not counted. The receiver cannot cause this alone.
 

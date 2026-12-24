@@ -121,7 +121,7 @@ def test_query_reply_and_accept_after_acceptance(world):
 
 def test_my_tasks_lists_owned_and_proposed(world):
     item = world.add_item()
-    assert get(world, "/me/tasks", world.receiver) == {"owned": [], "proposed": []}
+    assert get(world, "/me/tasks", world.receiver) == {"owned": [], "proposed": [], "questions": []}
     world.submit()
 
     proposed = get(world, "/me/tasks", world.receiver)["proposed"]
@@ -157,7 +157,7 @@ def test_an_open_check_hides_the_handoff_everywhere(world, admin):
             "locked": True, "check_id": check_id}
     listed = get(world, "/handoffs", world.receiver)
     assert (listed["locked"], listed["items"], listed["total"]) == ([stub], [], 0)
-    assert get(world, "/me/tasks", world.receiver) == {"owned": [], "proposed": [stub]}
+    assert get(world, "/me/tasks", world.receiver) == {"owned": [], "proposed": [stub], "questions": []}
     # only the person whose check is open is locked
     assert get(world, world.url, world.sender)["check"]["open_check_id"] == check_id
 

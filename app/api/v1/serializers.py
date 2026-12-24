@@ -14,6 +14,7 @@ from app.models.escalation_event import EscalationEvent
 from app.models.handoff import Handoff, HandoffStatusEnum
 from app.models.handoff_fact import HandoffFact
 from app.models.handoff_item import HandoffItem
+from app.models.handoff_question import HandoffQuestion
 from app.models.patient import Patient
 from app.models.receiver_check import CheckStatusEnum, ReceiverCheck
 from app.models.user import User
@@ -23,6 +24,7 @@ from app.schemas.handoff import (
 )
 from app.schemas.item import ItemResponse
 from app.schemas.patient import PatientResponse
+from app.schemas.question import HandoffQuestionResponse
 from app.services.check_service import was_passed
 from app.services.people import labels
 from app.times import utc_iso
@@ -238,3 +240,16 @@ def item_responses(db: Session, items: List[HandoffItem]) -> List[ItemResponse]:
 
 def item_response(db: Session, item: HandoffItem) -> ItemResponse:
     return item_responses(db, [item])[0]
+
+
+def question_responses(db: Session, questions: List[HandoffQuestion]) -> List[HandoffQuestionResponse]:
+    called = labels(db) if questions else {}
+    return [
+        HandoffQuestionResponse(
+            id=q.id, fact_id=q.fact_id, about=q.about, text=q.text,
+            asked_by_name=called.get(q.asked_by), asked_at=utc_iso(q.asked_at),
+            answer=q.answer, answered_by_name=called.get(q.answered_by),
+            answered_at=utc_iso(q.answered_at),
+        )
+        for q in questions
+    ]

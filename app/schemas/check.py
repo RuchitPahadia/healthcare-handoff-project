@@ -69,6 +69,14 @@ class MissedFact(BaseModel):
     missed: int
 
 
+class CheckTime(BaseModel):
+    """How long the checks that were answered to the end took."""
+
+    checks: int
+    median_seconds: Optional[int]
+
+
 class MissedFactsResponse(BaseModel):
     total_checks: int
     by_kind: List[MissedFact]
+    time: CheckTime

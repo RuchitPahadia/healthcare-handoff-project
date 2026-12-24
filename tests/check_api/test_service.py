@@ -1,13 +1,17 @@
 """What the handoff services call, the lock helpers and the missed-facts counts."""
 
+from datetime import datetime, timedelta
+
 import pytest
 
 from app.api.check_lock import ensure_not_locked, locked_stub
 from app.dependencies import CurrentUser
 from app.exceptions import CheckInProgress
 from app.models.audit_log import AuditActionEnum, AuditLog
+from app.models.receiver_check import ReceiverCheckQuestion
 from app.services.check_service import CheckService
 from tests import helpers
+from tests.check_api.conftest import wrong_option
 
 
 def service(api, handoff_id):
@@ -96,7 +100,7 @@ def test_lock_helpers(api):
 def test_missed_facts_counts_first_answers_of_my_handoffs(api):
     client = api.client
     assert client.get("/me/missed-facts", headers=api.sender).json() == {
-        "total_checks": 0, "by_kind": []}
+        "total_checks": 0, "by_kind": [], "time": {"checks": 0, "median_seconds": None}}
     api.run(api.start(api.handoff(3)).json(), wrong=(0,))  # with a follow-up
     api.run(api.start(api.handoff(2)).json())
 
@@ -110,3 +114,57 @@ def test_missed_facts_counts_first_answers_of_my_handoffs(api):
 
     for headers in (api.receiver, helpers.user(client, "other@example.com")[1]):
         assert client.get("/me/missed-facts", headers=headers).json()["total_checks"] == 0
+
+
+def took(api, check_id: str, seconds: float) -> None:
+    """Move the answers of a check to `seconds` after its first question."""
+    rows = api.db.query(ReceiverCheckQuestion).filter_by(check_id=check_id).order_by(
+        ReceiverCheckQuestion.position).all()
+    for row in rows:
+        if row.asked_at is not None:
+            row.asked_at = datetime(2026, 1, 1, 9, 0)
+            row.answered_at = row.asked_at + timedelta(seconds=seconds)
+    api.db.commit()
+
+
+def seconds_in_history(api, handoff_id) -> list:
+    items = api.client.get(f"/handoffs/{handoff_id}/history", headers=api.sender).json()["items"]
+    return [(e["event"], e["seconds"]) for e in items]
+
+
+def time_of_checks(api, headers=None) -> dict:
+    return api.client.get("/me/missed-facts", headers=headers or api.sender).json()["time"]
+
+
+def test_the_time_of_checks_answered_to_the_end(api):
+    ids = [api.handoff() for _ in range(3)]
+    for handoff_id, seconds, wrong in zip(ids, (40, 100.4, 71), ((), (0, 1), ())):
+        took(api, api.run(api.start(handoff_id).json(), wrong=wrong)["id"], seconds)
+
+    assert seconds_in_history(api, ids[0]) == [("CHECK_PASSED", 40)]
+    assert seconds_in_history(api, ids[1]) == [("CHECK_FAILED", 100)]
+    assert time_of_checks(api) == {"checks": 3, "median_seconds": 71}
+    assert time_of_checks(api, api.receiver) == {"checks": 0, "median_seconds": None}
+
+    # an even number: the middle of two, rounded
+    took(api, api.run(api.start(api.handoff()).json())["id"], 72)
+    assert time_of_checks(api) == {"checks": 4, "median_seconds": 72}
+
+
+@pytest.mark.parametrize("end", ["reopen", "override", "escalate"])
+def test_a_check_that_was_not_answered_to_the_end_has_no_time(api, end):
+    handoff_id = api.handoff()
+    check = api.start(handoff_id).json()
+    question = check["question"]
+    api.answer(check["id"], question["id"], wrong_option(api.db, question["id"]))
+    if end == "reopen":
+        api.reopen(check["id"])
+    else:
+        body = ({"override": True, "reason": "Patient cannot wait"} if end == "override"
+                else {"reason": "Worse"})
+        url = f"/handoffs/{handoff_id}/{'accept' if end == 'override' else 'escalate'}"
+        headers = api.receiver if end == "override" else api.sender
+        assert api.client.post(url, json=body, headers=headers).status_code == 200
+
+    assert time_of_checks(api) == {"checks": 0, "median_seconds": None}
+    assert all(seconds is None for _, seconds in seconds_in_history(api, handoff_id))

@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from app.schemas.handoff import LockedHandoff
 from app.schemas.item import ItemResponse
+from app.schemas.question import MyQuestion
 
 
 class MyTask(ItemResponse):
@@ -19,3 +20,4 @@ class MyTask(ItemResponse):
 class MyTasksResponse(BaseModel):
     owned: List[Union[MyTask, LockedHandoff]]
     proposed: List[Union[MyTask, LockedHandoff]]
+    questions: List[MyQuestion]

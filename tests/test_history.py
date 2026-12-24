@@ -85,7 +85,10 @@ def test_the_whole_life_of_a_handoff_in_order_and_nothing_of_its_text(ward):
     ]
     assert [e["at"] for e in entries] == sorted(e["at"] for e in entries)
     assert all(e["at"].endswith("Z") for e in entries)
-    assert all(set(e) == {"at", "event", "by_name", "to_name"} for e in entries)
+    assert all(set(e) == {"at", "event", "by_name", "to_name", "seconds"} for e in entries)
+    # the check that was reopened after a miss has no time, the one answered to the end has
+    assert [e["event"] for e in entries if e["seconds"] is not None] == [
+        "CHECK_PASSED"]
     seen = response.text.casefold()
     assert not [word for word in WORDS if word in seen]
 

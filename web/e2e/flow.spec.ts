@@ -1,6 +1,6 @@
 // The main path, from waiting to completed, and the ways out of it.
 import { expect, test, type Page } from '@playwright/test'
-import { demoHandoffs, rightAnswer, startApp, type App } from './app'
+import { demoHandoffs, rightAnswer, settled, startApp, type App } from './app'
 import { inHours, sentHandoff } from './make'
 
 let app: App
@@ -208,4 +208,66 @@ test('a draft is sent, and a check overridden, with the keyboard alone', async (
   await tabTo(page, 'Override and accept')
   await page.keyboard.press('Enter')
   await expect(page.getByText('Responsible now, by emergency override')).toBeVisible()
+})
+
+test('the home page sends four requests together, and repeats a status', async ({
+  page,
+  context,
+}) => {
+  await app.signIn(context, 'doctor1')
+  const asked: string[] = []
+  page.on('request', (request) => {
+    const { pathname, search } = new URL(request.url())
+    if (/^\/api\/(handoffs|me\/tasks|patients)/.test(pathname)) asked.push(pathname + search)
+  })
+  await page.goto(app.url)
+  await settled(page)
+
+  expect(asked.map(decodeURIComponent).sort()).toEqual([
+    '/api/handoffs?sort=urgent&limit=100&role=receiver&status=PENDING_REVIEW',
+    '/api/handoffs?sort=urgent&limit=100&role=sender&status=DRAFT&status=PENDING_REVIEW',
+    '/api/handoffs?sort=urgent&limit=100&status=ESCALATED',
+    '/api/me/tasks',
+  ])
+})
+
+test('search is typed without losing a letter, and asked for once the typing stops', async ({
+  page,
+  context,
+}) => {
+  await app.signIn(context, 'doctor1')
+  await page.goto(`${app.url}/handoffs?offset=1000`)
+  // Past the end: the last page there is.
+  await expect(page.getByRole('link', { name: /Open handoff/ }).first()).toBeVisible()
+  const searched: (string | null)[] = []
+  page.on('request', (request) => {
+    const { pathname, searchParams } = new URL(request.url())
+    if (pathname === '/api/handoffs' && searchParams.has('q')) searched.push(searchParams.get('q'))
+  })
+
+  const box = page.getByRole('searchbox', { name: 'Search by patient name or MRN' })
+  await box.pressSequentially('Synthetic Two', { delay: 30 })
+  // In the middle: the cursor has to stay where it is.
+  for (let back = 0; back < 3; back++) await box.press('ArrowLeft')
+  await box.pressSequentially('Patient ', { delay: 30 })
+  await expect(box).toHaveValue('Synthetic Patient Two')
+  await expect(page.getByRole('heading', { name: 'Synthetic Patient Two' }).first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Synthetic Patient One' })).toHaveCount(0)
+  await settled(page)
+  expect(searched.at(-1)).toBe('Synthetic Patient Two')
+  expect(searched.length).toBeLessThanOrEqual(2)
+  await expect(page).toHaveURL(/q=Synthetic(\+|%20)Patient(\+|%20)Two/)
+
+  await box.fill('DEMO-001')
+  await expect(page.getByRole('heading', { name: 'Synthetic Patient One' }).first()).toBeVisible()
+  await box.fill('nobody at all')
+  await expect(page.getByText('No handoffs match this filter or search.')).toBeVisible()
+  await page.getByRole('button', { name: 'Clear filter and search' }).click()
+  await expect(box).toBeFocused()
+  await expect(box).toHaveValue('')
+
+  await page.getByRole('link', { name: 'Patients' }).first().click()
+  await page.getByRole('searchbox').pressSequentially('demo-002', { delay: 30 })
+  await expect(page.getByRole('heading', { name: 'Synthetic Patient Two' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Synthetic Patient One' })).toHaveCount(0)
 })

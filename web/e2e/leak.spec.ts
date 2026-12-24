@@ -28,6 +28,7 @@ const LISTS = [
   '/handoffs?sort=newest',
   '/handoffs?q=Two',
   '/handoffs?q=nobody',
+  '/handoffs?filter=waiting&q=Two&sort=newest&offset=25',
   '/tasks',
   '/patients',
   '/patients?q=Two',
@@ -81,15 +82,22 @@ test('an open check hides everything, and nothing changes with the severity', as
   await page.emulateMedia({ media: 'screen' })
 
   const locked: string[] = []
+  // Where GET /handoffs put the entries of this handoff.
+  const places = new Set<string>()
   page.on('response', async (response) => {
     const { pathname } = new URL(response.url())
     if (!pathname.startsWith('/api/') || pathname.startsWith('/api/checks/')) return
     const body = await response.json().catch(() => null)
     // Another handoff of the same patient stays readable and may share an allergy, so each
     // list is searched for the entries of this handoff only.
-    const entries = [body, body?.items, body?.owned, body?.proposed].flat().filter(Boolean)
+    const entries = [body, body?.items, body?.locked, body?.owned, body?.proposed]
+      .flat()
+      .filter(Boolean)
     for (const entry of entries) {
       if (![entry.id, entry.handoff_id].includes(handoff.id)) continue
+      if (pathname === '/api/handoffs') {
+        places.add(body.locked?.includes(entry) ? 'locked' : 'elsewhere')
+      }
       locked.push(`${pathname}: ${Object.keys(entry).sort().join()}`)
     }
   })
@@ -104,6 +112,7 @@ test('an open check hides everything, and nothing changes with the severity', as
   }
   const allowed = 'check_id,id,locked,patient_name,status'
   expect(new Set(locked)).toEqual(new Set([`/api/handoffs: ${allowed}`, `/api/me/tasks: ${allowed}`]))
+  expect(places).toEqual(new Set(['locked']))
   expect(before['/']).toContain('Continue your check')
   expect(before['/handoffs?q=nobody']).toContain('Synthetic Patient Two')
 

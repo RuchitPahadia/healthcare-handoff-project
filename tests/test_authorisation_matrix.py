@@ -20,6 +20,7 @@ from app.models.user import RoleEnum, User
 from app.services.check_service import CheckService
 from app.utils import create_access_token, hash_password
 from tests import helpers
+from tests.check_api.conftest import right_body
 
 ACTORS = (
     "anonymous",
@@ -234,7 +235,7 @@ def test_matrix(client, db_session, method, path, actor):
         check = scene.open_check(db_session)
         if path == C + "/answers":
             question = check.question
-            sent = {"question_id": question.id, "option_id": question.options[0].id}
+            sent = right_body(db_session, question.id)
     url = path.format(patient_id="patient-1", handoff_id="handoff-1", item_id="item-1",
                       question_id="question-1", user_id=scene.ids["unrelated_intern"],
                       check_id=check.id if check else None)

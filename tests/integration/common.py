@@ -2,7 +2,7 @@
 answers of a check are read from the database, because the API never says them."""
 
 from tests import helpers
-from tests.check_api.conftest import correct_option, wrong_option
+from tests.check_api.conftest import right_body, wrong_body
 
 FACTS = [
     {"kind": "MEDICATION", "payload": {
@@ -76,9 +76,9 @@ class Ward:
     def answer(self, check: dict, right: bool = True) -> dict:
         """Answer the current question and return the whole response."""
         question = check["question"]
-        pick = correct_option if right else wrong_option
-        return ok(self.call("receiver", "POST", f"/checks/{check['id']}/answers", {
-            "question_id": question["id"], "option_id": pick(self.db, question["id"])}))
+        body = right_body if right else wrong_body
+        return ok(self.call("receiver", "POST", f"/checks/{check['id']}/answers",
+                            body(self.db, question["id"])))
 
     def finish(self, check: dict, miss_first: bool = False) -> dict:
         while check["question"] is not None:

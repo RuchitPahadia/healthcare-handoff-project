@@ -154,11 +154,14 @@ def test_reopen_voids_and_the_next_check_asks_something_else(api):
 
     second = api.start(handoff_id).json()
     assert second["id"] != first["id"]
-    again = {(r.fact_ref, r.field) for r in rows(api.db, second["id"])
-             if not r.is_follow_up and r.kind != "CONTINGENCY"}
+    again = [r for r in rows(api.db, second["id"])
+             if not r.is_follow_up and r.kind != "CONTINGENCY" and (r.fact_ref, r.field) in seen]
     # each prompt of a contingency quotes the answer of its other field, so after one of
-    # them has been read the same one is asked again rather than a question already shown
-    assert not again & seen
+    # them has been read the same one is asked again rather than a question already shown.
+    # A typed medicine or allergy question may come back too: two exact questions lead with
+    # them, and having been asked it gave nothing of its answer away
+    assert all(r.kind in ("MEDICATION", "ALLERGY") and r.answer_type in ("NAME", "DOSE")
+               for r in again), [(r.kind, r.field, r.answer_type) for r in again]
 
 
 def test_reopening_after_a_miss_counts_as_a_failed_check(api):

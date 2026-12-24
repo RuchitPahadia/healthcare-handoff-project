@@ -13,8 +13,15 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 
 ## Receiver check
 - **Time zones.** The page uses the browser's time zone data and the check uses the server's. In a few zones the two can differ if the browser's data is old, so someone who did read could be marked wrong on a time.
+- **A right name with two wrong letters is refused.** One is allowed, in names of 6 letters or more. On our hand-written list 36 of 186 right answers are refused, 32 of them for a second wrong letter (`experiments/results/marking.md`).
+- **A slip that lies between two medicines counts for the written one.** "Prednisolne" is one letter from prednisolone and one from prednisone. It is refused only if what was typed is itself another known name.
+- **The lists of names, brands and classes are our own**, written from general knowledge. No clinician and no official list has checked them. OxyContin and OxyNorm count as one medicine, and so do morphine and morphine MR, although their doses are not interchangeable.
+- **Some facts cannot be asked for by typing.** A name of more than three words that matter, or one beside such a name for the same change, is asked about in another way. A dose such as "1 L" or "one tablet at night" is not asked for.
+- **Closing a check after its first question can bring that question back** if the handoff has no other medicine or allergy to start with. The receiver can look the answer up in between, twice without using an attempt.
+- **If the owner of a pending test is deactivated during a check**, a question about them can only be missed.
+- **After accepting, an answer to a question cannot send the handoff back to draft.** The sender and the new responsible person have to settle it themselves.
 - **The missed facts stay readable during a check.** They are counted by kind over every handoff you sent, also one of the checked patient, and name no handoff or person.
-- **A passed check that a later change voided has no time** in the history or the median.
+- **A check that was closed early, or that a later change voided, has no time** in the history or the median.
 - **Another browser or device keeps showing a handoff opened before the check** until it is loaded again. Tabs of the same browser load again by themselves, except a draft that the receiver is writing about the same patient.
 - **An escalation by the sender closes an open check as void**, even if an answer was already wrong, so that attempt is not counted. The receiver cannot cause this alone.
 
@@ -29,4 +36,4 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 - **The home page shows at most 100 handoffs per section** and says so when there are more.
 
 ## Not tested
-PostgreSQL (including the upgrade and downgrade of the database, and searching for names with accents), several server processes at once, browsers other than Edge, and screen readers. Load is tested on SQLite with one server process (`python -m experiments.load_test`).
+PostgreSQL (including the upgrade and downgrade of the database to and from typed answers and questions, and searching for names with accents), several server processes at once, browsers other than Edge, and screen readers. Load is tested on SQLite with one server process (`python -m experiments.load_test`).

@@ -226,7 +226,7 @@ Search words are patient names. The server's own log lines show addresses withou
 
 ## One lock for a patient
 While a user has an OPEN check, **every handoff of that patient** is locked for that user, whatever part they have in it: sender, receiver, task owner or admin. Below, "locked" means this.
-- 423 `CHECK_IN_PROGRESS` with `details: {check_id}` from every call that names a locked handoff, reading or writing, and from `POST /handoffs` for that patient. `check_id` is the check on that handoff if there is one, else the open check on the patient. Exceptions: the calls of the check itself, and accept with `override: true`.
+- 423 `CHECK_IN_PROGRESS` with `details: {check_id}` from every call that names a locked handoff, reading or writing, and from `POST /handoffs` for that patient. `check_id` is the check on that handoff if there is one, else the open check on the patient. Exceptions: the calls of the check itself, and accept with `override: true`. Somebody who may not open the handoff at all gets 403, locked or not.
 - `locked` in `GET /handoffs` and the entries in `GET /me/tasks` hold one reduced entry for each locked handoff, with that `check_id`. Several entries may share one check. Questions to the sender (below) about a locked handoff are left out.
 - Starting a check while another one is open for the same patient: 423 with the `check_id` of the open one.
 - Accept with an override on a locked handoff works. It ends the check on that handoff only. If the handoff is still locked afterwards by a check on another one, the answer is the reduced entry instead of the handoff.

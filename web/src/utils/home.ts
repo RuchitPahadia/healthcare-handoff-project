@@ -72,6 +72,8 @@ export function homeView(data: HomeData, user: Pick<User, 'id' | 'role'>, now: n
     returned: drafts.filter((h) => h.returned).sort(sickestFirst),
     sent: mine.items.filter((h) => h.status === 'PENDING_REVIEW').sort(sickestFirst),
     drafts: drafts.filter((h) => !h.returned).sort(newestFirst),
+    // Those about a locked handoff are left out by the server.
+    questions: data.tasks.questions,
     more: { waiting: cutOff(waiting), escalated: cutOff(escalated), mine: cutOff(mine) },
   }
 }
@@ -90,7 +92,13 @@ const counted = (n: number, one: string, many: string, atLeast = false) =>
  * left out: a number that moved with them would say something about the patient.
  * Where not every handoff came, it says "at least" or takes the server's total.
  */
-export function homeSummary({ waiting, escalated, tasks, more }: Omit<HomeView, 'locked'>): string {
+export function homeSummary({
+  waiting,
+  escalated,
+  tasks,
+  questions,
+  more,
+}: Omit<HomeView, 'locked'>): string {
   const parts: string[] = []
   const unstable = waiting.filter((h) => h.illness_severity === 'UNSTABLE').length
   if (unstable) {
@@ -102,6 +110,9 @@ export function homeSummary({ waiting, escalated, tasks, more }: Omit<HomeView, 
   } else if (waiting.length) {
     const all = more.waiting || waiting.length
     parts.push(`${counted(all, 'handoff', 'handoffs')} waiting for you`)
+  }
+  if (questions.length) {
+    parts.push(`${counted(questions.length, 'question', 'questions')} waiting for your answer`)
   }
   if (escalated.length) {
     parts.push(`${counted(escalated.length, 'handoff', 'handoffs', !!more.escalated)} escalated`)

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Handoff, HandoffList, LockedHandoff, MyTask } from '../src/types/index.ts'
+import type {
+  Handoff,
+  HandoffList,
+  InboxQuestion,
+  LockedHandoff,
+  MyTask,
+} from '../src/types/index.ts'
 import {
   groupTasks,
   homeSummary,
@@ -35,7 +41,7 @@ const list = (
 ): HandoffList => ({ total, limit: 100, offset: 0, items, locked })
 
 const data = (rest: Partial<HomeData> = {}): HomeData => ({
-  waiting: list(), escalated: list(), mine: list(), tasks: { owned: [], proposed: [] }, ...rest,
+  waiting: list(), escalated: list(), mine: list(), tasks: { owned: [], proposed: [], questions: [] }, ...rest,
 })
 
 test('the home page picks what needs me', () => {
@@ -62,6 +68,7 @@ test('the home page picks what needs me', () => {
           task('not yet', at(24, 13), { handoff_status: 'PENDING_REVIEW' }),
         ],
         proposed: [],
+        questions: [],
       },
     }),
     me,
@@ -123,7 +130,7 @@ test('locked entries are shown once and never change the sentence', () => {
       waiting: list(items, hidden),
       escalated: list([], hidden),
       mine: list([], hidden),
-      tasks: { owned: [locked('x')], proposed: [locked('y')] },
+      tasks: { owned: [locked('x')], proposed: [locked('y')], questions: [] },
     }),
     me,
     now,
@@ -150,6 +157,19 @@ test('handoffs hidden by one check make one row, with how many there are', () =>
   )
 })
 
+test('a question to me is listed, counted and ends the quiet', () => {
+  const question = (id: string): InboxQuestion => ({
+    id, handoff_id: 'h', patient_name: 'P', about: null, text: 'Why?',
+    asked_by_name: 'R', asked_at: at(24, 9),
+  })
+  const asked = (...ids: string[]) =>
+    homeView(data({ tasks: { owned: [], proposed: [], questions: ids.map(question) } }), me, now)
+  assert.deepEqual(asked('a', 'b').questions.map((q) => q.id), ['a', 'b'])
+  assert.equal(homeSummary(asked('a')), 'One question is waiting for your answer.')
+  assert.equal(homeSummary(asked('a', 'b')), '2 questions are waiting for your answer.')
+  assert.equal(isQuiet(asked('a')), false)
+})
+
 test("an admin who is not involved sees only other people's escalations", () => {
   const other = data({ escalated: list([handoff('e', { status: 'ESCALATED' })]) })
   const view = homeView(other, { id: 'me', role: 'admin' }, now)
@@ -169,6 +189,7 @@ test('tasks are grouped by when they are due', () => {
         task('late', at(24, 11)),
       ],
       proposed: [locked('x'), task('offer', null)],
+      questions: [],
     },
     now,
   )

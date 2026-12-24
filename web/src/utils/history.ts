@@ -4,6 +4,8 @@ import { personName } from './people.ts'
 const SENTENCES: Record<HistoryEvent, (by: string, to: string) => string> = {
   CREATED: (by) => `Draft created by ${by}`,
   SENT: (by) => `Sent by ${by}`,
+  QUESTION_ASKED: (by) => `Question to the sender from ${by}`,
+  QUESTION_ANSWERED: (by) => `Question answered by ${by}`,
   RETURNED: (by) => `Returned to the sender by ${by}`,
   CHECK_FAILED: (by) => `Check not passed by ${by}`,
   CHECK_PASSED: (by) => `Check passed by ${by}`,

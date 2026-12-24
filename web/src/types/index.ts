@@ -285,6 +285,32 @@ export interface MyTask extends HandoffItem {
 export interface MyTasks {
   owned: (MyTask | LockedHandoff)[]
   proposed: (MyTask | LockedHandoff)[]
+  /** Unanswered questions on handoffs the user sent, oldest first. */
+  questions: InboxQuestion[]
+}
+
+/** A question to the sender of a handoff. */
+export interface Question {
+  id: string
+  fact_id: string | null
+  /** The fact's line as it read when the question was asked. */
+  about: string | null
+  text: string
+  asked_by_name: string | null
+  asked_at: string
+  answer: string | null
+  answered_by_name: string | null
+  answered_at: string | null
+}
+
+export interface InboxQuestion {
+  id: string
+  handoff_id: string
+  patient_name: string | null
+  about: string | null
+  text: string
+  asked_by_name: string | null
+  asked_at: string
 }
 
 export interface Finding {
@@ -357,6 +383,8 @@ export interface MissedFacts {
 export type HistoryEvent =
   | 'CREATED'
   | 'SENT'
+  | 'QUESTION_ASKED'
+  | 'QUESTION_ANSWERED'
   | 'RETURNED'
   | 'CHECK_FAILED'
   | 'CHECK_PASSED'

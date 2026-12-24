@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 import { useBlockClose } from '../../hooks/useBlockClose'
 import type { ButtonVariant } from '../../utils/ui'
 import { Button } from '../common/Button'
@@ -7,7 +7,9 @@ import { Field } from '../common/Field'
 
 interface NoteFormProps {
   label: string
-  submitLabel: string
+  submitLabel: React.ReactNode
+  /** Further controls, between the text and the button. */
+  children?: React.ReactNode
   variant?: ButtonVariant
   minLength?: number
   maxLength?: number
@@ -27,7 +29,9 @@ export const NoteForm: React.FC<NoteFormProps> = ({
   hint,
   disabled,
   onSubmit,
+  children,
 }) => {
+  const errorId = useId()
   const [text, setText] = useState('')
   // In a dialog: keep it open while the request runs.
   useBlockClose(!!disabled)
@@ -54,6 +58,10 @@ export const NoteForm: React.FC<NoteFormProps> = ({
         {(props) => (
           <textarea
             {...props}
+            aria-describedby={
+              [props['aria-describedby'], error && errorId].filter(Boolean).join(' ') || undefined
+            }
+            aria-invalid={error ? true : undefined}
             className="input-base"
             rows={2}
             required
@@ -63,7 +71,10 @@ export const NoteForm: React.FC<NoteFormProps> = ({
           />
         )}
       </Field>
-      <ErrorMessage message={error} />
+      {children}
+      <div id={errorId} className="empty:hidden">
+        <ErrorMessage message={error} />
+      </div>
       <Button type="submit" variant={variant} disabled={disabled}>
         {submitLabel}
       </Button>

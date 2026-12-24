@@ -22,6 +22,7 @@ import type {
   LoginResponse,
   Page,
   Patient,
+  Question,
   ReadinessCheck,
   SignupRequest,
   UpdateHandoffRequest,
@@ -95,6 +96,12 @@ const writes = (config?: AxiosRequestConfig) => ({
     patch<Handoff>(`/handoffs/${id}`, data, config),
   submit: (id: string, acknowledgements: Acknowledgement[], version: number) =>
     post<Handoff>(`/handoffs/${id}/submit`, { acknowledgements, ...at(version) }, config),
+  /** `changes_content` sends a handoff under review back to draft with the answer. */
+  answerQuestion: (
+    handoffId: string,
+    questionId: string,
+    data: { text: string; changes_content?: boolean },
+  ) => post<Question>(`/handoffs/${handoffId}/questions/${questionId}/answer`, data, config),
   addItem: (handoffId: string, data: CreateItemRequest) =>
     post<HandoffItem>(`/handoffs/${handoffId}/items`, data, config),
   /** The sender, while the handoff is a draft. `version` is the task's. */
@@ -149,6 +156,11 @@ export const api = {
     post(`/handoffs/${id}/resolve-escalation`, { action_taken: actionTaken, ...at(version) }),
   reassignHandoff: (id: string, to: string, reason: string) =>
     post(`/handoffs/${id}/reassign`, { to, reason }),
+
+  listQuestions: (handoffId: string) =>
+    get<{ items: Question[] }>(`/handoffs/${handoffId}/questions`),
+  askQuestion: (handoffId: string, text: string, factId?: string) =>
+    post<Question>(`/handoffs/${handoffId}/questions`, { text, fact_id: factId }),
 
   listItems: (handoffId: string) => get<ItemCollection>(`/handoffs/${handoffId}/items`),
   updateItemStatus: (handoffId: string, itemId: string, status: ItemStatus, version: number) =>

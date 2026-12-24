@@ -33,7 +33,7 @@ const Section: React.FC<{ title: string; children: React.ReactNode; after?: Reac
   children,
   after,
 }) => (
-  <section className="mt-7">
+  <section aria-label={title} className="mt-7">
     <h2 className="mb-2 text-lg">{title}</h2>
     <ul className="rows">{children}</ul>
     {after}

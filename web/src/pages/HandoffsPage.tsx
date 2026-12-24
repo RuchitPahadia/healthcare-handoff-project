@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { Check, Plus } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { allHandoffs } from '../api/lists'
@@ -37,6 +37,8 @@ export const HandoffsPage: React.FC = () => {
     setText(q)
   }
 
+  const search = useRef<HTMLInputElement>(null)
+
   const change = (changes: Record<string, string>, replace = false) => {
     const next = new URLSearchParams(params)
     // Anything but turning the page starts again at the first one.
@@ -66,7 +68,7 @@ export const HandoffsPage: React.FC = () => {
       </div>
 
       {locked.length > 0 && (
-        <section className="mt-6">
+        <section aria-label="Continue your check" className="mt-6">
           <h2 className="mb-2 text-lg">Continue your check</h2>
           <ul className="rows">
             {locked.map((entry) => (
@@ -97,6 +99,7 @@ export const HandoffsPage: React.FC = () => {
             {(props) => (
               <input
                 {...props}
+                ref={search}
                 type="search"
                 className="input-base"
                 value={text}
@@ -153,7 +156,14 @@ export const HandoffsPage: React.FC = () => {
         {data && found.length === 0 && narrowed && (open.length > 0 || locked.length > 0) && (
           <div className="panel space-y-3">
             <p>No handoffs match this filter or search.</p>
-            <Button variant="secondary" onClick={() => change({ filter: '', q: '' })}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                // The button goes away with the message, and focus would be lost with it.
+                search.current?.focus()
+                change({ filter: '', q: '' })
+              }}
+            >
               Clear filter and search
             </Button>
           </div>

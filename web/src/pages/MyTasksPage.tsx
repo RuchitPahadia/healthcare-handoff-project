@@ -30,7 +30,7 @@ const Section: React.FC<{ title: string; intro?: string; children: React.ReactNo
   intro,
   children,
 }) => (
-  <section>
+  <section aria-label={title}>
     <h2 className="mb-2 text-lg">{title}</h2>
     {intro && <p className="mb-2 text-muted">{intro}</p>}
     <ul className="rows">{children}</ul>

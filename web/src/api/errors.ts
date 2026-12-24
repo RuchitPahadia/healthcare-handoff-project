@@ -72,6 +72,16 @@ export function lockedCheckId(error: unknown): string | null {
   return typeof id === 'string' ? id : null
 }
 
+/**
+ * What to say in a toast when an answer to a question was given already, else ''. The
+ * reload takes the form away, and with it the message under it.
+ */
+export function answeredElsewhere(error: unknown): string {
+  return errorCode(error) === 'ALREADY_ANSWERED'
+    ? 'This question was already answered. Your answer was not sent.'
+    : ''
+}
+
 export function isVersionConflict(error: unknown): boolean {
   return (
     isAxiosError<ErrorBody>(error) &&

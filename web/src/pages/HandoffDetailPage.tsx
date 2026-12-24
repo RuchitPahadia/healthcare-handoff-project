@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react'
 import { Printer } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 import { api, leaveForCheck } from '../api/client'
-import { errorMessage } from '../api/errors'
+import { answeredElsewhere, errorMessage } from '../api/errors'
 import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Layout } from '../components/common/Layout'
@@ -22,6 +22,7 @@ import { TaskCard } from '../components/handoffs/TaskCard'
 import { useAuth } from '../hooks/useAuth'
 import { useNow } from '../hooks/useNow'
 import { useResource } from '../hooks/useResource'
+import { useToast } from '../hooks/useToast'
 import { useRun } from '../hooks/useRun'
 import type { Handoff, User } from '../types'
 import { formatDateTime } from '../utils/format'
@@ -78,7 +79,12 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
   const { run: write, busy: writing } = useRun(reload, explain)
   const busy = starting ? 'check' : writing
   // On its own: asking or answering never holds up the check, a decision or accepting.
-  const { run: converse, busy: conversing } = useRun(reload)
+  const { addToast } = useToast()
+  const { run: converse, busy: conversing } = useRun(reload, (failure) => {
+    const gone = answeredElsewhere(failure)
+    if (gone) addToast(gone, 'warning')
+    return gone || errorMessage(failure)
+  })
 
   const run = (name: string, request: () => Promise<unknown>, success: string) => {
     setError('')

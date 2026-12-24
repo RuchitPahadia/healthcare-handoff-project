@@ -2,7 +2,7 @@
 // and the draft is sent from here. Nothing of it is kept in browser storage.
 import React, { useEffect, useRef, useState } from 'react'
 import { api, draftWrites } from '../api/client'
-import { errorMessage, isVersionConflict, lockedCheckId } from '../api/errors'
+import { answeredElsewhere, errorMessage, isVersionConflict, lockedCheckId } from '../api/errors'
 import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Field } from '../components/common/Field'
@@ -408,9 +408,12 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
   const { run, busy } = useRun(draft.afterTask, (error) =>
     lockedCheckId(error) ? LOCKED_SAVE : errorMessage(error, items),
   )
-  const answering = useRun(draft.reloadAnswered, (error) =>
-    lockedCheckId(error) ? LOCKED_SAVE : errorMessage(error),
-  )
+  const answering = useRun(draft.reloadAnswered, (error) => {
+    if (lockedCheckId(error)) return LOCKED_SAVE
+    const gone = answeredElsewhere(error)
+    if (gone) addToast(gone, 'warning')
+    return gone || errorMessage(error)
+  })
   const [dialog, setDialog] = useState<{ item?: HandoffItem } | null>(null)
   const [picking, setPicking] = useState(false)
   const receiverField = useRef<HTMLDivElement>(null)

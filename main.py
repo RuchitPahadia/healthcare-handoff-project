@@ -212,6 +212,8 @@ def create_server(api_app=None, dist_dir: Optional[Path] = None, serve_web: bool
     from fastapi import FastAPI
     from fastapi.responses import FileResponse, JSONResponse
 
+    from app.middleware import NoStore
+
     if api_app is None:
         from app.main import app as api_app
 
@@ -243,6 +245,9 @@ def create_server(api_app=None, dist_dir: Optional[Path] = None, serve_web: bool
         return not_found("No such API path")
 
     wrapper.mount("/api", api_app)
+
+    # the wrapper's own answers under /api; the web files keep their caching
+    wrapper.add_middleware(NoStore, prefix="/api")
 
     if serve_web:
         @wrapper.api_route("/{url_path:path}", methods=["GET", "HEAD"])

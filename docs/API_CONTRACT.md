@@ -8,6 +8,7 @@ Shared by the backend and web lanes. Change it here first, then in code.
 - The web client always calls `/api/...`. In development Vite proxies `/api` to port 8000 and strips the prefix.
 
 ## Conventions
+- Every answer of the API, refusals and errors included, has `Cache-Control: no-store`. The files of the web app keep their own caching.
 - Times: stored as naive UTC. Requests may send any ISO 8601 offset; the server converts to UTC. A value with no offset is read as UTC. **Every datetime in a response ends in `Z`.** The web app converts `datetime-local` values with `new Date(v).toISOString()`.
 - Errors: `{"error": CODE, "message": text, "details"?: object}`.
   401 = not signed in, invalid token, or inactive user. 403 = signed in but not allowed. 404 = not found. 409 = state or version conflict. 422 = invalid body. 413 `REQUEST_TOO_LARGE` = a body over 1,000,000 bytes (`MAX_BODY_BYTES`).

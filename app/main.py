@@ -14,7 +14,7 @@ import os
 from app.config import settings
 from app.exceptions import BaseAPIException
 from app.limits import LimitInFlight
-from app.middleware import BodyLimit
+from app.middleware import NO_STORE, BodyLimit, NoStore
 from app.auth.routes import router as auth_router
 from app.api.v1.patients import router as patients_router
 from app.api.v1.handoffs import router as handoffs_router
@@ -60,6 +60,9 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # added last, so outermost: refusals by the others are marked too
+    app.add_middleware(NoStore)
 
     @app.exception_handler(BaseAPIException)
     async def api_exception_handler(request, exc: BaseAPIException):
@@ -124,6 +127,8 @@ def create_app() -> FastAPI:
                 "error": "INTERNAL_SERVER_ERROR",
                 "message": "An unexpected error occurred",
             },
+            # this answer is sent from outside all the middleware
+            headers=NO_STORE,
         )
 
     @app.exception_handler(OperationalError)

@@ -51,6 +51,8 @@ fact_bodies = st.one_of(
 task_bodies = st.fixed_dictionaries(dict(
     title=words, item_type=st.sampled_from(["LAB_TEST", "LAB_TEST", "FOLLOW_UP"]),
     due_date=times, owner_label=st.one_of(st.none(), st.just("dr.a@example.test"), words),
+    owner_id=st.sampled_from([None, "a", "a", "b", "r"]),
+    owner_active=st.sampled_from([True, True, False]),
     done=st.sampled_from([False, False, True])))
 
 
@@ -68,4 +70,4 @@ def views(draw):
         follow_up_deadline=draw(times),
         facts=tuple(FactView(f"f{i}", kind, body) for i, (kind, body) in enumerate(facts)),
         tasks=tuple(TaskView(id=f"t{i}", **body) for i, body in enumerate(tasks)),
-        staff_labels=draw(staff))
+        receiver_id="r", staff_labels=draw(staff))

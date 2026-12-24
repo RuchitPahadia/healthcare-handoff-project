@@ -6,9 +6,10 @@ from typing import Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app import policy
 from app.db.unit_of_work import on_duplicate
 from app.exceptions import EmailAlreadyExists, Forbidden, LastAdmin, ResourceNotFound
-from app.models.receiver_check import CheckStatusEnum, ReceiverCheck
+from app.models.handoff import Handoff
 from app.models.user import RoleEnum, User
 from app.repositories.user_repo import UserRepository
 from app.services.audit_service import AuditService
@@ -87,9 +88,7 @@ class UserService:
             raise Forbidden()
 
         if before["is_active"] and not after["is_active"]:
-            hidden = [row.handoff_id for row in self.db.query(ReceiverCheck.handoff_id).filter(
-                ReceiverCheck.receiver_id == actor_id,
-                ReceiverCheck.status == CheckStatusEnum.OPEN)]
+            hidden = [row.id for row in self.db.query(Handoff.id).filter(policy.locked(actor_id))]
             CustodyService(self.db).require_no_open_work(user.id, actor_id, hidden)
 
         self.audit_service.log_action(

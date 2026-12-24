@@ -17,11 +17,13 @@ import secrets
 from dataclasses import replace
 from datetime import datetime, timezone, tzinfo
 from random import Random
+from statistics import median
 from typing import List, Optional
 
 from sqlalchemy import case, func, update
 from sqlalchemy.orm import Session
 
+from app import policy
 from app.config import settings
 from app.domain import custody, receiver_check
 from app.domain.types import HandoffView
@@ -31,10 +33,11 @@ from app.exceptions import (
 )
 from app.models.audit_log import AuditActionEnum, AuditLog
 from app.models.handoff import Handoff, HandoffStatusEnum
+from app.models.patient import Patient
 from app.models.receiver_check import CheckStatusEnum, ReceiverCheck, ReceiverCheckQuestion
 from app.repositories.check_repo import ReceiverCheckRepository
 from app.schemas.check import (
-    AnswerResponse, CheckResponse, MissedFact, MissedFactsResponse, OptionResponse,
+    AnswerResponse, CheckResponse, CheckTime, MissedFact, MissedFactsResponse, OptionResponse,
     QuestionResponse,
 )
 from app.schemas.handoff import CheckSummary
@@ -62,6 +65,24 @@ def was_passed(handoff: Handoff, statuses: list) -> bool:
                 and to_naive_utc(datetime.fromisoformat(override["at"])) >= handoff.accepted_at)
 
 
+def check_seconds(db: Session, *where) -> dict:
+    """{check id: whole seconds from its first question to its last answer}.
+
+    Only of checks answered to the end: `first_correct` is written for no other.
+    `where` filters on the check or its handoff.
+    """
+    question = ReceiverCheckQuestion
+    rows = (
+        db.query(ReceiverCheck.id, func.min(question.asked_at), func.max(question.answered_at))
+        .join(question, question.check_id == ReceiverCheck.id)
+        .join(Handoff, Handoff.id == ReceiverCheck.handoff_id)
+        .filter(ReceiverCheck.first_correct.is_not(None),
+                ReceiverCheck.status != CheckStatusEnum.VOID, *where)
+        .group_by(ReceiverCheck.id)
+    )
+    return {check_id: round((last - first).total_seconds()) for check_id, first, last in rows}
+
+
 class CheckService:
     def __init__(self, db: Session):
         self.db = db
@@ -78,6 +99,8 @@ class CheckService:
         """
         if user_id != handoff.assigned_to:
             raise Forbidden("Only the receiver can take the check")
+        # the patient first, so that two starts on two of their handoffs queue up
+        self._lock(Patient, Patient.id == handoff.patient_id)
         self._lock(Handoff, Handoff.id == handoff.id)
         self.db.refresh(handoff)
 
@@ -89,6 +112,9 @@ class CheckService:
             elif check.status == CheckStatusEnum.OPEN:
                 # left behind by a change that did not void it; only one may be open
                 self._void(check, None, "The handoff changed")
+        # one open check for a patient: the other handoffs often say the same things
+        if current is None or current.status != CheckStatusEnum.OPEN:
+            policy.require_no_open_check(self.db, user_id, handoff.id)
 
         failed = sum(c.status == CheckStatusEnum.FAILED
                      for c in self._current_content(handoff, user_id))
@@ -232,7 +258,7 @@ class CheckService:
         ).scalar()
 
     def missed_facts(self, sender_id: str) -> MissedFactsResponse:
-        """First answers on the handoffs this user sent, by kind and field. No receivers."""
+        """First answers and times on the handoffs this user sent. No receivers."""
         answered = (
             self.db.query(ReceiverCheckQuestion)
             .join(ReceiverCheck, ReceiverCheck.id == ReceiverCheckQuestion.check_id)
@@ -247,8 +273,12 @@ class CheckService:
                 .group_by(kind, field).order_by(missed.desc(), kind, field).all())
         total = answered.with_entities(
             func.count(ReceiverCheckQuestion.check_id.distinct())).scalar()
+        seconds = check_seconds(self.db, Handoff.created_by == sender_id).values()
         return MissedFactsResponse(
             total_checks=total,
+            time=CheckTime(
+                checks=len(seconds),
+                median_seconds=int(median(seconds) + 0.5) if seconds else None),
             by_kind=[MissedFact(kind=k, field=f, asked=a, missed=m) for k, f, a, m in rows])
 
     # ---------------------------------------------------------------- inside

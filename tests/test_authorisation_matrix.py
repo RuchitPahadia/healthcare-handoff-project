@@ -14,6 +14,7 @@ from app.main import app
 from app.models.handoff_fact import HandoffFact
 from app.models.handoff import Handoff, HandoffPriorityEnum, HandoffStatusEnum
 from app.models.handoff_item import HandoffItem, ItemStatusEnum, ItemTypeEnum
+from app.models.handoff_question import HandoffQuestion
 from app.models.patient import Patient
 from app.models.user import RoleEnum, User
 from app.services.check_service import CheckService
@@ -107,6 +108,8 @@ class Scene:
                 **_offer(self.ids["receiver"], task),
             )
         )
+        db.add(HandoffQuestion(id="question-1", handoff_id="handoff-1", text="Which dose?",
+                               content_version=1, asked_by=self.ids["receiver"]))
         db.commit()
         db.query(User).filter(User.id == self.ids["inactive_user"]).update({"is_active": False})
         db.commit()
@@ -145,6 +148,7 @@ ESCALATED = HandoffStatusEnum.ESCALATED
 H = "/handoffs/{handoff_id}"
 I = H + "/items/{item_id}"
 C = "/checks/{check_id}"
+Q = H + "/questions/{question_id}"
 
 #                                        anon  intern doctor sender recv  item  admin inactive
 MATRIX = {
@@ -178,6 +182,10 @@ MATRIX = {
     ("POST", I + "/reply"):              (row(401, 403, 403, 403, 403, 200, 403, 401), ACCEPTED),
     ("POST", I + "/propose"):            (row(401, 403, 403, 403, 403, 200, 403, 401), ACCEPTED),
     ("POST", I + "/reassign"):           (row(401, 403, 403, 403, 403, 403, 200, 401), DRAFT),
+    # the receiver asks, the sender answers; a task owner is no participant
+    ("POST", H + "/questions"):          (row(401, 403, 403, 403, 201, 403, 403, 401), PENDING),
+    ("GET", H + "/questions"):           (row(401, 403, 403, 200, 200, 403, 200, 401), PENDING),
+    ("POST", Q + "/answer"):             (row(401, 403, 403, 200, 403, 403, 403, 401), PENDING),
     ("GET", "/me/tasks"):                (signed_in(200), DRAFT),
     ("GET", "/me/missed-facts"):         (signed_in(200), DRAFT),
     ("POST", H + "/checks"):             (row(401, 403, 403, 403, 200, 403, 403, 401), PENDING),
@@ -210,6 +218,8 @@ def body(method: str, path: str, scene: Scene):
         ("POST", I + "/reply"): {"note": "Yes, please take it"},
         ("POST", I + "/reassign"): {"to": scene.ids["colleague"], "reason": "Cover"},
         ("PATCH", "/users/{user_id}"): {"role": "nurse"},
+        ("POST", H + "/questions"): {"text": "Which dose?"},
+        ("POST", Q + "/answer"): {"text": "The morning one."},
     }
     return bodies.get((method, path))
 
@@ -226,7 +236,7 @@ def test_matrix(client, db_session, method, path, actor):
             question = check.question
             sent = {"question_id": question.id, "option_id": question.options[0].id}
     url = path.format(patient_id="patient-1", handoff_id="handoff-1", item_id="item-1",
-                      user_id=scene.ids["unrelated_intern"],
+                      question_id="question-1", user_id=scene.ids["unrelated_intern"],
                       check_id=check.id if check else None)
 
     response = client.request(method, url, json=sent, headers=scene.headers(actor))

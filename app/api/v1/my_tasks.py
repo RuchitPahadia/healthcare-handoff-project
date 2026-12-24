@@ -1,4 +1,4 @@
-"""GET /me/tasks: the open tasks I own and those proposed to me."""
+"""GET /me/tasks: the open tasks I own, those proposed to me, and questions to me."""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
@@ -10,7 +10,11 @@ from app.db.database import get_db
 from app.dependencies import CurrentUser, get_current_user
 from app.models.handoff import Handoff, HandoffStatusEnum
 from app.models.handoff_item import HandoffItem, ItemStatusEnum, TransferStateEnum
+from app.models.handoff_question import HandoffQuestion
 from app.schemas.me import MyTask, MyTasksResponse
+from app.schemas.question import MyQuestion
+from app.services.people import labels
+from app.times import utc_iso
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -38,6 +42,29 @@ def _entries(db: Session, user: CurrentUser, rows) -> list:
     return sorted(entries, key=lambda e: (0, e.id) if getattr(e, "locked", False) else (1, ""))
 
 
+def _questions(db: Session, user: CurrentUser) -> list:
+    """Unanswered questions on handoffs I sent, oldest first.
+
+    Those of a locked handoff are left out altogether, so that not even their number shows.
+    """
+    rows = (
+        db.query(HandoffQuestion, Handoff.patient_id)
+        .join(Handoff, Handoff.id == HandoffQuestion.handoff_id)
+        .filter(Handoff.created_by == user.user_id, HandoffQuestion.answered_at.is_(None))
+        .order_by(HandoffQuestion.asked_at, HandoffQuestion.id)
+        .all()
+    )
+    locks = policy.open_checks(db, user.user_id, [q.handoff_id for q, _ in rows])
+    names = patient_names(db, {patient_id for _, patient_id in rows})
+    called = labels(db) if rows else {}
+    return [
+        MyQuestion(
+            id=q.id, handoff_id=q.handoff_id, patient_name=names.get(patient_id), about=q.about,
+            text=q.text, asked_by_name=called.get(q.asked_by), asked_at=utc_iso(q.asked_at))
+        for q, patient_id in rows if q.handoff_id not in locks
+    ]
+
+
 @router.get("/tasks", response_model=MyTasksResponse)
 def my_tasks(
     db: Session = Depends(get_db),
@@ -59,4 +86,5 @@ def my_tasks(
         Handoff.status != HandoffStatusEnum.DRAFT,
     ).all()
     return MyTasksResponse(owned=_entries(db, current_user, owned),
-                           proposed=_entries(db, current_user, proposed))
+                           proposed=_entries(db, current_user, proposed),
+                           questions=_questions(db, current_user))

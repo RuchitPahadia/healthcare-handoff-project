@@ -1,4 +1,5 @@
-"""While the receiver's check is open, no response shows them anything of the handoff.
+"""While the receiver's check is open, no response shows them anything of the handoff, or of
+another handoff of the same patient.
 
 Every route of the app is called as that receiver, in calls that succeed and calls that
 fail, once as a doctor and once as an admin. A route without a recipe here fails the test.
@@ -40,11 +41,31 @@ TASKS = ("Chase the Wombat culture", "Telephone the Ibex household")
 DESCRIPTION = "Speak to the marmoset desk"
 ACK_REASON = "Checked with the dugong registrar"
 NOTE = "Which civet number?"
+# to the sender: one answered, one not
+ASKED, ANSWER, WAITING = "Is the gerbil count right?", "Yes, see the marmot chart", "Which ferret?"
+
+# another handoff of the same patient, in words that the checked one does not have
+SIBLING_FACTS = [
+    {"kind": "MEDICATION", "payload": {
+        "drug": "Xerumab", "action": "START", "dose": "619 mg", "route": "Yapokwise",
+        "frequency": "every 13 hours", "reason": "Zorilla fever"}},
+    {"kind": "CONTINGENCY", "payload": {
+        "condition": "Numbat alarm sounds", "action": "Summon the okapi team"}},
+]
+SIBLING_TEXT = {
+    "diagnosis_summary": "Kinkajou colitis. Monitor closely overnight.",
+    "additional_notes": "Friends of the binturong ward will visit",
+}
+SIBLING_TASK = {"title": "Chase the Aardvark culture", "item_type": "LAB_TEST",
+                "description": "Speak to the echidna desk"}
 
 MARKERS = (
     "zebramycin", "437 mg", "gibbonwise", "every 11 hours", "quokka", "narwhalite", "lemur",
     "ocelot", "pangolin", "axolotl", "wombat", "meerkat", "tapir", "ibex", "marmoset",
     "dugong", "civet",
+    "xerumab", "619 mg", "yapokwise", "every 13 hours", "zorilla", "numbat", "okapi",
+    "kinkajou", "binturong", "aardvark", "echidna",
+    "gerbil", "marmot", "ferret", "capybara",
 )
 # Content that is also a word of the API, so the schema documentation names it too
 ENUM_VALUES = ("watcher", "has_allergies", "severe")
@@ -61,9 +82,12 @@ def routes() -> set:
 
 
 class Scene:
-    """A submitted handoff with an open check, its receiver being `role`."""
+    """A submitted handoff with an open check, its receiver being `role`.
 
-    def __init__(self, client, db, role: str):
+    With `part`, the patient has a second handoff, in which the receiver has that part.
+    """
+
+    def __init__(self, client, db, role: str, part: str = ""):
         self.client, self.db = client, db
         self.ward = ward = Ward(client, db)
         if role == "admin":
@@ -85,7 +109,33 @@ class Scene:
         # one task is the receiver's own, so that /me/tasks has both kinds to hide
         ok(ward.call("admin", "POST", f"{self.url}/items/{items[TASKS[1]]['id']}/reassign",
                      {"to": ward.ids["receiver"], "reason": "Cover"}))
+        if part:
+            self.other, self.other_item = self.second_handoff(part)
+        fact = ward.handoff(self.url)["facts"][0]["id"]
+        first = self.ask(self.url, "receiver", {"text": ASKED, "fact_id": fact})
+        ok(ward.call("sender", "POST", f"{self.url}/questions/{first}/answer", {"text": ANSWER}))
+        self.question_id = self.ask(self.url, "receiver", {"text": WAITING})
         self.check = ward.start_check(self.url)
+
+    def ask(self, url: str, who: str, body: dict) -> str:
+        return ok(self.ward.call(who, "POST", f"{url}/questions", body), 201)["id"]
+
+    def second_handoff(self, part: str):
+        """(url, task id). `part` is receiver, sender, owner (of a task) or none."""
+        ward = self.ward
+        sender = "receiver" if part == "sender" else "sender"
+        receiver = "receiver" if part == "receiver" else "colleague"
+        body = helpers.handoff_body(
+            ward.patient_id, ward.ids[receiver], facts=SIBLING_FACTS, **SIBLING_TEXT)
+        url = f"/handoffs/{ok(ward.call(sender, 'POST', '/handoffs', body), 201)['id']}"
+        task = {**SIBLING_TASK, "due_date": helpers.future(3)}
+        item_id = ok(ward.call(sender, "POST", f"{url}/items", task), 201)["id"]
+        ok(helpers.submit(self.client, url, ward.heads[sender]))
+        self.other_question = self.ask(url, receiver, {"text": "What about the capybara?"})
+        if part == "owner":
+            ok(ward.call("admin", "POST", f"{url}/items/{item_id}/reassign",
+                         {"to": ward.ids["receiver"], "reason": "Cover"}))
+        return url, item_id
 
     # ---------------------------------------------------------------- looking
 
@@ -208,6 +258,13 @@ def recipes(s: Scene) -> dict:
         ("POST", "/handoffs/{handoff_id}/items/{item_id}/propose"): plain(f"{i}/propose"),
         ("POST", "/handoffs/{handoff_id}/items/{item_id}/reassign"): plain(
             f"{i}/reassign", {"to": other, "reason": "Cover"}),
+        ("POST", "/handoffs/{handoff_id}/questions"): plain(
+            f"{h}/questions", {"text": "Why?"}, {"text": "Why?", "fact_id": "nothing"}, {}),
+        ("GET", "/handoffs/{handoff_id}/questions"): plain(f"{h}/questions")
+        + plain("/handoffs/nothing/questions"),
+        ("POST", "/handoffs/{handoff_id}/questions/{question_id}/answer"): plain(
+            f"{h}/questions/{s.question_id}/answer", {"text": "Yes"},
+            {"text": "Yes", "changes_content": True}, {}),
         ("GET", "/me/tasks"): plain("/me/tasks"),
         ("GET", "/me/missed-facts"): plain("/me/missed-facts"),
         ("POST", "/handoffs/{handoff_id}/checks"): plain(f"{h}/checks")
@@ -245,6 +302,51 @@ def test_every_route_keeps_the_handoff_hidden(scene):
         # and without a token
         url, body = calls[0]
         scene.scan(scene.client.request(method, url, json=body))
+
+
+@pytest.mark.parametrize("role,part", [
+    ("doctor", "receiver"), ("doctor", "sender"), ("doctor", "owner"), ("admin", "none"),
+], ids=["receiver", "sender", "task owner", "admin"])
+def test_the_other_handoffs_of_the_patient_are_hidden_too(client, db_session, role, part):
+    s = Scene(client, db_session, role, part)
+    other_id = s.other.rsplit("/", 1)[1]
+    sees_it = role == "admin" or part != "none"
+
+    lists = ok(s.call("GET", "/handoffs"))
+    assert lists["total"] == 0 and lists["items"] == []
+    assert {e["id"] for e in lists["locked"]} == {s.handoff_id} | ({other_id} if sees_it else set())
+    assert all(set(e) == {"id", "patient_name", "status", "locked", "check_id"}
+               and e["check_id"] == s.check["id"] for e in lists["locked"])
+    mine = ok(s.call("GET", "/me/tasks"))
+    assert mine["questions"] == []
+    stubs = [e for e in mine["owned"] + mine["proposed"] if e["id"] == other_id]
+    assert len(stubs) == (1 if part in ("receiver", "sender", "owner") else 0)
+
+    locked = 0
+    for (method, path), calls in recipes(s).items():
+        for url, body in calls:
+            url = url.replace(s.url, s.other).replace(s.item_id, s.other_item).replace(
+                s.question_id, s.other_question)
+            response = s.call(method, url, body)
+            s.scan(response)
+            assert s.other_item not in response.text, (method, url, response.text)
+            if url.startswith(s.other) and not url.endswith("/checks"):
+                assert response.status_code >= 400, (method, url, response.text)
+                locked += response.status_code == 423
+            assert s.status() == "OPEN", (method, url, body)
+    assert locked >= (8 if sees_it else 0)
+    refused = s.call("POST", f"{s.other}/checks")
+    assert refused.status_code == (423 if part == "receiver" else 403)
+    s.scan(refused)
+
+    # a handoff of another patient is not hidden
+    patient = ok(s.ward.call("sender", "POST", "/patients", helpers.patient_body("MRN-I2")), 201)
+    free = s.ward.create(patient_id=patient["id"])
+    s.ward.submit(free)
+    assert s.call("GET", free).status_code == 200
+    assert ok(s.call("GET", "/handoffs"))["total"] == 1
+    s.ask(free, "receiver", {"text": "Which ward?"})
+    assert len(ok(s.call("GET", f"{free}/questions"))["items"]) == 1
 
 
 @pytest.mark.parametrize("right", [False, True], ids=["missed", "right"])

@@ -1,4 +1,4 @@
-"""Migrations 0002 and 0003 on a database that already holds rows."""
+"""Migrations 0002 to 0004 on a database that already holds rows."""
 
 import pytest
 from alembic import command
@@ -130,4 +130,26 @@ def test_old_accounts_are_named_after_their_address(old_database):
     # nothing hanging from an account is lost when the table is rebuilt
     command.downgrade(alembic_config(), "0002")
     assert "display_name" not in {c["name"] for c in inspect(old_database).get_columns("users")}
+    assert len(rows(old_database, "SELECT id, created_by FROM handoffs")) == len(HANDOFFS)
+
+
+def test_questions_are_dropped_and_their_audit_rows_stay_readable(old_database):
+    command.upgrade(alembic_config(), "head")
+    run(old_database,
+        "INSERT INTO handoff_questions (id, handoff_id, text, content_version, asked_by, asked_at) "
+        "VALUES ('q', 'pending', 'Which dose?', 1, 'receiver', :at)", at=WHEN)
+    for row, action in (("b", "QUESTION_ASK"), ("c", "QUESTION_ANSWER")):
+        run(old_database,
+            "INSERT INTO audit_logs (id, entity_type, entity_id, action, created_at) "
+            "VALUES (:id, 'HANDOFF_QUESTION', 'q', :action, :at)", id=row, action=action, at=WHEN)
+
+    command.downgrade(alembic_config(), "0003")
+
+    assert "handoff_questions" not in inspect(old_database).get_table_names()
+    assert rows(old_database, "SELECT id, action, reason FROM audit_logs") == {
+        "a": ("CREATE", None), "b": ("UPDATE", "[QUESTION_ASK] "),
+        "c": ("UPDATE", "[QUESTION_ANSWER] ")}
+
+    command.upgrade(alembic_config(), "head")
+    assert schema_differences(old_database) == []
     assert len(rows(old_database, "SELECT id, created_by FROM handoffs")) == len(HANDOFFS)

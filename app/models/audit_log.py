@@ -30,6 +30,8 @@ class AuditActionEnum(str, enum.Enum):
     CHECK_FAIL = "CHECK_FAIL"
     CHECK_VOID = "CHECK_VOID"
     ACCEPT_OVERRIDE = "ACCEPT_OVERRIDE"
+    QUESTION_ASK = "QUESTION_ASK"
+    QUESTION_ANSWER = "QUESTION_ANSWER"
 
 
 class AuditLog(Base):

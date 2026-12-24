@@ -6,9 +6,9 @@ from sqlalchemy.orm import Session
 from app.models.handoff import Handoff, HandoffStatusEnum, IllnessSeverityEnum
 from app.models.patient import Patient
 
-from app.api.check_lock import ensure_not_locked, locked_entries
+from app.api.check_lock import ensure_not_locked, locked_entries, locked_stub
 from app.api.v1.search import MAX_SEARCH, patient_matches
-from app.api.v1.serializers import handoff_response, handoff_responses
+from app.api.v1.serializers import handoff_response, handoff_responses, patient_names
 from app import policy
 from app.db.database import get_db
 from app.db.unit_of_work import unit_of_work
@@ -22,6 +22,7 @@ from app.schemas.handoff import (
     HandoffList,
     HandoffPatch,
     HandoffResponse,
+    LockedHandoff,
     ReassignRequest,
     ResolveEscalationRequest,
     ReturnRequest,
@@ -32,7 +33,7 @@ from app.schemas.fact import stored_payload
 from app.services.handoff_service import HandoffService
 from app.services.escalation_service import EscalationService
 from app.exceptions import ResourceNotFound, VersionConflict
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, Union
 from datetime import datetime
 from app.times import utc_iso
 
@@ -74,6 +75,7 @@ def create_handoff(
         if not patient:
             raise ResourceNotFound("Patient", request.patient_id)
         policy.require_patient_access(db, current_user, patient)
+        policy.require_patient_not_locked(db, current_user.user_id, patient.id)
 
         handoff = service.create_handoff(
             patient_id=request.patient_id,
@@ -228,7 +230,7 @@ def submit_handoff(
     return response
 
 
-@router.post("/{handoff_id}/accept", response_model=HandoffResponse)
+@router.post("/{handoff_id}/accept", response_model=Union[HandoffResponse, LockedHandoff])
 def accept_handoff(
     handoff_id: str,
     request: Optional[AcceptRequest] = None,
@@ -248,7 +250,13 @@ def accept_handoff(
         handoff = service.accept_handoff(
             handoff_id, current_user.user_id, request.expected_version,
             request.override, request.reason)
-        response = handoff_response(db, handoff)
+        # an override ends the check on this handoff only; one on another may still hide it
+        check_id = policy.open_check_id(db, current_user.user_id, handoff_id)
+        if check_id is None:
+            response = handoff_response(db, handoff)
+        else:
+            names = patient_names(db, {handoff.patient_id})
+            response = locked_stub(handoff, names.get(handoff.patient_id), check_id)
 
     return response
 

@@ -287,6 +287,28 @@ class OwnsOpenWork(BaseAPIException):
         )
 
 
+class AlreadyAnswered(BaseAPIException):
+    """409: a question to the sender is answered once."""
+
+    def __init__(self):
+        super().__init__(
+            error_code="ALREADY_ANSWERED",
+            detail="This question already has an answer.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
+class UnknownFact(BaseAPIException):
+    """422: a question about a fact the handoff does not have."""
+
+    def __init__(self):
+        super().__init__(
+            error_code="UNKNOWN_FACT",
+            detail="That fact is not part of this handoff.",
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        )
+
+
 class NotCurrentQuestion(BaseAPIException):
     """409: a stale or repeated answer."""
 

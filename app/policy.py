@@ -7,7 +7,7 @@ Role-only rules ("doctor, admin") stay on the route as require_role.
 from typing import TYPE_CHECKING
 
 from sqlalchemy import or_, select, true
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.exceptions import CheckInProgress, Forbidden, InvalidAssignee, InvalidReceiver, ResourceNotFound, Unauthorized
 from app.models.handoff import Handoff
@@ -84,39 +84,76 @@ def require_item_access(user: "CurrentUser", handoff: Handoff, item: HandoffItem
         raise Forbidden("Not authorized for this item")
 
 
-def open_check_id(db: Session, user_id: str, handoff_id: str):
-    """The id of this user's open check on the handoff, or None."""
-    return db.query(ReceiverCheck.id).filter(
-        ReceiverCheck.handoff_id == handoff_id,
-        ReceiverCheck.receiver_id == user_id,
-        ReceiverCheck.status == CheckStatusEnum.OPEN,
-    ).scalar()
-
-
-def open_checks(db: Session, user_id: str, handoff_ids: list) -> dict:
-    """{handoff_id: check_id} of this user's open checks among the handoffs."""
-    if not handoff_ids:
-        return {}
-    return dict(db.query(ReceiverCheck.handoff_id, ReceiverCheck.id).filter(
-        ReceiverCheck.handoff_id.in_(handoff_ids),
-        ReceiverCheck.receiver_id == user_id,
-        ReceiverCheck.status == CheckStatusEnum.OPEN,
-    ).all())
+# While a check is open its taker is locked out of every handoff of that patient: the
+# others often list the same medicines and allergies.
 
 
 def own_open_check(user_id: str) -> tuple:
-    """Filter for the checks that lock their handoff against this user."""
+    """Filter for the user's open checks."""
     return ReceiverCheck.receiver_id == user_id, ReceiverCheck.status == CheckStatusEnum.OPEN
+
+
+def locked(user_id: str):
+    """Filter for the handoffs the user's open checks hide."""
+    checked = aliased(Handoff)  # or the subquery would correlate with the outer handoffs
+    return Handoff.patient_id.in_(
+        select(checked.patient_id)
+        .join(ReceiverCheck, ReceiverCheck.handoff_id == checked.id)
+        .where(*own_open_check(user_id)))
 
 
 def not_locked(user_id: str):
     """Filter for a handoff list: without what the user's open checks hide."""
-    return Handoff.id.notin_(select(ReceiverCheck.handoff_id).where(*own_open_check(user_id)))
+    return ~locked(user_id)
+
+
+def open_checks(db: Session, user_id: str, handoff_ids: list) -> dict:
+    """{handoff_id: check_id} of the locked handoffs among these.
+
+    The check on the handoff itself if there is one, else the oldest one on the patient.
+    """
+    if not handoff_ids:
+        return {}
+    checks = (
+        db.query(ReceiverCheck.id, ReceiverCheck.handoff_id, Handoff.patient_id)
+        .join(Handoff, Handoff.id == ReceiverCheck.handoff_id)
+        .filter(*own_open_check(user_id))
+        .order_by(ReceiverCheck.created_at, ReceiverCheck.id)
+        .all()
+    )
+    if not checks:
+        return {}
+    own = {c.handoff_id: c.id for c in checks}
+    patient: dict = {}
+    for check in checks:
+        patient.setdefault(check.patient_id, check.id)
+    rows = db.query(Handoff.id, Handoff.patient_id).filter(
+        Handoff.id.in_(handoff_ids), Handoff.patient_id.in_(list(patient)))
+    return {row.id: own.get(row.id, patient[row.patient_id]) for row in rows}
+
+
+def open_check_id(db: Session, user_id: str, handoff_id: str):
+    """The check that locks the handoff for this user, or None."""
+    return open_checks(db, user_id, [handoff_id]).get(handoff_id)
 
 
 def require_no_open_check(db: Session, user_id: str, handoff_id: str) -> None:
     """While a user's check is open they may not read the handoff, admin or not."""
     check_id = open_check_id(db, user_id, handoff_id)
+    if check_id is not None:
+        raise CheckInProgress(check_id)
+
+
+def require_patient_not_locked(db: Session, user_id: str, patient_id: str) -> None:
+    """For a handoff that is not there yet."""
+    check_id = (
+        db.query(ReceiverCheck.id)
+        .join(Handoff, Handoff.id == ReceiverCheck.handoff_id)
+        .filter(Handoff.patient_id == patient_id, *own_open_check(user_id))
+        .order_by(ReceiverCheck.created_at, ReceiverCheck.id)
+        .limit(1)
+        .scalar()
+    )
     if check_id is not None:
         raise CheckInProgress(check_id)
 

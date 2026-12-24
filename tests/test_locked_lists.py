@@ -19,8 +19,22 @@ SEARCHES = (None, "Synthetic", "MRN-I1", "nothing at all")
 OFFSETS = (0, 1, 50)
 
 
+def patient(ward, mrn: str) -> str:
+    return ok(ward.call("sender", "POST", "/patients", helpers.patient_body(mrn)), 201)["id"]
+
+
+def sibling(ward) -> str:
+    """Another handoff of the checked patient, with a task. Returns its id."""
+    url = ward.create(tasks=("Ring the family",), illness_severity="UNSTABLE")
+    ward.submit(url)
+    return url.rsplit("/", 1)[1]
+
+
 def scene(client, db, role: str):
-    """A receiver with an open check on one handoff, among others of every severity."""
+    """A receiver with an open check on one handoff, among others of every severity.
+
+    Each of the others has a patient of its own: the patient's handoffs are all hidden.
+    """
     ward = Ward(client, db)
     if role == "admin":
         db.get(User, ward.ids["receiver"]).role = RoleEnum.ADMIN
@@ -28,9 +42,10 @@ def scene(client, db, role: str):
         ward.heads["receiver"] = helpers.login(client, "receiver@example.com")
     urls = []
     for days, severity in ((1, "UNSTABLE"), (3, "WATCHER"), (5, "STABLE"), (2, "WATCHER")):
+        others = {} if len(urls) == 1 else {"patient_id": patient(ward, f"MRN-J{len(urls)}")}
         url = ward.create(
             tasks=("Ring the family",), illness_severity=severity,
-            follow_up_deadline=helpers.future(days))
+            follow_up_deadline=helpers.future(days), **others)
         ward.submit(url)
         urls.append(url)
     hidden = urls[1]
@@ -61,24 +76,25 @@ def every_answer(ward):
 
 @pytest.mark.parametrize("role", ["doctor", "admin"])
 def test_the_lists_do_not_change_with_the_hidden_handoff(client, db_session, role):
-    ward, hidden, check_id = scene(client, db_session, role)
-    stub = {"id": hidden, "patient_name": "Synthetic Patient", "status": "PENDING_REVIEW",
-            "locked": True, "check_id": check_id}
+    ward, checked, check_id = scene(client, db_session, role)
+    hidden = sorted([checked, sibling(ward)])
+    stubs = [{"id": i, "patient_name": "Synthetic Patient", "status": "PENDING_REVIEW",
+              "locked": True, "check_id": check_id} for i in hidden]
 
     before = every_answer(ward)
 
-    db_session.query(Handoff).filter(Handoff.id == hidden).update({
+    db_session.query(Handoff).filter(Handoff.id.in_(hidden)).update({
         "illness_severity": "UNSTABLE", "priority": "CRITICAL",
         "follow_up_deadline": datetime.utcnow() - timedelta(days=400),
         "diagnosis_summary": "Something else entirely.",
-    })
+    }, synchronize_session=False)
     db_session.commit()
 
     assert every_answer(ward) == before
     lists = {url: body for url, body in before.items() if "/handoffs" in url}
     assert len(lists) == 720
-    assert all(body["locked"] == [stub] for body in lists.values())
-    assert not any(entry["id"] == hidden
+    assert all(body["locked"] == stubs for body in lists.values())
+    assert not any(entry["id"] in hidden
                    for body in lists.values() for entry in body["items"])
     # nor is it counted
     assert ok(ward.call("receiver", "GET", "/handoffs"))["total"] == 3

@@ -24,6 +24,7 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 - **Someone who only owns a task cannot open its handoff.** They see the task and the patient's name only.
 - **Nobody can change a name.** Accounts from before names existed are called by the part of their address before the @.
 - **Two events in the same instant** are shown in the history in a fixed order, which may not be the order they happened in. The clock of Windows can be coarse.
+- **While a new filter or search loads,** the old rows are dimmed and cannot be used, but the page buttons and the total below them still belong to the old one.
 - **The home page shows at most 100 handoffs per section** and says so when there are more.
 
 ## Not tested

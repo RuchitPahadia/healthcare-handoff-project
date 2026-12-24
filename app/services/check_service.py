@@ -17,6 +17,7 @@ import secrets
 from dataclasses import replace
 from datetime import datetime, timezone, tzinfo
 from random import Random
+from statistics import median
 from typing import List, Optional
 
 from sqlalchemy import case, func, update
@@ -36,7 +37,7 @@ from app.models.patient import Patient
 from app.models.receiver_check import CheckStatusEnum, ReceiverCheck, ReceiverCheckQuestion
 from app.repositories.check_repo import ReceiverCheckRepository
 from app.schemas.check import (
-    AnswerResponse, CheckResponse, MissedFact, MissedFactsResponse, OptionResponse,
+    AnswerResponse, CheckResponse, CheckTime, MissedFact, MissedFactsResponse, OptionResponse,
     QuestionResponse,
 )
 from app.schemas.handoff import CheckSummary
@@ -62,6 +63,24 @@ def was_passed(handoff: Handoff, statuses: list) -> bool:
     override = handoff.override  # the last one, which may be older than the present accept
     return not (override and "CHECK_REQUIRED" in override["skipped"]
                 and to_naive_utc(datetime.fromisoformat(override["at"])) >= handoff.accepted_at)
+
+
+def check_seconds(db: Session, *where) -> dict:
+    """{check id: whole seconds from its first question to its last answer}.
+
+    Only of checks answered to the end: `first_correct` is written for no other.
+    `where` filters on the check or its handoff.
+    """
+    question = ReceiverCheckQuestion
+    rows = (
+        db.query(ReceiverCheck.id, func.min(question.asked_at), func.max(question.answered_at))
+        .join(question, question.check_id == ReceiverCheck.id)
+        .join(Handoff, Handoff.id == ReceiverCheck.handoff_id)
+        .filter(ReceiverCheck.first_correct.is_not(None),
+                ReceiverCheck.status != CheckStatusEnum.VOID, *where)
+        .group_by(ReceiverCheck.id)
+    )
+    return {check_id: round((last - first).total_seconds()) for check_id, first, last in rows}
 
 
 class CheckService:
@@ -239,7 +258,7 @@ class CheckService:
         ).scalar()
 
     def missed_facts(self, sender_id: str) -> MissedFactsResponse:
-        """First answers on the handoffs this user sent, by kind and field. No receivers."""
+        """First answers and times on the handoffs this user sent. No receivers."""
         answered = (
             self.db.query(ReceiverCheckQuestion)
             .join(ReceiverCheck, ReceiverCheck.id == ReceiverCheckQuestion.check_id)
@@ -254,8 +273,12 @@ class CheckService:
                 .group_by(kind, field).order_by(missed.desc(), kind, field).all())
         total = answered.with_entities(
             func.count(ReceiverCheckQuestion.check_id.distinct())).scalar()
+        seconds = check_seconds(self.db, Handoff.created_by == sender_id).values()
         return MissedFactsResponse(
             total_checks=total,
+            time=CheckTime(
+                checks=len(seconds),
+                median_seconds=int(median(seconds) + 0.5) if seconds else None),
             by_kind=[MissedFact(kind=k, field=f, asked=a, missed=m) for k, f, a, m in rows])
 
     # ---------------------------------------------------------------- inside

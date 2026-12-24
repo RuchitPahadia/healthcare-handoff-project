@@ -1,93 +1,187 @@
-import React, { useCallback, useState } from 'react'
-import { Plus } from 'lucide-react'
-import { Link } from 'react-router-dom'
-import { api } from '../api/client'
+import React, { useState } from 'react'
+import { Check, Plus } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { allHandoffs } from '../api/lists'
 import { Button } from '../components/common/Button'
-import { PageHeading } from '../components/common/PageHeading'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Field } from '../components/common/Field'
-import { Navbar } from '../components/common/Navbar'
+import { Layout } from '../components/common/Layout'
+import { PageHeading } from '../components/common/PageHeading'
 import { Pager } from '../components/common/Pager'
-import { HandoffCard } from '../components/handoffs/HandoffCard'
+import { HandoffRow, LockedRow } from '../components/handoffs/HandoffRow'
 import { useAuth } from '../hooks/useAuth'
+import { useNow } from '../hooks/useNow'
 import { useResource } from '../hooks/useResource'
-import type { HandoffStatus } from '../types'
-import { STATUS_LABELS } from '../utils/format'
+import { filterHandoffs, FILTERS, pageOffset, parseFilter, parseSort } from '../utils/filters'
 import { canCreateRecords } from '../utils/permissions'
+import { buttonClass } from '../utils/ui'
+import { splitLocked } from '../utils/worklist'
 
-const PAGE_SIZE = 12
+const PAGE_SIZE = 25
+
+const load = () => allHandoffs()
 
 export const HandoffsPage: React.FC = () => {
-  const [status, setStatus] = useState<HandoffStatus | ''>('')
-  const [offset, setOffset] = useState(0)
   const { user } = useAuth()
-  const load = useCallback(
-    () => api.listHandoffs({ status: status || undefined, limit: PAGE_SIZE, offset }),
-    [status, offset],
-  )
-  const { data, error, isLoading, reload } = useResource(load)
-  const mayCreate = !!user && canCreateRecords(user)
+  const now = useNow()
+  const { data, error, isLoading, reload } = useResource(load, { refresh: true })
+  const [params, setParams] = useSearchParams()
+  const filter = parseFilter(params.get('filter'))
+  const sort = parseSort(params.get('sort'))
+  const q = params.get('q') ?? ''
+  // The address changes a moment after a key press; an input bound to it loses the cursor.
+  const [text, setText] = useState(q)
+  const [seen, setSeen] = useState(q)
+  if (q !== seen) {
+    setSeen(q)
+    setText(q)
+  }
+
+  const change = (changes: Record<string, string>, replace = false) => {
+    const next = new URLSearchParams(params)
+    // Anything but turning the page starts again at the first one.
+    next.delete('offset')
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value)
+      else next.delete(key)
+    }
+    setParams(next, { replace })
+  }
+
+  const mayCreate = canCreateRecords(user!)
+  const { locked, open } = splitLocked(data?.items ?? [])
+  const found = filterHandoffs(open, { filter, q, sort }, user!.id)
+  const offset = pageOffset(params.get('offset'), found.length, PAGE_SIZE)
+  const narrowed = filter !== 'all' || !!q.trim()
 
   return (
-    <>
-      <Navbar />
-      <main className="max-w-7xl mx-auto px-4 py-8">
-        <div className="flex items-center justify-between mb-8">
-          <PageHeading className="text-3xl font-bold">Handoffs</PageHeading>
-          {mayCreate && (
-            <Link to="/handoffs/new" className="btn-primary inline-flex items-center gap-2">
-              <Plus size={20} aria-hidden="true" /> New handoff
-            </Link>
-          )}
-        </div>
+    <Layout title="Handoffs">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PageHeading>Handoffs</PageHeading>
+        {mayCreate && (
+          <Link to="/handoffs/new" className={buttonClass('primary')}>
+            <Plus size={20} aria-hidden="true" /> New handoff
+          </Link>
+        )}
+      </div>
 
-        <div className="mb-6 max-w-xs">
-          <Field label="Status">
+      {locked.length > 0 && (
+        <section className="mt-6">
+          <h2 className="mb-2 text-lg">Continue your check</h2>
+          <ul className="rows">
+            {locked.map((entry) => (
+              <LockedRow key={entry.id} entry={entry} />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div role="group" aria-label="Show" className="mt-6 flex flex-wrap gap-2">
+        {FILTERS.map(([value, label]) => (
+          <Button
+            key={value}
+            variant="secondary"
+            aria-pressed={filter === value}
+            className="aria-pressed:border-accent aria-pressed:text-accent"
+            onClick={() => change({ filter: value === 'all' ? '' : value })}
+          >
+            {filter === value && <Check size={18} aria-hidden="true" />}
+            {label}
+          </Button>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-4">
+        <div className="min-w-0 flex-1 basis-64 sm:max-w-sm">
+          <Field label="Search by patient name">
+            {(props) => (
+              <input
+                {...props}
+                type="search"
+                className="input-base"
+                value={text}
+                onChange={(e) => {
+                  setText(e.target.value)
+                  change({ q: e.target.value }, true)
+                }}
+              />
+            )}
+          </Field>
+        </div>
+        <div className="basis-48">
+          <Field label="Sort">
             {(props) => (
               <select
                 {...props}
-                value={status}
-                onChange={(e) => {
-                  setStatus(e.target.value as HandoffStatus | '')
-                  setOffset(0)
-                }}
                 className="input-base"
+                value={sort}
+                onChange={(e) => change({ sort: e.target.value === 'newest' ? 'newest' : '' })}
               >
-                <option value="">All</option>
-                {Object.entries(STATUS_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
+                <option value="sickest">Sickest first</option>
+                <option value="newest">Newest</option>
               </select>
             )}
           </Field>
         </div>
+      </div>
 
-        <ErrorMessage message={error} />
-        {error && !data && !isLoading && (
-          <Button variant="secondary" className="mt-4" onClick={() => void reload()}>
-            Try again
-          </Button>
+      <div className="mt-4 space-y-3">
+        <ErrorMessage message={error} quiet={!!data} />
+        {!data && !isLoading && (
+          <>
+            <p>The handoffs could not be loaded.</p>
+            <Button variant="secondary" onClick={() => void reload()}>
+              Try again
+            </Button>
+          </>
+        )}
+        {!data && isLoading && <p>Loading handoffs...</p>}
+        {data && !data.complete && (
+          <p className="text-sm text-muted">Only the newest 1000 handoffs are searched.</p>
         )}
 
-        {isLoading ? (
-          <p className="text-center py-12 text-gray-600">Loading handoffs...</p>
-        ) : data && data.items.length === 0 ? (
-          <p className="text-center py-12 bg-white rounded-lg text-gray-600">No handoffs found</p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {data?.items.map((handoff) => (
-              <HandoffCard key={handoff.id} handoff={handoff} />
-            ))}
+        {data && open.length === 0 && locked.length === 0 && (
+          <div className="panel">
+            <p>
+              No handoffs yet.{' '}
+              {mayCreate
+                ? 'Start one with "New handoff".'
+                : 'One appears here when a doctor sends it to you.'}
+            </p>
+          </div>
+        )}
+        {data && found.length === 0 && narrowed && (open.length > 0 || locked.length > 0) && (
+          <div className="panel space-y-3">
+            <p>No handoffs match this filter or search.</p>
+            <Button variant="secondary" onClick={() => change({ filter: '', q: '' })}>
+              Clear filter and search
+            </Button>
           </div>
         )}
 
-        {data && (
-          <Pager total={data.total} limit={PAGE_SIZE} offset={offset} onChange={setOffset} />
+        {found.length > 0 && (
+          <ul className="rows">
+            {found.slice(offset, offset + PAGE_SIZE).map((handoff) => (
+              <HandoffRow
+                key={handoff.id}
+                handoff={handoff}
+                now={now}
+                heading="h2"
+                action={{ to: `/handoffs/${handoff.id}`, label: 'Open handoff' }}
+              />
+            ))}
+          </ul>
         )}
+      </div>
 
-      </main>
-    </>
+      {data && (
+        <Pager
+          total={found.length}
+          limit={PAGE_SIZE}
+          offset={offset}
+          onChange={(next) => change({ offset: next ? String(next) : '' })}
+        />
+      )}
+    </Layout>
   )
 }

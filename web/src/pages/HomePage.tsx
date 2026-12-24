@@ -1,0 +1,229 @@
+import React, { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { api } from '../api/client'
+import { allHandoffs } from '../api/lists'
+import { Button } from '../components/common/Button'
+import { ErrorMessage } from '../components/common/ErrorMessage'
+import { Layout } from '../components/common/Layout'
+import { PageHeading } from '../components/common/PageHeading'
+import { Due } from '../components/common/Tags'
+import { HandoffRow, LockedRow } from '../components/handoffs/HandoffRow'
+import { useAuth } from '../hooks/useAuth'
+import { useNow } from '../hooks/useNow'
+import { useResource } from '../hooks/useResource'
+import { useRun } from '../hooks/useRun'
+import type { MyTask } from '../types'
+import { homeSummary, homeView, isQuiet, type HomeData } from '../utils/home'
+import { shortName } from '../utils/people'
+import { canCreateRecords } from '../utils/permissions'
+import { agoText } from '../utils/time'
+import { buttonClass } from '../utils/ui'
+
+// One request after another: several at once can block the server's small database.
+async function load(): Promise<HomeData> {
+  const pending = await allHandoffs('PENDING_REVIEW')
+  const escalated = await allHandoffs('ESCALATED')
+  const drafts = await allHandoffs('DRAFT')
+  const tasks = await api.myTasks()
+  return { pending: pending.items, escalated: escalated.items, drafts: drafts.items, tasks }
+}
+
+const Section: React.FC<{ title: string; children: React.ReactNode; after?: React.ReactNode }> = ({
+  title,
+  children,
+  after,
+}) => (
+  <section className="mt-7">
+    <h2 className="mb-2 text-lg">{title}</h2>
+    <ul className="rows">{children}</ul>
+    {after}
+  </section>
+)
+
+interface TaskRowProps {
+  task: MyTask
+  now: number
+  workable: boolean
+  disabled: boolean
+  onDone: () => void
+}
+
+const TaskRow: React.FC<TaskRowProps> = ({ task, now, workable, disabled, onDone }) => (
+  <li className="row grid items-center gap-x-5 gap-y-2 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_10rem]">
+    <div className="min-w-0 break-words">
+      <h3>{task.title}</h3>
+      <p>
+        <Link to={`/handoffs/${task.handoff_id}`} className="link inline-flex min-h-11 items-center">
+          {task.patient_name ?? 'Unknown patient'}
+        </Link>
+      </p>
+    </div>
+    <p className="text-sm">
+      <Due value={task.due_date} now={now} />
+    </p>
+    {workable && (
+      <Button variant="secondary" disabled={disabled} onClick={onDone}>
+        Mark done<span className="sr-only">: {task.title}</span>
+      </Button>
+    )}
+  </li>
+)
+
+export const HomePage: React.FC = () => {
+  const { user } = useAuth()
+  const now = useNow()
+  const { data, error, isLoading, reload } = useResource(load, { refresh: true })
+  const { run, busy } = useRun(reload)
+  const [failure, setFailure] = useState('')
+  const view = data && homeView(data, user!, now)
+  const summary = view && homeSummary(view)
+
+  const markDone = async (task: MyTask) => {
+    setFailure('')
+    setFailure(
+      await run(
+        'task',
+        () => api.updateItemStatus(task.handoff_id, task.id, 'COMPLETED', task.version),
+        'Task marked done',
+      ),
+    )
+  }
+
+  return (
+    <Layout title="Home">
+      <PageHeading>Needs you now</PageHeading>
+      {summary && <p className="mt-1 text-muted">{summary}</p>}
+      <div className="mt-4 space-y-3 empty:hidden">
+        <ErrorMessage message={error} quiet={!!data} />
+        <ErrorMessage message={failure} />
+        {!data && !isLoading && (
+          <Button variant="secondary" onClick={() => void reload()}>
+            Try again
+          </Button>
+        )}
+      </div>
+      {!data && isLoading && <p className="mt-4">Loading...</p>}
+
+      {view && isQuiet(view) && (
+        <div className="panel mt-7 space-y-3">
+          <p>Nothing needs you right now.</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link to="/handoffs" className="link inline-flex min-h-11 items-center">
+              All handoffs
+            </Link>
+            {canCreateRecords(user!) && (
+              <Link to="/handoffs/new" className={buttonClass('primary')}>
+                New handoff
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
+
+      {view && view.locked.length > 0 && (
+        <Section title="Continue your check">
+          {view.locked.map((entry) => (
+            <LockedRow key={entry.id} entry={entry} />
+          ))}
+        </Section>
+      )}
+
+      {view && view.waiting.length > 0 && (
+        <Section title="Waiting for you to accept">
+          {view.waiting.map((handoff, index) => (
+            <HandoffRow
+              key={handoff.id}
+              handoff={handoff}
+              now={now}
+              action={{ to: `/handoffs/${handoff.id}`, label: 'Read handoff', primary: !index }}
+            />
+          ))}
+        </Section>
+      )}
+
+      {view && view.escalated.length > 0 && (
+        <Section title="Escalated">
+          {view.escalated.map((handoff) => (
+            <HandoffRow
+              key={handoff.id}
+              handoff={handoff}
+              now={now}
+              action={{ to: `/handoffs/${handoff.id}`, label: 'Open handoff' }}
+            />
+          ))}
+        </Section>
+      )}
+
+      {view && view.tasks.length > 0 && (
+        <Section
+          title="Your tasks"
+          after={
+            <p className="mt-1">
+              <Link to="/tasks" className="link inline-flex min-h-11 items-center">
+                All my tasks
+              </Link>
+            </p>
+          }
+        >
+          {view.tasks.map(({ task, workable }) => (
+            <TaskRow
+              key={task.id}
+              task={task}
+              now={now}
+              workable={workable}
+              disabled={!!busy}
+              onDone={() => void markDone(task)}
+            />
+          ))}
+        </Section>
+      )}
+
+      {view && view.returned.length > 0 && (
+        <Section title="Returned to you">
+          {view.returned.map((handoff) => (
+            <HandoffRow
+              key={handoff.id}
+              handoff={handoff}
+              now={now}
+              action={{ to: `/handoffs/${handoff.id}/edit`, label: 'Edit draft' }}
+            />
+          ))}
+        </Section>
+      )}
+
+      {view && view.sent.length > 0 && (
+        <Section title="Sent, not accepted yet">
+          {view.sent.map((handoff) => (
+            <HandoffRow
+              key={handoff.id}
+              handoff={handoff}
+              now={now}
+              action={{ to: `/handoffs/${handoff.id}`, label: 'Open handoff' }}
+              extra={
+                <>
+                  <p title={handoff.assigned_to_email ?? undefined}>
+                    Waiting for {shortName(handoff.assigned_to_email)}
+                  </p>
+                  <p className="text-muted">Last changed {agoText(handoff.updated_at, now)}</p>
+                </>
+              }
+            />
+          ))}
+        </Section>
+      )}
+
+      {view && view.drafts.length > 0 && (
+        <Section title="Your drafts">
+          {view.drafts.map((handoff) => (
+            <HandoffRow
+              key={handoff.id}
+              handoff={handoff}
+              now={now}
+              action={{ to: `/handoffs/${handoff.id}/edit`, label: 'Edit draft' }}
+            />
+          ))}
+        </Section>
+      )}
+    </Layout>
+  )
+}

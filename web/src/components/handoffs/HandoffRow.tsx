@@ -1,0 +1,118 @@
+import React from 'react'
+import { Link } from 'react-router-dom'
+import type { Handoff, LockedHandoff } from '../../types'
+import { PRIORITY_LABELS } from '../../utils/format'
+import { shortName } from '../../utils/people'
+import { buttonClass } from '../../utils/ui'
+import { Due, OverrideTag, Severity, Status } from '../common/Tags'
+
+type Heading = 'h2' | 'h3'
+
+// Severity, patient, deadline and people, one action. Stacked on phones.
+const ROW_GRID =
+  'row grid items-center gap-x-5 gap-y-2 md:grid-cols-[8.25rem_minmax(0,1.4fr)_minmax(0,1fr)_10rem]'
+
+const Person: React.FC<{ email: string | null }> = ({ email }) => (
+  <span title={email ?? undefined}>{shortName(email)}</span>
+)
+
+interface HandoffRowProps {
+  handoff: Handoff
+  now: number
+  action: { to: string; label: string; primary?: boolean }
+  /** A further line under the people. */
+  extra?: React.ReactNode
+  heading?: Heading
+}
+
+export const HandoffRow: React.FC<HandoffRowProps> = ({
+  handoff,
+  now,
+  action,
+  extra,
+  heading: Title = 'h3',
+}) => {
+  const name = handoff.patient_name ?? 'Unknown patient'
+  const { status, priority, responsible_id: holder } = handoff
+  const otherHolder = holder !== handoff.created_by && holder !== handoff.assigned_to
+
+  return (
+    <li className={ROW_GRID}>
+      <div className="justify-self-start">
+        <Severity value={handoff.illness_severity} />
+      </div>
+
+      <div className="min-w-0 break-words">
+        <Title>
+          <Link to={`/handoffs/${handoff.id}`} className="link inline-flex min-h-11 items-center">
+            {name}
+          </Link>
+        </Title>
+        <p className="line-clamp-2">{handoff.diagnosis_summary}</p>
+      </div>
+
+      <div className="min-w-0 space-y-0.5 text-sm break-words">
+        {/* A finished handoff cannot be late. */}
+        {status !== 'COMPLETED' && (
+          <p>
+            <Due value={handoff.follow_up_deadline} now={now} />
+          </p>
+        )}
+        <p>
+          <Status value={status} />
+        </p>
+        <p className="text-muted">
+          From <Person email={handoff.created_by_email} /> to{' '}
+          <Person email={handoff.assigned_to_email} />
+        </p>
+        {otherHolder && (
+          <p className="text-muted">
+            Responsible: <Person email={handoff.responsible_email} />
+          </p>
+        )}
+        <p className={priority === 'CRITICAL' ? 'font-semibold' : ''}>
+          {PRIORITY_LABELS[priority]} priority
+        </p>
+        {handoff.override && (
+          <p>
+            <OverrideTag />
+          </p>
+        )}
+        {status === 'ESCALATED' && handoff.escalation && (
+          <p className="text-unstable">Reason: {handoff.escalation.reason}</p>
+        )}
+        {status === 'DRAFT' && handoff.returned && <p>Returned: {handoff.returned.reason}</p>}
+        {extra}
+      </div>
+
+      <Link
+        to={action.to}
+        className={buttonClass(action.primary ? 'primary' : 'secondary')}
+      >
+        {action.label}
+        <span className="sr-only"> for {name}</span>
+      </Link>
+    </li>
+  )
+}
+
+/** All that may be shown of a handoff while the user's check on it is open. */
+export const LockedRow: React.FC<{ entry: LockedHandoff; heading?: Heading }> = ({
+  entry,
+  heading: Title = 'h3',
+}) => {
+  const name = entry.patient_name ?? 'A patient'
+  return (
+    <li className="row flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-5">
+      <div className="min-w-0 break-words">
+        <Title>{name}</Title>
+        <p className="text-muted">Hidden while your check is open</p>
+      </div>
+      {/* A full page load: it drops whatever this page still holds in memory. */}
+      <a href={`/checks/${entry.check_id}`} className={`${buttonClass('secondary')} shrink-0`}>
+        Continue the check
+        <span className="sr-only"> for {name}</span>
+      </a>
+    </li>
+  )
+}

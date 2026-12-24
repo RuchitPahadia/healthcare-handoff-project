@@ -1,8 +1,10 @@
 import type {
+  AllergySeverity,
   AllergyStatus,
   HandoffStatus,
   ItemStatus,
   ItemType,
+  MedicationAction,
   Priority,
   Severity,
 } from '../types'
@@ -10,19 +12,12 @@ import type {
 // Every status is written out, so colour is never the only cue.
 export const STATUS_LABELS: Record<HandoffStatus, string> = {
   DRAFT: 'Draft',
-  PENDING_REVIEW: 'Pending review',
+  PENDING_REVIEW: 'Waiting for receiver',
   ACCEPTED: 'Accepted',
   COMPLETED: 'Completed',
   ESCALATED: 'Escalated',
 }
 
-export const STATUS_BADGES: Record<HandoffStatus, string> = {
-  DRAFT: 'badge-info',
-  PENDING_REVIEW: 'badge-warning',
-  ACCEPTED: 'badge-success',
-  COMPLETED: 'badge-success',
-  ESCALATED: 'badge-error',
-}
 
 export const PRIORITY_LABELS: Record<Priority, string> = {
   LOW: 'Low',
@@ -30,6 +25,23 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
   HIGH: 'High',
   CRITICAL: 'Critical',
 }
+
+// The words the receiver check uses for the same facts.
+export const ACTION_LABELS: Record<MedicationAction, string> = {
+  START: 'Start',
+  STOP: 'Stop',
+  INCREASE: 'Increase dose',
+  DECREASE: 'Decrease dose',
+  HOLD: 'Hold',
+}
+
+export const ALLERGY_SEVERITY_LABELS: Record<AllergySeverity, string> = {
+  MILD: 'Mild',
+  MODERATE: 'Moderate',
+  SEVERE: 'Severe',
+}
+
+export const NOT_RECORDED = 'Not recorded'
 
 export const ITEM_TYPE_LABELS: Record<ItemType, string> = {
   LAB_TEST: 'Lab test',
@@ -98,8 +110,9 @@ export const SEVERITY_LABELS: Record<Severity, string> = {
   UNSTABLE: 'Unstable',
 }
 
+// Also the check's words.
 export const ALLERGY_STATUS_LABELS: Record<AllergyStatus, string> = {
-  UNKNOWN: 'Unknown (not yet established)',
+  UNKNOWN: 'Allergy status unknown',
   NONE_KNOWN: 'No known allergies',
-  HAS_ALLERGIES: 'Allergies recorded', // the words the receiver check uses
+  HAS_ALLERGIES: 'Allergies recorded',
 }

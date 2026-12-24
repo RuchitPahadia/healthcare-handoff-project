@@ -82,6 +82,7 @@ export const api = {
   listUsers: (params: Paging & { q?: string }) => get<Page<UserSummary>>('/users', params),
 
   listPatients: (params: Paging) => get<Page<Patient>>('/patients', params),
+  getPatient: (id: string) => get<Patient>(`/patients/${id}`),
   createPatient: (data: CreatePatientRequest) => post<Patient>('/patients', data),
 
   listHandoffs: (params: Paging & { status?: HandoffStatus }) =>

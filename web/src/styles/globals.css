@@ -1,58 +1,191 @@
 @import "tailwindcss";
+@import "./legacy.css";
 
-/* The bar at the top stays in place: what gets focus must not scroll under it. */
-html {
-  scroll-padding-top: 6rem;
+/* Colours, type and shapes: DESIGN.md in the project root says what each one is for.
+   light-dark() follows the system until the user picks a theme (utils/settings.ts). */
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#f4f6f8, #0f1720);
+  --surface: light-dark(#ffffff, #17212c);
+  --text: light-dark(#1b2733, #e6ebf0);
+  --muted: light-dark(#4a5868, #a9b4c0);
+  --line: light-dark(#d3dae1, #2c3947);
+  --control: light-dark(#6b7785, #7a8794);
+
+  --accent: light-dark(#0e5a8a, #6cb4e8);
+  --accent-strong: light-dark(#0a4770, #93c8ee);
+  --on-accent: light-dark(#ffffff, #0f1720);
+
+  --shell: light-dark(#0b3a57, #0a2636);
+  --shell-current: light-dark(#1d5273, #17435c);
+  --on-shell: light-dark(#ffffff, #e6ebf0);
+  --holder: light-dark(#0b3a57, #1d5478);
+
+  --unstable: light-dark(#b42318, #ff8a80);
+  --unstable-tint: light-dark(#fdecea, transparent);
+  --unstable-solid: #b42318;
+  --watcher: light-dark(#8a4b00, #f5b94a);
+  --watcher-tint: light-dark(#fff0d6, transparent);
+  --stable: light-dark(#1a6b3c, #6fcf8e);
+  --override: light-dark(#5b2a86, #c9a7ec);
+  --override-tint: light-dark(#f3edf9, transparent);
+
+  --row-y: 0.875rem;
 }
 
-body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  background-color: #f9fafb;
-  color: #111827;
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* Every size is in rem, so one number makes all text larger. */
+:root[data-text='large'] {
+  font-size: 112.5%;
+}
+
+@media (width >= 64rem) {
+  :root[data-rows='compact'] {
+    --row-y: 0.25rem;
+  }
+}
+
+@theme inline {
+  --font-sans: 'IBM Plex Sans', system-ui, 'Segoe UI', Roboto, sans-serif;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-on-accent: var(--on-accent);
+  --color-shell: var(--shell);
+  --color-shell-current: var(--shell-current);
+  --color-on-shell: var(--on-shell);
+  --color-holder: var(--holder);
+  --color-unstable: var(--unstable);
+  --color-unstable-tint: var(--unstable-tint);
+  --color-unstable-solid: var(--unstable-solid);
+  --color-watcher: var(--watcher);
+  --color-watcher-tint: var(--watcher-tint);
+  --color-stable: var(--stable);
+  --color-override: var(--override);
+  --color-override-tint: var(--override-tint);
+
+  --radius-tag: 4px;
+  --radius-control: 6px;
+  --radius-panel: 8px;
+
+  --text-question: 1.75rem;
+  --text-question--line-height: 1.25;
+}
+
+@layer base {
+  html {
+    /* Bars stay at the top and the bottom: what gets focus must not end up under them. */
+    scroll-padding-top: 9rem;
+    scroll-padding-bottom: 6rem;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  strong,
+  b {
+    font-weight: 600;
+  }
+
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Focused by a script, so that a screen reader reads on from there. Not a control. */
+  [tabindex='-1']:focus {
+    outline: none;
+  }
+
+  .on-shell :focus-visible {
+    outline-color: var(--on-shell);
+  }
 }
 
 @layer components {
-  .btn-primary {
-    @apply px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium disabled:opacity-50 disabled:cursor-not-allowed;
-  }
-
-  .btn-secondary {
-    @apply px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition font-medium disabled:opacity-50 disabled:cursor-not-allowed;
-  }
-
-  .btn-danger {
-    @apply px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition font-medium disabled:opacity-50 disabled:cursor-not-allowed;
-  }
-
-  .btn-success {
-    @apply px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition font-medium disabled:opacity-50 disabled:cursor-not-allowed;
-  }
-
   .input-base {
-    @apply w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent;
+    @apply min-h-11 w-full rounded-control border border-control bg-surface px-3 py-2 text-text;
   }
 
-  .card {
-    @apply bg-white rounded-lg shadow-md p-6 hover:shadow-lg transition;
+  .panel {
+    @apply rounded-panel border border-line bg-surface p-4 sm:p-5;
   }
 
-  .badge-success {
-    @apply inline-block px-3 py-1 bg-green-100 text-green-800 text-sm font-medium rounded-full;
+  .link {
+    @apply font-semibold text-accent underline underline-offset-2 hover:text-accent-strong;
   }
 
-  .badge-warning {
-    @apply inline-block px-3 py-1 bg-yellow-100 text-yellow-800 text-sm font-medium rounded-full;
+  /* A list of rows in one panel. */
+  .rows {
+    @apply divide-y divide-line rounded-panel border border-line bg-surface;
   }
 
-  .badge-error {
-    @apply inline-block px-3 py-1 bg-red-100 text-red-800 text-sm font-medium rounded-full;
+  .row {
+    @apply px-4;
+    padding-block: var(--row-y);
   }
 
-  .badge-info {
-    @apply inline-block px-3 py-1 bg-blue-100 text-blue-800 text-sm font-medium rounded-full;
+  /* The filled half slides across once, when the handoff is accepted. */
+  .custody-fill {
+    transition: transform 350ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .custody-half {
+    transition: color 350ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .custody-fill,
+    .custody-half {
+      transition: none;
+    }
+  }
+}
+
+@media print {
+  :root,
+  :root[data-theme='dark'] {
+    color-scheme: light;
+  }
+
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  body {
+    background: none;
+    font-size: 11pt;
   }
 }

@@ -19,7 +19,7 @@ export const Pager: React.FC<PagerProps> = ({ total, limit, offset, onChange }) 
 
   if (total <= limit && offset === 0) return null
   return (
-    <nav ref={nav} tabIndex={-1} aria-label="Pages" className="mt-6 flex items-center justify-center gap-4">
+    <nav ref={nav} tabIndex={-1} aria-label="Pages" className="mt-4 flex items-center justify-center gap-4">
       <Button
         variant="secondary"
         size="sm"
@@ -28,7 +28,7 @@ export const Pager: React.FC<PagerProps> = ({ total, limit, offset, onChange }) 
       >
         Previous
       </Button>
-      <span className="text-sm text-gray-700">
+      <span className="text-sm text-muted">
         {Math.min(offset + 1, total)}-{Math.min(offset + limit, total)} of {total}
       </span>
       <Button

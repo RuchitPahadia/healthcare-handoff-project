@@ -62,10 +62,10 @@ const Dialog: React.FC<Omit<ModalProps, 'isOpen'>> = ({
         if (blocked) ref.current?.showModal()
         else onClose()
       }}
-      className={`m-auto w-[calc(100%-2rem)] ${sizes[size]} max-h-[90vh] overflow-y-auto rounded-lg bg-white shadow-lg backdrop:bg-black/50`}
+      className={`m-auto w-[calc(100%-2rem)] ${sizes[size]} max-h-[90vh] overflow-y-auto rounded-panel border border-line bg-surface text-text shadow-lg backdrop:bg-black/50 print:hidden`}
     >
-      <div className="flex items-center justify-between p-6 border-b">
-        <h2 id={titleId} className="text-xl font-bold">
+      <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3">
+        <h2 id={titleId} className="text-lg">
           {title}
         </h2>
         <button
@@ -73,12 +73,12 @@ const Dialog: React.FC<Omit<ModalProps, 'isOpen'>> = ({
           onClick={onClose}
           disabled={blocked}
           aria-label="Close"
-          className="text-gray-500 hover:text-gray-700 disabled:opacity-40"
+          className="-mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-control text-muted hover:text-text disabled:opacity-40"
         >
           <X size={24} aria-hidden="true" />
         </button>
       </div>
-      <div className="p-6">
+      <div className="p-5">
         <BlockCloseContext.Provider value={setBlocked}>{children}</BlockCloseContext.Provider>
       </div>
     </dialog>

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../api/errors'
 
+const REFRESH_MS = 60_000
+
 interface State<T> {
   data: T | null
   error: string
@@ -11,8 +13,9 @@ interface State<T> {
 /**
  * Load data and reload it on demand. `load` must be stable (useCallback): a new
  * function means a new request. Late answers to older requests are ignored.
+ * `refresh` also reloads when the tab is looked at again, and every minute while it is.
  */
-export function useResource<T>(load: () => Promise<T>) {
+export function useResource<T>(load: () => Promise<T>, { refresh = false } = {}) {
   const [state, setState] = useState<State<T>>({ data: null, error: '', source: null })
   const latest = useRef(0)
 
@@ -39,6 +42,19 @@ export function useResource<T>(load: () => Promise<T>) {
   useEffect(() => {
     void reload()
   }, [reload])
+
+  useEffect(() => {
+    if (!refresh) return
+    const again = () => {
+      if (document.visibilityState === 'visible') void reload()
+    }
+    const timer = setInterval(again, REFRESH_MS)
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', again)
+    }
+  }, [refresh, reload])
 
   return { data: state.data, error: state.error, isLoading: state.source !== load, reload }
 }

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react'
+import { OctagonX } from 'lucide-react'
 
 interface ErrorMessageProps {
   message: string
@@ -30,10 +31,13 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({ message, quiet = fal
       ref={ref}
       tabIndex={-1}
       role="alert"
-      className="whitespace-pre-line rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800"
+      className="flex gap-3 rounded-control border border-unstable bg-unstable-tint px-4 py-3"
     >
-      <strong>Error: </strong>
-      {message}
+      <OctagonX size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-unstable" />
+      <p className="min-w-0 break-words whitespace-pre-line">
+        <strong>Error: </strong>
+        {message}
+      </p>
     </div>
   ) : null
 }

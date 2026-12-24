@@ -2,8 +2,8 @@ import React, { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 
 /** A page's h1. It takes focus when the page was reached from within the app. */
-export const PageHeading: React.FC<{ className: string; children: React.ReactNode }> = ({
-  className,
+export const PageHeading: React.FC<{ className?: string; children: React.ReactNode }> = ({
+  className = 'text-2xl break-words',
   children,
 }) => {
   const ref = useRef<HTMLHeadingElement>(null)

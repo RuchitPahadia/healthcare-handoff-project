@@ -1,4 +1,6 @@
 import React, { useState } from 'react'
+import { useBlockClose } from '../../hooks/useBlockClose'
+import type { ButtonVariant } from '../../utils/ui'
 import { Button } from '../common/Button'
 import { ErrorMessage } from '../common/ErrorMessage'
 import { Field } from '../common/Field'
@@ -6,7 +8,7 @@ import { Field } from '../common/Field'
 interface NoteFormProps {
   label: string
   submitLabel: string
-  variant?: 'primary' | 'secondary' | 'danger'
+  variant?: ButtonVariant
   minLength?: number
   maxLength?: number
   hint?: string
@@ -27,6 +29,8 @@ export const NoteForm: React.FC<NoteFormProps> = ({
   onSubmit,
 }) => {
   const [text, setText] = useState('')
+  // In a dialog: keep it open while the request runs.
+  useBlockClose(!!disabled)
   const [error, setError] = useState('')
 
   const submit = async (e: React.FormEvent) => {
@@ -45,7 +49,7 @@ export const NoteForm: React.FC<NoteFormProps> = ({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-2" noValidate>
+    <form onSubmit={submit} className="space-y-3" noValidate>
       <Field label={`${label} *`} hint={hint}>
         {(props) => (
           <textarea

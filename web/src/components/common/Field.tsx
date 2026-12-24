@@ -12,12 +12,12 @@ export const Field: React.FC<FieldProps> = ({ label, hint, children }) => {
   const hintId = hint ? `${id}-hint` : undefined
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-medium mb-1">
+      <label htmlFor={id} className="mb-1 block font-semibold">
         {label}
       </label>
       {children({ id, 'aria-describedby': hintId })}
       {hint && (
-        <p id={hintId} className="text-xs text-gray-600 mt-1">
+        <p id={hintId} className="mt-1 text-sm text-muted">
           {hint}
         </p>
       )}

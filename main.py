@@ -28,7 +28,6 @@ BUILD_INPUTS = (
     "package.json",
     "package-lock.json",
     "vite.config.ts",
-    "tailwind.config.js",
     "postcss.config.js",
 )
 

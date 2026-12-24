@@ -16,6 +16,10 @@ class RoleEnum(str, enum.Enum):
     ADMIN = "admin"
 
 
+def _name_from_email(context) -> str:
+    return context.get_current_parameters()["email"].split("@")[0]
+
+
 class User(Base):
     """User table."""
 
@@ -23,6 +27,8 @@ class User(Base):
 
     id = Column(String(36), primary_key=True)
     email = Column(String(255), unique=True, nullable=False, index=True)
+    # shown through app.services.people.labels, which tells namesakes apart
+    display_name = Column(String(255), nullable=False, default=_name_from_email)
     hashed_password = Column(String(255), nullable=False)
     role = Column(SQLEnum(RoleEnum), nullable=False, index=True)
     is_active = Column(Boolean, default=True)
@@ -41,6 +47,7 @@ class User(Base):
         return {
             "id": self.id,
             "email": self.email,
+            "display_name": self.display_name,
             "role": self.role.value,
             "is_active": self.is_active,
             "created_at": utc_iso(self.created_at),

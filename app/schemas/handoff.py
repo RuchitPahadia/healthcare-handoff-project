@@ -168,6 +168,7 @@ class ReturnRecord(BaseModel):
     reason: str
     at: str
     by_email: Optional[str] = None
+    by_name: Optional[str] = None
 
 
 class EscalationRecord(BaseModel):
@@ -177,6 +178,7 @@ class EscalationRecord(BaseModel):
     action_taken: Optional[str] = None
     at: str
     by_email: Optional[str] = None
+    by_name: Optional[str] = None
 
 
 class LockedHandoff(BaseModel):
@@ -197,8 +199,10 @@ class HandoffResponse(BaseModel):
     patient_name: Optional[str] = None
     created_by: str
     created_by_email: Optional[str] = None
+    created_by_name: Optional[str] = None
     assigned_to: str
     assigned_to_email: Optional[str] = None
+    assigned_to_name: Optional[str] = None
     status: str
     priority: str
     is_ready: bool
@@ -217,6 +221,7 @@ class HandoffResponse(BaseModel):
     facts: List[FactResponse] = Field(default_factory=list)
     responsible_id: Optional[str] = None
     responsible_email: Optional[str] = None
+    responsible_name: Optional[str] = None
     content_version: int = 1
     acknowledged_warnings: List[AcknowledgedWarning] = Field(default_factory=list)
     check: CheckSummary = Field(default_factory=CheckSummary)

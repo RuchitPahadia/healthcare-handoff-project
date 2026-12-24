@@ -67,6 +67,7 @@ class ItemResponse(BaseModel):
     completed_at: Optional[str]
     owner_id: Optional[str] = None
     owner_email: Optional[str] = None
+    owner_name: Optional[str] = None
     proposed_to: Optional[str] = None
     transfer_state: str = "NONE"
     pending_decision: Optional[str] = None

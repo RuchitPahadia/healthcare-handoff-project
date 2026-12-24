@@ -58,9 +58,9 @@ export const MyTasksPage: React.FC = () => {
     const handoff = data?.handoffs.get(task.handoff_id)
     const names = new Map(
       handoff && [
-        [handoff.created_by, handoff.created_by_email],
-        [handoff.assigned_to, handoff.assigned_to_email],
-        [handoff.responsible_id, handoff.responsible_email],
+        [handoff.created_by, handoff.created_by_name],
+        [handoff.assigned_to, handoff.assigned_to_name],
+        [handoff.responsible_id, handoff.responsible_name],
       ],
     )
     return (

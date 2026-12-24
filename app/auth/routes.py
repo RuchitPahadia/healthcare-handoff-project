@@ -72,6 +72,7 @@ def signup(request: SignupRequest, http: Request, db: Session = Depends(get_db))
         user = User(
             id=str(uuid.uuid4()),
             email=request.email,
+            **({"display_name": request.display_name} if request.display_name else {}),
             hashed_password=hash_password(request.password),
             role=request.role,
             is_active=True,

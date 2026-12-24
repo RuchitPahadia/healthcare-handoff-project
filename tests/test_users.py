@@ -37,7 +37,7 @@ def test_me_is_the_same_object_login_returns(client):
     assert response.json() == login["user"]
 
 
-def test_user_list_holds_active_users_with_only_id_email_role(client, db_session, admin):
+def test_user_list_holds_active_users_with_only_id_email_name_role(client, db_session, admin):
     nurse_id, nurse = helpers.user(client, "nurse@example.com", "nurse")
     gone = helpers.register(client, "gone@example.com")
     db_session.query(User).filter(User.id == gone).update({"is_active": False})
@@ -50,8 +50,8 @@ def test_user_list_holds_active_users_with_only_id_email_role(client, db_session
         "limit": 50,
         "offset": 0,
         "items": [
-            {"id": admin[0], "email": "admin@example.com", "role": "admin"},
-            {"id": nurse_id, "email": "nurse@example.com", "role": "nurse"},
+            {"id": admin[0], "email": "admin@example.com", "name": "admin", "role": "admin"},
+            {"id": nurse_id, "email": "nurse@example.com", "name": "nurse", "role": "nurse"},
         ],
     }
 

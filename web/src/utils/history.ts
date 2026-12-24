@@ -1,6 +1,6 @@
 import type { Handoff } from '../types'
 import { acceptedByOverride } from './custody.ts'
-import { shortName } from './people.ts'
+import { personName } from './people.ts'
 
 export interface Event {
   at: string
@@ -10,14 +10,14 @@ export interface Event {
 /** What the server tells about the past of a handoff, oldest first. */
 export function historyOf(handoff: Handoff): Event[] {
   const { returned, escalation, override } = handoff
-  const receiver = shortName(handoff.assigned_to_email)
+  const receiver = personName(handoff.assigned_to_name)
   const events: (Event | null | undefined | false)[] = [
-    { at: handoff.created_at, text: `Draft created by ${shortName(handoff.created_by_email)}` },
-    returned && { at: returned.at, text: `Returned to the sender by ${shortName(returned.by_email)}` },
+    { at: handoff.created_at, text: `Draft created by ${personName(handoff.created_by_name)}` },
+    returned && { at: returned.at, text: `Returned to the sender by ${personName(returned.by_name)}` },
     escalation && {
       at: escalation.at,
-      text: escalation.by_email
-        ? `Escalated by ${shortName(escalation.by_email)}`
+      text: escalation.by_name
+        ? `Escalated by ${personName(escalation.by_name)}`
         : 'Escalated automatically',
     },
     override && {

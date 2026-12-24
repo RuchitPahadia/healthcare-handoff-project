@@ -2,36 +2,27 @@ import React from 'react'
 import { useNow } from '../../hooks/useNow'
 import type { Handoff, User } from '../../types'
 import { custodyView } from '../../utils/custody'
-import { shortName } from '../../utils/people'
+import { personName } from '../../utils/people'
 
 interface PersonProps {
   label: string
   id: string
+  name: string | null
   email: string | null
   user: User
   holds: boolean
 }
 
-/** The whole address too: the receiver check asks about people by address. */
-const Person: React.FC<PersonProps> = ({ label, id, email, user, holds }) => (
+const Person: React.FC<PersonProps> = ({ label, id, name, email, user, holds }) => (
   <div
     className={`custody-half relative min-w-0 px-3 py-3 sm:px-5 ${
       holds ? 'text-on-shell print:text-text' : ''
     }`}
   >
     <p className="text-sm">{label}</p>
-    <p className="font-semibold wrap-anywhere sm:text-lg">
-      {shortName(email)}
+    <p className="font-semibold wrap-anywhere sm:text-lg" title={email ?? undefined}>
+      {personName(name)}
       {id === user.id && ' (you)'}
-    </p>
-    {/* On a phone the line breaks before the @; the text stays as it is. */}
-    <p className="text-sm wrap-anywhere">
-      {email && (
-        <>
-          {email.split('@')[0]}
-          <wbr />@{email.split('@')[1]}
-        </>
-      )}
     </p>
   </div>
 )
@@ -49,6 +40,7 @@ export const CustodyBar: React.FC<{ handoff: Handoff; user: User }> = ({ handoff
         <Person
           label={view.label}
           id={handoff.responsible_id}
+          name={handoff.responsible_name}
           email={handoff.responsible_email}
           user={user}
           holds
@@ -71,6 +63,7 @@ export const CustodyBar: React.FC<{ handoff: Handoff; user: User }> = ({ handoff
       <Person
         label={view.sender}
         id={handoff.created_by}
+        name={handoff.created_by_name}
         email={handoff.created_by_email}
         user={user}
         holds={view.holder === 'sender'}
@@ -78,6 +71,7 @@ export const CustodyBar: React.FC<{ handoff: Handoff; user: User }> = ({ handoff
       <Person
         label={view.receiver}
         id={handoff.assigned_to}
+        name={handoff.assigned_to_name}
         email={handoff.assigned_to_email}
         user={user}
         holds={view.holder === 'receiver'}

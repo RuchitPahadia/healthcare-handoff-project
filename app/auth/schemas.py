@@ -1,8 +1,11 @@
 """Pydantic schemas for auth endpoints."""
 
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
-from typing import Optional
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, ConfigDict
+from typing import Annotated, Optional
 from app.models.user import RoleEnum
+from app.services.people import clean_name
+
+DisplayName = Annotated[str, Field(max_length=1000), AfterValidator(clean_name)]
 
 
 class SignupRequest(BaseModel):
@@ -11,10 +14,13 @@ class SignupRequest(BaseModel):
     email: EmailStr = Field(...)
     password: str = Field(..., min_length=12, max_length=1024)
     role: RoleEnum = Field(RoleEnum.INTERN)
+    display_name: Optional[DisplayName] = Field(
+        None, description="What others see. Left out: the part of the email before the @")
 
     model_config = ConfigDict(json_schema_extra={
         "example": {
             "email": "jane.doe@example.com",
+            "display_name": "Jane Doe",
             "password": "SecurePass123!",
             "role": "nurse"
         }
@@ -33,6 +39,7 @@ class UserResponse(BaseModel):
 
     id: str
     email: str
+    display_name: str
     role: str
     is_active: bool
     created_at: str

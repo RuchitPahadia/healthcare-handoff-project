@@ -21,7 +21,7 @@ export const HandoffNotices: React.FC<{ handoff: Handoff }> = ({ handoff }) => {
           <p className="whitespace-pre-line">Reason: {escalation.reason}</p>
           {escalation.action_taken && <p>Action taken: {escalation.action_taken}</p>}
           <p className="text-sm">
-            {escalation.by_email ?? 'Raised automatically'}, {formatDateTime(escalation.at)}
+            {escalation.by_name ?? 'Raised automatically'}, {formatDateTime(escalation.at)}
           </p>
         </Note>
       )}
@@ -29,7 +29,7 @@ export const HandoffNotices: React.FC<{ handoff: Handoff }> = ({ handoff }) => {
         <Note kind="warn" title="Returned to the sender">
           <p className="whitespace-pre-line">Reason: {returned.reason}</p>
           <p className="text-sm">
-            {returned.by_email ?? 'Unknown'}, {formatDateTime(returned.at)}
+            {returned.by_name ?? 'Unknown'}, {formatDateTime(returned.at)}
           </p>
         </Note>
       )}

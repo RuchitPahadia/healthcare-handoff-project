@@ -73,8 +73,8 @@ test('the custody bar fills the half of whoever is responsible', () => {
 test('an override from before an escalation is not the present acceptance', () => {
   const handoff = {
     created_at: '2026-12-24T08:00:00+00:00',
-    created_by_email: 'a@example.com',
-    assigned_to_email: 'b@example.com',
+    created_by_name: 'a',
+    assigned_to_name: 'b',
     accepted_at: '2026-12-24T10:00:00+00:00',
     override: { at: '2026-12-24T10:00:00+00:00' },
   } as Handoff

@@ -1,7 +1,7 @@
 """User endpoints."""
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.api.v1.serializers import user_response
@@ -12,6 +12,7 @@ from app.dependencies import CurrentUser, get_current_user, require_role
 from app.models.user import User
 from app.schemas.common import MAX_OFFSET
 from app.schemas.user import UserList, UserPatch, UserSummary
+from app.services.people import labels
 from app.services.user_service import UserService
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -28,13 +29,16 @@ def list_users(
     """Active users, for the assignee picker."""
     query = db.query(User).filter(User.is_active.is_(True))
     if q:
-        query = query.filter(func.lower(User.email).contains(q.lower(), autoescape=True))
-    users = query.order_by(User.email).offset(offset).limit(limit).all()
+        query = query.filter(or_(
+            func.lower(column).contains(q.lower(), autoescape=True)
+            for column in (User.display_name, User.email)))
+    called = labels(db)
+    users = query.order_by(func.lower(User.display_name), User.email).offset(offset).limit(limit).all()
     return UserList(
         total=query.count(),
         limit=limit,
         offset=offset,
-        items=[UserSummary(id=u.id, email=u.email, role=u.role.value) for u in users],
+        items=[UserSummary(id=u.id, email=u.email, name=called[u.id], role=u.role.value) for u in users],
     )
 
 

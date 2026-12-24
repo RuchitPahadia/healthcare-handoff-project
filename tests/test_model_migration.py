@@ -1,4 +1,4 @@
-"""Migration 0002 on a database that already holds rows."""
+"""Migrations 0002 and 0003 on a database that already holds rows."""
 
 import pytest
 from alembic import command
@@ -120,3 +120,14 @@ def test_only_one_check_of_a_handoff_can_be_open(old_database):
 
     with pytest.raises(IntegrityError):
         run(old_database, insert, id="three", status="OPEN", at=WHEN)
+
+
+def test_old_accounts_are_named_after_their_address(old_database):
+    command.upgrade(alembic_config(), "head")
+    assert rows(old_database, "SELECT id, display_name, email FROM users") == {
+        user: (user, f"{user}@example.com") for user in ("sender", "receiver", "other")}
+
+    # nothing hanging from an account is lost when the table is rebuilt
+    command.downgrade(alembic_config(), "0002")
+    assert "display_name" not in {c["name"] for c in inspect(old_database).get_columns("users")}
+    assert len(rows(old_database, "SELECT id, created_by FROM handoffs")) == len(HANDOFFS)

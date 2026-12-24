@@ -23,7 +23,8 @@ class UserService:
         self.audit_service = AuditService(db)
 
     def create_user(
-        self, email: str, password: str, role: RoleEnum, reason: str, actor_id: Optional[str] = None
+        self, email: str, password: str, role: RoleEnum, reason: str,
+        actor_id: Optional[str] = None, display_name: Optional[str] = None,
     ) -> User:
         """Store a new account. Without an actor the account is its own author."""
         if self.repo.find_by_email(email):
@@ -33,6 +34,7 @@ class UserService:
                 User(
                     id=str(uuid.uuid4()),
                     email=email,
+                    **({"display_name": display_name} if display_name else {}),
                     hashed_password=hash_password(password),
                     role=role,
                     is_active=True,

@@ -5,7 +5,7 @@ import { ArrowLeft, LogOut } from 'lucide-react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { useLogout } from '../../hooks/useLogout'
-import { shortName } from '../../utils/people'
+import { ownName } from '../../utils/people'
 import { MORE, RAIL, settings, TABS } from './navigation'
 import { ShortcutHelp } from './ShortcutHelp'
 
@@ -76,7 +76,7 @@ export const Layout: React.FC<LayoutProps> = ({
           {user && (
             <p className="px-3 pt-2 text-sm">
               <span className="block truncate font-semibold" title={user.email}>
-                {shortName(user.email)}
+                {ownName(user)}
               </span>
               <span className="block first-letter:uppercase">{user.role}</span>
             </p>

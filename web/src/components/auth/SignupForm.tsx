@@ -15,6 +15,7 @@ const PASSWORD_RULE =
 
 export const SignupForm: React.FC = () => {
   const [formData, setFormData] = useState<SignupRequest>({
+    display_name: '',
     email: '',
     password: '',
     role: 'intern',
@@ -42,6 +43,20 @@ export const SignupForm: React.FC = () => {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <ErrorMessage message={error} />
+
+      <Field label="Name" hint="Your colleagues see this name on every handoff.">
+        {(props) => (
+          <input
+            {...props}
+            value={formData.display_name}
+            onChange={(e) => setFormData({ ...formData, display_name: e.target.value })}
+            className="input-base"
+            autoComplete="name"
+            maxLength={100}
+            required
+          />
+        )}
+      </Field>
 
       <Field label="Email">
         {(props) => (

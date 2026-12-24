@@ -4,8 +4,8 @@ import { useResource } from '../../hooks/useResource'
 import type { UserSummary } from '../../types'
 import { Field } from './Field'
 
-// A user already chosen may be known only by id and email.
-export type PickedUser = Pick<UserSummary, 'id' | 'email'> & Partial<UserSummary>
+// The role of a user already chosen may not be known.
+export type PickedUser = Omit<UserSummary, 'role'> & Partial<UserSummary>
 
 interface UserPickerProps {
   label: string
@@ -26,7 +26,7 @@ export const UserPicker: React.FC<UserPickerProps> = ({ label, value, onChange, 
 
   return (
     <div className="space-y-2">
-      <Field label={`Search ${label.toLowerCase()} by email`}>
+      <Field label={`Search ${label.toLowerCase()} by name or email`}>
         {(props) => (
           <input
             {...props}
@@ -62,8 +62,7 @@ export const UserPicker: React.FC<UserPickerProps> = ({ label, value, onChange, 
             <option value="">Select a user</option>
             {options.map((user) => (
               <option key={user.id} value={user.id}>
-                {user.email}
-                {user.role && ` (${user.role})`}
+                {[user.name, user.role, user.email].filter(Boolean).join(', ')}
               </option>
             ))}
           </select>

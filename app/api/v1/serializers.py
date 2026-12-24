@@ -24,6 +24,7 @@ from app.schemas.handoff import (
 from app.schemas.item import ItemResponse
 from app.schemas.patient import PatientResponse
 from app.services.check_service import was_passed
+from app.services.people import labels
 from app.times import utc_iso
 
 
@@ -31,6 +32,7 @@ def user_response(user: User) -> UserResponse:
     return UserResponse(
         id=user.id,
         email=user.email,
+        display_name=user.display_name,
         role=user.role.value,
         is_active=user.is_active,
         created_at=utc_iso(user.created_at),
@@ -130,6 +132,7 @@ def handoff_responses(db: Session, handoffs: List[Handoff]) -> List[HandoffRespo
     people |= {row.user_id for row in returns.values()}
     people |= {user_id for _, user_id in escalations.values()}
     emails = _emails(db, people - {None})
+    called = labels(db) if handoffs else {}
     facts = _facts(db, [h.id for h in handoffs])
     names = patient_names(db, {h.patient_id for h in handoffs})
     checks = _check_summaries(db, handoffs)
@@ -137,7 +140,8 @@ def handoff_responses(db: Session, handoffs: List[Handoff]) -> List[HandoffRespo
     def returned(handoff_id: str):
         row = returns.get(handoff_id)
         return None if row is None else ReturnRecord(
-            reason=row.reason, at=utc_iso(row.created_at), by_email=emails.get(row.user_id))
+            reason=row.reason, at=utc_iso(row.created_at),
+            by_email=emails.get(row.user_id), by_name=called.get(row.user_id))
 
     def escalation(handoff_id: str):
         if handoff_id not in escalations:
@@ -145,7 +149,8 @@ def handoff_responses(db: Session, handoffs: List[Handoff]) -> List[HandoffRespo
         event, user_id = escalations[handoff_id]
         return EscalationRecord(
             reason=event.reason, action_taken=event.action_taken,
-            at=utc_iso(event.created_at), by_email=emails.get(user_id))
+            at=utc_iso(event.created_at),
+            by_email=emails.get(user_id), by_name=called.get(user_id))
 
     return [
         HandoffResponse(
@@ -154,8 +159,10 @@ def handoff_responses(db: Session, handoffs: List[Handoff]) -> List[HandoffRespo
             patient_name=names.get(h.patient_id),
             created_by=h.created_by,
             created_by_email=emails.get(h.created_by),
+            created_by_name=called.get(h.created_by),
             assigned_to=h.assigned_to,
             assigned_to_email=emails.get(h.assigned_to),
+            assigned_to_name=called.get(h.assigned_to),
             status=h.status.value,
             priority=h.priority.value,
             is_ready=h.is_ready,
@@ -174,6 +181,7 @@ def handoff_responses(db: Session, handoffs: List[Handoff]) -> List[HandoffRespo
             facts=facts.get(h.id, []),
             responsible_id=h.responsible_id,
             responsible_email=emails.get(h.responsible_id),
+            responsible_name=called.get(h.responsible_id),
             content_version=h.content_version,
             acknowledged_warnings=h.acknowledged_warnings,
             override=h.override,
@@ -191,6 +199,7 @@ def handoff_response(db: Session, handoff: Handoff) -> HandoffResponse:
 
 def item_responses(db: Session, items: List[HandoffItem]) -> List[ItemResponse]:
     emails = _emails(db, {item.owner_id for item in items})
+    called = labels(db) if items else {}
     return [
         ItemResponse(
             id=item.id,
@@ -206,6 +215,7 @@ def item_responses(db: Session, items: List[HandoffItem]) -> List[ItemResponse]:
             completed_at=utc_iso(item.completed_at),
             owner_id=item.owner_id,
             owner_email=emails.get(item.owner_id),
+            owner_name=called.get(item.owner_id),
             proposed_to=item.proposed_to,
             transfer_state=item.transfer_state.value,
             pending_decision=item.pending_decision.value if item.pending_decision else None,

@@ -24,7 +24,7 @@ import { useResource } from '../hooks/useResource'
 import { useRun } from '../hooks/useRun'
 import type { Handoff, User } from '../types'
 import { formatDateTime } from '../utils/format'
-import { shortName } from '../utils/people'
+import { ownName, personName } from '../utils/people'
 import { handoffPermissions, type HandoffPermissions } from '../utils/permissions'
 import { DraftPage } from './DraftPage'
 
@@ -126,9 +126,9 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
   }
 
   const names = new Map([
-    [handoff.created_by, handoff.created_by_email],
-    [handoff.assigned_to, handoff.assigned_to_email],
-    [handoff.responsible_id, handoff.responsible_email],
+    [handoff.created_by, handoff.created_by_name],
+    [handoff.assigned_to, handoff.assigned_to_name],
+    [handoff.responsible_id, handoff.responsible_name],
   ])
   const offered = (items ?? []).filter((i) => i.proposed_to === user.id)
   const undecided = offered.filter((i) => i.transfer_state === 'PROPOSED' && !i.pending_decision)
@@ -209,7 +209,7 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
         <p className="hidden print:block">Printing is possible after you have accepted this handoff.</p>
       )}
       <div className={`space-y-5 ${mayPrint ? '' : 'print:hidden'}`}>
-        <PrintedBy email={user.email} />
+        <PrintedBy name={ownName(user)} />
         <ErrorMessage message={error} />
         <ErrorMessage message={loadError} quiet />
 
@@ -279,7 +279,7 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
             )}
             {!can.review && handoff.status === 'PENDING_REVIEW' && (
               <p className="break-words">
-                Waiting for {shortName(handoff.assigned_to_email)} to accept it. Last changed{' '}
+                Waiting for {personName(handoff.assigned_to_name)} to accept it. Last changed{' '}
                 {formatDateTime(handoff.updated_at)}.
               </p>
             )}
@@ -402,11 +402,11 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
 const printAllowed = (handoff: Handoff, can: HandoffPermissions) =>
   can.receiver ? !!handoff.accepted_at : can.sender || can.admin || can.responsible
 
-const PrintedBy: React.FC<{ email: string }> = ({ email }) => {
+const PrintedBy: React.FC<{ name: string }> = ({ name }) => {
   const now = useNow()
   return (
     <p className="hidden text-sm print:block">
-      Printed {formatDateTime(new Date(now).toISOString())} by {email}
+      Printed {formatDateTime(new Date(now).toISOString())} by {name}
     </p>
   )
 }

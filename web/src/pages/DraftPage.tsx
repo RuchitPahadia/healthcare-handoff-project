@@ -39,7 +39,7 @@ import {
   PRIORITY_LABELS,
 } from '../utils/format'
 import { setPendingWork } from '../utils/pending'
-import { shortName } from '../utils/people'
+import { personName } from '../utils/people'
 
 interface DraftProps {
   handoff: Handoff
@@ -453,7 +453,8 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
       ? picked
       : {
           id: saved.handoff.assigned_to,
-          email: saved.handoff.assigned_to_email ?? saved.handoff.assigned_to,
+          name: personName(saved.handoff.assigned_to_name),
+          email: saved.handoff.assigned_to_email ?? '',
         }
   const { returned } = saved.handoff
   const allergyListed = values.rows.ALLERGY.some((row) => row.values.substance?.trim())
@@ -495,7 +496,7 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
           <Note kind="warn" title="Returned to you">
             <p className="whitespace-pre-line">{returned.reason}</p>
             <p className="text-sm">
-              By <span title={returned.by_email ?? undefined}>{shortName(returned.by_email)}</span>,{' '}
+              By <span title={returned.by_email ?? undefined}>{personName(returned.by_name)}</span>,{' '}
               {formatDateTime(returned.at)}
             </p>
           </Note>
@@ -527,7 +528,7 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
                 ) : (
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <p>
-                      Receiver: <strong title={receiver.email}>{shortName(receiver.email)}</strong>
+                      Receiver: <strong title={receiver.email}>{receiver.name}</strong>
                     </p>
                     <Button variant="secondary" size="sm" onClick={() => setPicking(true)}>
                       Change receiver
@@ -666,7 +667,7 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
                           <span>No due date</span>
                         )}
                         <span title={item.owner_email ?? undefined}>
-                          Owner: {shortName(item.owner_email)}
+                          Owner: {personName(item.owner_name)}
                         </span>
                       </p>
                       {item.transfer_note && (

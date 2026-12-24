@@ -35,7 +35,7 @@ test('the home page picks what needs me', () => {
         handoff('draft', { status: 'DRAFT', created_by: 'me' }),
         handoff('back', {
           status: 'DRAFT', created_by: 'me',
-          returned: { reason: 'x', at: at(24, 9), by_email: null },
+          returned: { reason: 'x', at: at(24, 9), by_email: null, by_name: null },
         }),
       ],
       tasks: {
@@ -101,7 +101,7 @@ test("an admin who is not involved sees only other people's escalations", () => 
     drafts: [
       handoff('d', { status: 'DRAFT' }),
       handoff('back', {
-        status: 'DRAFT', returned: { reason: 'x', at: at(24, 9), by_email: null },
+        status: 'DRAFT', returned: { reason: 'x', at: at(24, 9), by_email: null, by_name: null },
       }),
     ],
   })

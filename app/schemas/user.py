@@ -12,6 +12,7 @@ class UserSummary(BaseModel):
 
     id: str
     email: str
+    name: str
     role: str
 
 

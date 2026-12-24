@@ -57,12 +57,19 @@ export interface Page<T> {
 export interface User {
   id: string
   email: string
+  display_name: string
   role: Role
   is_active: boolean
   created_at: string
 }
 
-export type UserSummary = Pick<User, 'id' | 'email' | 'role'>
+export interface UserSummary {
+  id: string
+  email: string
+  /** Tells namesakes apart, unlike `display_name`. */
+  name: string
+  role: Role
+}
 
 export interface LoginRequest {
   email: string
@@ -77,6 +84,7 @@ export interface LoginResponse {
 }
 
 export interface SignupRequest {
+  display_name: string
   email: string
   password: string
   role: 'intern' | 'nurse'
@@ -104,8 +112,10 @@ export interface Handoff {
   patient_name: string | null
   created_by: string
   created_by_email: string | null
+  created_by_name: string | null
   assigned_to: string
   assigned_to_email: string | null
+  assigned_to_name: string | null
   status: HandoffStatus
   priority: Priority
   is_ready: boolean
@@ -124,6 +134,7 @@ export interface Handoff {
   facts: Fact[]
   responsible_id: string
   responsible_email: string | null
+  responsible_name: string | null
   content_version: number
   acknowledged_warnings: AcknowledgedWarning[]
   check: CheckSummary
@@ -138,6 +149,7 @@ export interface Returned {
   reason: string
   at: string
   by_email: string | null
+  by_name: string | null
 }
 
 export interface Escalation {
@@ -145,6 +157,7 @@ export interface Escalation {
   action_taken: string | null
   at: string
   by_email: string | null
+  by_name: string | null
 }
 
 export interface AcknowledgedWarning {
@@ -219,6 +232,7 @@ export interface HandoffItem {
   item_type: ItemType
   owner_id: string
   owner_email: string | null
+  owner_name: string | null
   proposed_to: string | null
   transfer_state: TransferState
   pending_decision: Decision | null

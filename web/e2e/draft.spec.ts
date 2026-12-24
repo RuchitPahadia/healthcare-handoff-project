@@ -112,7 +112,7 @@ test('logging out saves what was typed, and says what was not complete', async (
   await settled(page)
 
   await page.getByRole('button', { name: 'Change receiver' }).click()
-  await expect(page.getByLabel('Search receiver by email')).toBeFocused()
+  await expect(page.getByLabel('Search receiver by name or email')).toBeFocused()
 
   const drugs = section(page, 'Medication changes')
   await drugs.getByRole('button', { name: 'Add medication' }).click()

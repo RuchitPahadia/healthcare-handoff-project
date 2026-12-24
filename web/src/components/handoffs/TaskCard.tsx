@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import { useNow } from '../../hooks/useNow'
 import type { Decision, Handoff, HandoffItem, ItemStatus, User } from '../../types'
 import { formatDateTime, ITEM_STATUS_LABELS, ITEM_TYPE_LABELS } from '../../utils/format'
+import { personName } from '../../utils/people'
 import { itemPermissions } from '../../utils/permissions'
 import { Button } from '../common/Button'
 import { ErrorMessage } from '../common/ErrorMessage'
@@ -154,11 +155,12 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           {item.due_date ? `Due ${formatDateTime(item.due_date)}` : 'No due date'}. Progress:{' '}
           {ITEM_STATUS_LABELS[item.status]}.
         </p>
-        {/* The whole address: the receiver check asks for the owner in this form. */}
+        {/* As the server names them: the receiver check asks for the owner in this form. */}
         <p className="text-sm">
           Owner:{' '}
-          <strong>
-            {item.owner_id === user.id ? `${user.email} (you)` : (item.owner_email ?? 'Unknown')}
+          <strong title={item.owner_email ?? undefined}>
+            {personName(item.owner_name)}
+            {item.owner_id === user.id && ' (you)'}
           </strong>
           {transfer && `. ${transfer}.`}
         </p>

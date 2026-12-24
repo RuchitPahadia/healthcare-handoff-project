@@ -20,10 +20,10 @@ Shared by the backend and web lanes. Change it here first, then in code.
 ## Auth and users
 | Call | Who | Notes |
 |---|---|---|
-| `POST /auth/signup` `{email, password, role}` | anyone | password >= 12 chars with 1 uppercase, 1 digit, 1 special, and at most 72 bytes in UTF-8. Emails are stored in lower case and matched ignoring case. `role` may be `intern` or `nurse` only (default `intern`). `doctor` or `admin` gives 403 `ROLE_NOT_SELF_ASSIGNABLE`. |
-| `POST /auth/login` `{email, password}` | anyone | `{access_token, token_type, expires_in, user: {id, email, role, is_active, created_at}}`. The web app uses `user` from here and never decodes the token. |
+| `POST /auth/signup` `{email, password, role, display_name?}` | anyone | password >= 12 chars with 1 uppercase, 1 digit, 1 special, and at most 72 bytes in UTF-8. Emails are stored in lower case and matched ignoring case. `role` may be `intern` or `nurse` only (default `intern`). `doctor` or `admin` gives 403 `ROLE_NOT_SELF_ASSIGNABLE`. `display_name`: 1 to 100 characters with a letter, without `@`, brackets or invisible characters, else 422; left out, it is the part of the email before the @. |
+| `POST /auth/login` `{email, password}` | anyone | `{access_token, token_type, expires_in, user: {id, email, display_name, role, is_active, created_at}}`. The web app uses `user` from here and never decodes the token. |
 | `GET /auth/me` | signed in | the same `user` object |
-| `GET /users?q=&limit=&offset=` | signed in | list of `{id, email, role}` for active users, for the assignee picker |
+| `GET /users?q=&limit=&offset=` | signed in | list of `{id, email, name, role}` for active users, for the assignee picker, by name. `q` looks in names and emails |
 | `PATCH /users/{id}` `{role?, is_active?}` | admin | returns the `user` object; audited; the last active admin cannot be demoted or deactivated (409 `LAST_ADMIN`) |
 
 A login password over 72 bytes is refused like a wrong one (401), and over 1024 characters is 422. `q` is at most 255 characters. An admin who is demoted or deactivated while their `PATCH` is running gets 403.
@@ -35,6 +35,9 @@ The role and active flag are read from the database on every request, never trus
 After `alembic upgrade head`, `python -m app.seed admin --email X` creates the first admin (password from `SEED_ADMIN_PASSWORD` or a hidden prompt), and `python -m app.seed demo [--force]` creates synthetic demo data and prints its random passwords once (`--force` is needed for a database that is not SQLite).
 
 Receivers and task assignees (create and update): an unknown id is 404 `USER_NOT_FOUND`. An inactive receiver, or one who is the sender, is 422 `INVALID_RECEIVER`; an inactive task assignee is 422 `INVALID_ASSIGNEE`. A task may be assigned to the sender.
+
+### Names
+Every email in a handoff or task has a name beside it: `created_by_name`, `assigned_to_name`, `responsible_name`, `owner_name`, `returned.by_name`, `escalation.by_name`. These, `name` in `GET /users` and the people in a receiver check come from one function (`app/services/people.py`), so the page and the check use the same words. Show them unchanged. If two accounts have names that read the same, active or not, both get their role added, as in "Meera Iyer (nurse)", and their address if the role is the same too. `display_name` is what the person typed and does not tell namesakes apart.
 
 ## Patients
 A duplicate MRN is 409 `MRN_ALREADY_EXISTS`.

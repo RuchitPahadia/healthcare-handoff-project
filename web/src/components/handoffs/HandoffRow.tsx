@@ -4,7 +4,7 @@ import type { Handoff, LockedHandoff } from '../../types'
 import { useAuth } from '../../hooks/useAuth'
 import { acceptedByOverride } from '../../utils/custody'
 import { PRIORITY_LABELS } from '../../utils/format'
-import { shortName } from '../../utils/people'
+import { personName } from '../../utils/people'
 import { mayOpen } from '../../utils/permissions'
 import { buttonClass } from '../../utils/ui'
 import { Due, OverrideTag, Severity, Status } from '../common/Tags'
@@ -15,8 +15,8 @@ type Heading = 'h2' | 'h3'
 const ROW_GRID =
   'row grid items-center gap-x-5 gap-y-2 md:grid-cols-[8.25rem_minmax(0,1.4fr)_minmax(0,1fr)_10rem]'
 
-const Person: React.FC<{ email: string | null }> = ({ email }) => (
-  <span title={email ?? undefined}>{shortName(email)}</span>
+const Person: React.FC<{ name: string | null; email: string | null }> = ({ name, email }) => (
+  <span title={email ?? undefined}>{personName(name)}</span>
 )
 
 interface HandoffRowProps {
@@ -72,12 +72,13 @@ export const HandoffRow: React.FC<HandoffRowProps> = ({
           <Status value={status} />
         </p>
         <p className="text-muted">
-          From <Person email={handoff.created_by_email} /> to{' '}
-          <Person email={handoff.assigned_to_email} />
+          From <Person name={handoff.created_by_name} email={handoff.created_by_email} /> to{' '}
+          <Person name={handoff.assigned_to_name} email={handoff.assigned_to_email} />
         </p>
         {otherHolder && (
           <p className="text-muted">
-            Responsible: <Person email={handoff.responsible_email} />
+            Responsible:{' '}
+            <Person name={handoff.responsible_name} email={handoff.responsible_email} />
           </p>
         )}
         <p className={priority === 'CRITICAL' ? 'font-semibold' : ''}>

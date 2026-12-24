@@ -36,13 +36,13 @@ from app.services.user_service import UserService
 
 PASSWORD_VARIABLE = "SEED_ADMIN_PASSWORD"
 
-# @example.com is reserved for examples; names like .test would fail login's email check.
+# The names are invented. @example.com is reserved for examples; names like .test would fail login's email check.
 DEMO_ACCOUNTS = (
-    ("admin", "demo.admin@example.com", RoleEnum.ADMIN),
-    ("medic", "demo.doctor1@example.com", RoleEnum.DOCTOR),
-    ("surgeon", "demo.doctor2@example.com", RoleEnum.DOCTOR),
-    ("nurse", "demo.nurse@example.com", RoleEnum.NURSE),
-    ("intern", "demo.intern@example.com", RoleEnum.INTERN),
+    ("admin", "demo.admin@example.com", RoleEnum.ADMIN, "Kiran Bhatt"),
+    ("medic", "demo.doctor1@example.com", RoleEnum.DOCTOR, "Meera Iyer"),
+    ("surgeon", "demo.doctor2@example.com", RoleEnum.DOCTOR, "Rohan Kapadia"),
+    ("nurse", "demo.nurse@example.com", RoleEnum.NURSE, "Sunita Pawar"),
+    ("intern", "demo.intern@example.com", RoleEnum.INTERN, "Dev Malhotra"),
 )
 
 
@@ -209,7 +209,7 @@ def _demo_records(db: Session, ids: dict) -> None:
 
 def _has_demo_account(db: Session) -> bool:
     repo = UserRepository(db)
-    return any(repo.find_by_email(email) for _, email, _ in DEMO_ACCOUNTS)
+    return any(repo.find_by_email(email) for _, email, _, _ in DEMO_ACCOUNTS)
 
 
 def demo_accounts_exist(engine: Engine = configured_engine) -> bool:
@@ -225,9 +225,10 @@ def create_demo(db: Session) -> str:
     ids, lines = {}, []
     with unit_of_work(db):
         users = UserService(db)
-        for name, email, role in DEMO_ACCOUNTS:
+        for key, email, role, name in DEMO_ACCOUNTS:
             password = _random_password()
-            ids[name] = users.create_user(email, password, role, reason="Demo data").id
+            ids[key] = users.create_user(
+                email, password, role, reason="Demo data", display_name=name).id
             lines.append(f"  {email}  {role.value}  {password}")
         _demo_records(db, ids)
 

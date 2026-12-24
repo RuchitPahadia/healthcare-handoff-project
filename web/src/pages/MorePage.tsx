@@ -6,6 +6,7 @@ import { MORE } from '../components/common/navigation'
 import { PageHeading } from '../components/common/PageHeading'
 import { useAuth } from '../hooks/useAuth'
 import { useLogout } from '../hooks/useLogout'
+import { ownName } from '../utils/people'
 
 const entry = 'row flex min-h-14 w-full items-center gap-3 text-left font-semibold hover:bg-bg'
 
@@ -18,7 +19,7 @@ export const MorePage: React.FC = () => {
     <Layout title="More">
       <PageHeading>More</PageHeading>
       <p className="mt-1 break-words text-muted">
-        Signed in as {user?.email}, {user?.role}.
+        Signed in as {user && ownName(user)}, {user?.role} ({user?.email}).
       </p>
       <ul className="rows mt-6 max-w-xl">
         {MORE.map(({ to, label, icon: Icon }) => (

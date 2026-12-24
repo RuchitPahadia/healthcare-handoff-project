@@ -14,7 +14,7 @@ import { useResource } from '../hooks/useResource'
 import { useRun } from '../hooks/useRun'
 import type { MyTask } from '../types'
 import { homeSummary, homeView, isQuiet, type HomeData } from '../utils/home'
-import { shortName } from '../utils/people'
+import { personName } from '../utils/people'
 import { canCreateRecords } from '../utils/permissions'
 import { agoText } from '../utils/time'
 import { buttonClass } from '../utils/ui'
@@ -202,7 +202,7 @@ export const HomePage: React.FC = () => {
               extra={
                 <>
                   <p title={handoff.assigned_to_email ?? undefined}>
-                    Waiting for {shortName(handoff.assigned_to_email)}
+                    Waiting for {personName(handoff.assigned_to_name)}
                   </p>
                   <p className="text-muted">Last changed {agoText(handoff.updated_at, now)}</p>
                 </>

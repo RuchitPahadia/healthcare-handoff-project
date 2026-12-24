@@ -15,6 +15,7 @@ from starlette.routing import Route
 from app.main import app
 from app.models.receiver_check import CheckStatusEnum, ReceiverCheck, ReceiverCheckQuestion
 from app.models.user import RoleEnum, User
+from app.services.people import labels
 from tests import helpers
 from tests.check_api.conftest import correct_option, wrong_option
 from tests.integration.common import Ward, ok
@@ -91,12 +92,12 @@ class Scene:
     def secrets(self) -> set:
         """The markers and the right answer to every question of every check so far."""
         self.db.expire_all()
-        emails = {u.email.casefold() for u in self.db.query(User)}
+        people = {name.casefold() for name in labels(self.db).values()}
         answers = {
             next(o["text"] for o in q.options if o["id"] == q.correct_option_id).casefold()
             for q in self.db.query(ReceiverCheckQuestion)}
-        # who owns a task is asked by email, and the account list shows those anyway
-        return set(MARKERS) | set(ENUM_VALUES) | (answers - emails)
+        # who owns a task is asked by name, and the account list shows those anyway
+        return set(MARKERS) | set(ENUM_VALUES) | (answers - people)
 
     def scan(self, response) -> None:
         seen = response.text

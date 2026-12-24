@@ -141,7 +141,7 @@ def test_three_failures_per_content_version(api):
     assert api.start(handoff_id).status_code == 200
 
 
-def test_reopen_voids_and_the_next_check_asks_something_else(api):
+def test_reopen_voids_and_the_next_check_opens_with_something_else(api):
     handoff_id = api.handoff(4)
     first = api.start(handoff_id).json()
     seen = {(r.fact_ref, r.field) for r in rows(api.db, first["id"]) if r.asked_at}
@@ -158,10 +158,11 @@ def test_reopen_voids_and_the_next_check_asks_something_else(api):
              if not r.is_follow_up and r.kind != "CONTINGENCY" and (r.fact_ref, r.field) in seen]
     # each prompt of a contingency quotes the answer of its other field, so after one of
     # them has been read the same one is asked again rather than a question already shown.
-    # A typed medicine or allergy question may come back too: two exact questions lead with
-    # them, and having been asked it gave nothing of its answer away
-    assert all(r.kind in ("MEDICATION", "ALLERGY") and r.answer_type in ("NAME", "DOSE")
-               for r in again), [(r.kind, r.field, r.answer_type) for r in again]
+    # One typed medicine or allergy question may come back as well, though not first: two
+    # exact questions lead with those facts, and this handoff has only one of each
+    assert len(again) <= 1 and all(
+        r.kind in ("MEDICATION", "ALLERGY") and r.answer_type in ("NAME", "DOSE")
+        and r.position > 0 for r in again), [(r.kind, r.field, r.position) for r in again]
 
 
 def test_reopening_after_a_miss_counts_as_a_failed_check(api):

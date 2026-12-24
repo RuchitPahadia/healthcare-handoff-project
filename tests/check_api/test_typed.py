@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app.domain import answers
+from app.domain import answers, receiver_check
 from app.main import app
 from app.models.audit_log import AuditLog
 from app.models.handoff import Handoff
@@ -131,7 +131,15 @@ def test_a_typed_form_does_not_answer_a_choice(api):
     for entry in ({"text": "x"}, {"not_sure": True}, {"option_id": "x", "text": "x"}):
         response = send(api, check, question_id, **entry)
         assert response.json()["error"] == "WRONG_ANSWER_FORM", response.text
-    assert api.db.get(ReceiverCheckQuestion, question_id).answered_at is None
+    # an option of no question, and one of another check's question
+    other = api.start(api.handoff(4)).json()
+    while other["question"]["answer_type"] != "CHOICE":
+        other = api.answer(other["id"], right_body(api.db, other["question"]["id"])).json()["check"]
+    for option_id in ("x", other["question"]["options"][0]["id"]):
+        response = send(api, check, question_id, option_id=option_id)
+        assert (response.status_code, response.json()["error"]) == (422, "UNKNOWN_OPTION")
+    row = api.db.get(ReceiverCheckQuestion, question_id)
+    assert row.answered_at is None and row.selected_option_id is None
 
 
 @pytest.mark.parametrize("answer_type, entry, code", [
@@ -183,9 +191,12 @@ def test_a_time_is_read_in_the_zone_of_the_check(api, when, correct):
     (datetime(2026, 10, 25, 0, 30), "2026-10-25T01:30", True),
     (datetime(2026, 10, 25, 1, 30), "2026-10-25T01:30", True),
     (datetime(2026, 10, 25, 2, 30), "2026-10-25T01:30", False),
-    # and forward on 28 March 2027, so 02:30 is on neither side of the gap
+    # and forward at 01:00 UTC on 28 March 2027: after it 02:30 is 01:30 UTC
     (datetime(2027, 3, 28, 1, 30), "2027-03-28T02:30", True),
     (datetime(2027, 3, 28, 3, 0), "2027-03-28T02:30", False),
+    # 01:30 was skipped that night: it is read as before the change, never as an hour earlier
+    (datetime(2027, 3, 28, 1, 30), "2027-03-28T01:30", True),
+    (datetime(2027, 3, 28, 0, 30), "2027-03-28T01:30", False),
 ])
 def test_a_clock_change(api, due, when, correct):
     check, question_id = planted(api, "TIME", due=due, zone="Europe/London")
@@ -241,6 +252,21 @@ def test_another_does_not_accept_the_one_shown_after_a_miss(api):
     assert stored.source_line == response["source_line"]
     answer = send(api, check, check["question"]["id"], text=shown).json()
     assert answer["correct"] is False and shown not in answer["source_line"]
+
+
+def test_the_line_of_a_typed_miss_counts_as_read_in_later_checks(api, monkeypatch):
+    check = two_names(api)
+    missed = send(api, check, check["question"]["id"], not_sure=True).json()
+    api.reopen(check["id"])
+    seen, start = [], receiver_check.start
+
+    def watching(view, rng, history, option_rng, shown, zone):
+        seen.append(shown)
+        return start(view, rng, history, option_rng, shown, zone)
+
+    monkeypatch.setattr(receiver_check, "start", watching)
+    api.start(check["handoff_id"])
+    assert missed["source_line"] in seen[0]
 
 
 # ---------------------------------------------------------------- a person who has left

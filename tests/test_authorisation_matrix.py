@@ -236,7 +236,7 @@ def test_matrix(client, db_session, method, path, actor):
 def test_every_route_is_in_the_matrix():
     routes = {
         (method, route.path)
-        for route in app.routes
+        for route in helpers.every_route(app.routes)
         if isinstance(route, APIRoute)
         for method in route.methods
     }

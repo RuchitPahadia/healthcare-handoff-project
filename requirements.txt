@@ -1,42 +1,26 @@
-# Core Framework (Python 3.11+, tested with 3.13.9)
-fastapi==0.109.0
-uvicorn[standard]==0.27.0
-pydantic==2.6.0
-pydantic-settings==2.2.1
+# Tested together on Python 3.11 and 3.13.
 
-# Database & ORM (Python 3.11+, compatible with 3.13.9)
-sqlalchemy==2.0.25
-alembic==1.13.1
-psycopg2-binary==2.9.9
-
-# Auth & Security (Compatible with 3.11+)
-python-jose[cryptography]==3.3.0
-cryptography==41.0.7
-bcrypt==4.1.1
-python-multipart==0.0.6
-
-# Caching (Optional, phase 2)
-redis==5.0.1
-
-# Testing (Python 3.11+)
-pytest==7.4.4
-pytest-asyncio==0.23.2
-httpx==0.25.2
-pytest-cov==4.1.0
-hypothesis==6.177.3
-pytest-xdist==3.9.0
-
-# Code Quality
-black==23.12.1
-isort==5.13.2
-flake8==6.1.0
-
-# Utilities
-python-dotenv==1.0.0
+# API
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
+pydantic==2.14.4
+email-validator==2.4.0
+python-dotenv==1.2.4
 # time zone names; Windows has no system database
 tzdata==2026.6
-pytz==2024.1
-email-validator==2.1.0
 
-# Logging
-python-json-logger==2.0.7
+# Database. A plain postgresql:// URL uses psycopg from SQLAlchemy 2.1 on.
+sqlalchemy==2.1.10
+alembic==1.20.1
+psycopg[binary]==3.3.11
+
+# Sign-in
+bcrypt==5.1.0
+pyjwt==2.15.1
+
+# Tests and experiments
+pytest==9.2.0
+pytest-xdist==3.9.0
+pytest-cov==7.1.0
+hypothesis==6.177.3
+httpx==0.29.0

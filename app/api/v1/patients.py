@@ -20,7 +20,7 @@ router = APIRouter(prefix="/patients", tags=["patients"])
 
 
 @router.post("", response_model=PatientResponse, status_code=status.HTTP_201_CREATED)
-async def create_patient(
+def create_patient(
     request: PatientCreate,
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(require_role("doctor", "admin")),
@@ -60,7 +60,7 @@ async def create_patient(
 
 
 @router.get("", response_model=PatientList)
-async def list_patients(
+def list_patients(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0, le=MAX_OFFSET),
     db: Session = Depends(get_db),
@@ -80,7 +80,7 @@ async def list_patients(
 
 
 @router.get("/{patient_id}", response_model=PatientResponse)
-async def get_patient(
+def get_patient(
     patient_id: str,
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),

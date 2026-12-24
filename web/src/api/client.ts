@@ -102,8 +102,8 @@ export const api = {
   override: (id: string, reason: string, version?: number) =>
     post(`/handoffs/${id}/accept`, { override: true, reason, expected_version: version }),
   complete: (id: string, version: number) => post(`/handoffs/${id}/complete`, at(version)),
-  escalate: (id: string, reason: string, version: number) =>
-    post(`/handoffs/${id}/escalate`, { reason, ...at(version) }),
+  // No version: an escalation must go through even if the handoff has just changed.
+  escalate: (id: string, reason: string) => post(`/handoffs/${id}/escalate`, { reason }),
   resolveEscalation: (id: string, actionTaken: string, version: number) =>
     post(`/handoffs/${id}/resolve-escalation`, { action_taken: actionTaken, ...at(version) }),
   reassignHandoff: (id: string, to: string, reason: string) =>

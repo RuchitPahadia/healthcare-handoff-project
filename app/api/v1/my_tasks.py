@@ -36,7 +36,7 @@ def _entries(db: Session, user_id: str, rows) -> list:
 
 
 @router.get("/tasks", response_model=MyTasksResponse)
-async def my_tasks(
+def my_tasks(
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ):

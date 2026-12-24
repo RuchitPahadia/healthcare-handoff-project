@@ -74,7 +74,7 @@ def _authorised_item(db: Session, service: HandoffService, handoff_id: str, item
 
 
 @router.post("/{handoff_id}/items", response_model=ItemResponse, status_code=status.HTTP_201_CREATED)
-async def add_item(
+def add_item(
     handoff_id: str,
     request: ItemCreate,
     db: Session = Depends(get_db),
@@ -102,7 +102,7 @@ async def add_item(
 
 
 @router.get("/{handoff_id}/items")
-async def list_items(
+def list_items(
     handoff_id: str,
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
@@ -127,7 +127,7 @@ async def list_items(
 
 
 @router.patch("/{handoff_id}/items/{item_id}", response_model=ItemResponse)
-async def update_item(
+def update_item(
     handoff_id: str,
     item_id: str,
     request: ItemPatch,
@@ -160,7 +160,7 @@ async def update_item(
 
 
 @router.get("/{handoff_id}/items/{item_id}", response_model=ItemResponse)
-async def get_item(
+def get_item(
     handoff_id: str,
     item_id: str,
     db: Session = Depends(get_db),
@@ -173,7 +173,7 @@ async def get_item(
 
 
 @router.post("/{handoff_id}/items/{item_id}/decision", response_model=ItemResponse)
-async def decide(
+def decide(
     handoff_id: str,
     item_id: str,
     request: DecisionRequest,
@@ -192,7 +192,7 @@ async def decide(
 
 
 @router.post("/{handoff_id}/items/{item_id}/reply", response_model=ItemResponse)
-async def reply(
+def reply(
     handoff_id: str,
     item_id: str,
     request: ReplyRequest,
@@ -211,7 +211,7 @@ async def reply(
 
 
 @router.post("/{handoff_id}/items/{item_id}/propose", response_model=ItemResponse)
-async def propose(
+def propose(
     handoff_id: str,
     item_id: str,
     request: Optional[VersionedRequest] = None,
@@ -230,7 +230,7 @@ async def propose(
 
 
 @router.post("/{handoff_id}/items/{item_id}/reassign", response_model=ItemResponse)
-async def reassign(
+def reassign(
     handoff_id: str,
     item_id: str,
     request: ReassignRequest,

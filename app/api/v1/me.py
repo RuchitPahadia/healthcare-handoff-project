@@ -12,7 +12,7 @@ router = APIRouter(prefix="/me", tags=["me"])
 
 
 @router.get("/missed-facts", response_model=MissedFactsResponse)
-async def missed_facts(
+def missed_facts(
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ):

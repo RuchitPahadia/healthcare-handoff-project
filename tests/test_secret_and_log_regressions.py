@@ -60,7 +60,7 @@ FORGE = r'''
 import os, json
 from datetime import datetime, timedelta
 from fastapi.testclient import TestClient
-from jose import jwt
+import jwt
 from app.db.base import Base
 from app.db.database import engine
 from app.main import app

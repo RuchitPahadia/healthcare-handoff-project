@@ -44,7 +44,7 @@ def _address(http: Request) -> str:
 
 
 @router.post("/signup", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-async def signup(request: SignupRequest, http: Request, db: Session = Depends(get_db)):
+def signup(request: SignupRequest, http: Request, db: Session = Depends(get_db)):
     """Create a new user account."""
 
     # before the email lookup, so a refused request says nothing about who exists
@@ -96,7 +96,7 @@ async def signup(request: SignupRequest, http: Request, db: Session = Depends(ge
 
 
 @router.post("/login", response_model=TokenResponse, status_code=status.HTTP_200_OK)
-async def login(request: LoginRequest, http: Request, db: Session = Depends(get_db)):
+def login(request: LoginRequest, http: Request, db: Session = Depends(get_db)):
     """Login and receive JWT token."""
     
     address = _address(http)
@@ -133,7 +133,7 @@ async def login(request: LoginRequest, http: Request, db: Session = Depends(get_
 
 
 @router.get("/me", response_model=UserResponse)
-async def me(
+def me(
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ):
@@ -142,7 +142,7 @@ async def me(
 
 
 @router.get("/health", response_model=HealthCheck, status_code=status.HTTP_200_OK)
-async def health_check():
+def health_check():
     """Health check endpoint."""
     return HealthCheck(
         status="healthy",

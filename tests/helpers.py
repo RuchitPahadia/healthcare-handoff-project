@@ -161,3 +161,12 @@ class World:
 
     def handoff(self) -> dict:
         return self.client.get(self.url, headers=self.sender).json()
+
+
+def every_route(routes):
+    """All routes, also those of included routers, which newer FastAPI keeps as one entry."""
+    for route in routes:
+        if hasattr(route, "original_router"):
+            yield from every_route(route.original_router.routes)
+        else:
+            yield route

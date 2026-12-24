@@ -1,11 +1,13 @@
 """SQLAlchemy database configuration and session management."""
 
 from sqlalchemy import create_engine, event
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import sessionmaker, Session
 from app.config import settings
 
 SQLITE_BUSY_TIMEOUT_SECONDS = 5
+POOL_SIZE = 10
+MAX_OVERFLOW = 20
 
 
 def _enable_foreign_keys(dbapi_connection, connection_record) -> None:
@@ -17,15 +19,17 @@ def _enable_foreign_keys(dbapi_connection, connection_record) -> None:
 def make_engine(url: str, **kwargs) -> Engine:
     """Create an engine.
 
-    Pool sizing only applies to server databases. SQLite gets enforced foreign
-    keys and waits for a competing writer before giving up.
+    SQLite gets enforced foreign keys and waits for a competing writer before
+    giving up. A database in memory is one connection, so it has no pool to size.
     """
     kwargs.setdefault("pool_pre_ping", True)
     # bound values are patient data and password hashes: never in logs or errors
     kwargs.setdefault("hide_parameters", True)
+    in_memory = make_url(url).database in (None, "", ":memory:")
+    if not in_memory and "poolclass" not in kwargs:
+        kwargs.setdefault("pool_size", POOL_SIZE)
+        kwargs.setdefault("max_overflow", MAX_OVERFLOW)
     if not url.startswith("sqlite"):
-        kwargs.setdefault("pool_size", 10)
-        kwargs.setdefault("max_overflow", 20)
         return create_engine(url, **kwargs)
 
     kwargs["connect_args"] = {"timeout": SQLITE_BUSY_TIMEOUT_SECONDS, **kwargs.get("connect_args", {})}

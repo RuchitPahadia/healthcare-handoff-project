@@ -13,6 +13,7 @@ import { useResource } from '../hooks/useResource'
 import { useRun } from '../hooks/useRun'
 import type { Handoff, MyTask } from '../types'
 import { groupTasks } from '../utils/home'
+import { mayOpen } from '../utils/permissions'
 import { splitLocked } from '../utils/worklist'
 
 // The task list does not say what state each handoff is in; the handoff list does.
@@ -66,7 +67,7 @@ export const MyTasksPage: React.FC = () => {
       <TaskCard
         key={task.id}
         handoffId={task.handoff_id}
-        status={handoff?.status ?? null}
+        handoff={handoff ?? null}
         item={task}
         user={user!}
         nameOf={(id) => names.get(id) ?? null}
@@ -75,16 +76,20 @@ export const MyTasksPage: React.FC = () => {
       >
         <p className="text-sm">
           Patient:{' '}
-          <Link to={`/handoffs/${task.handoff_id}`} className="link">
-            {task.patient_name ?? 'Unknown'}
-          </Link>
+          {handoff && !mayOpen(handoff, user!) ? (
+            (task.patient_name ?? 'Unknown')
+          ) : (
+            <Link to={`/handoffs/${task.handoff_id}`} className="link">
+              {task.patient_name ?? 'Unknown'}
+            </Link>
+          )}
         </p>
       </TaskCard>
     )
   }
 
   return (
-    <Layout title="My tasks">
+    <Layout title="My tasks" noPrint>
       <div className="space-y-7">
         <PageHeading>My tasks</PageHeading>
         <ErrorMessage message={error} quiet={!!data} />

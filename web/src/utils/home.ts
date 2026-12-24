@@ -1,5 +1,6 @@
 // What the home page and the task page list, picked from what was loaded.
-import type { Handoff, HandoffEntry, LockedHandoff, MyTask, MyTasks, User } from '../types'
+import type { HandoffEntry, LockedHandoff, MyTask, MyTasks, User } from '../types'
+import { mayOpen } from './permissions.ts'
 import { newestFirst, sickestFirst, splitLocked } from './worklist.ts'
 
 const SOON_MS = 12 * 60 * 60_000
@@ -38,16 +39,14 @@ export function homeView(data: HomeData, user: Pick<User, 'id' | 'role'>, now: n
   // No task can be worked on before its handoff is accepted.
   const notYet = new Set([...pending.open, ...drafts.open].map((h) => h.id))
   const mine = drafts.open.filter((h) => h.created_by === user.id)
-  // The server's list also has handoffs where the user only owns a task.
-  const involved = (h: Handoff) =>
-    user.role === 'admin' || [h.created_by, h.assigned_to, h.responsible_id].includes(user.id)
 
   return {
     locked: once(
       [pending, escalated, drafts, owned, proposed].flatMap((list) => list.locked),
     ),
     waiting: pending.open.filter((h) => h.assigned_to === user.id).sort(sickestFirst),
-    escalated: escalated.open.filter(involved).sort(sickestFirst),
+    // The server's list also has handoffs where the user only owns a task.
+    escalated: escalated.open.filter((h) => mayOpen(h, user)).sort(sickestFirst),
     tasks: owned.open
       .filter((task) => due(task) <= now + SOON_MS)
       .sort(byDue)

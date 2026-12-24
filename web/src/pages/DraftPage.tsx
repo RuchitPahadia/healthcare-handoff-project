@@ -38,6 +38,7 @@ import {
   MAX_LOCAL_INPUT,
   PRIORITY_LABELS,
 } from '../utils/format'
+import { setPendingWork } from '../utils/pending'
 import { shortName } from '../utils/people'
 
 interface DraftProps {
@@ -61,6 +62,9 @@ export const DraftPage: React.FC<DraftProps> = (props) => {
   )
 }
 
+/** How long to say that something typed was lost. */
+const LOST_MS = 15_000
+
 /** State that requests can read as it is when they run, not as it was when queued. */
 function useLatest<T>(initial: T) {
   const [value, setValue] = useState(initial)
@@ -78,6 +82,7 @@ function createQueue() {
   return <T,>(job: () => Promise<T>): Promise<T> => {
     const result = last.then(job)
     last = result.catch(() => {})
+    setPendingWork(last)
     return result
   }
 }
@@ -127,6 +132,8 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
       const result = await api.checkReadiness(id)
       // The version to send is the one the findings are about.
       const handoff = await api.getHandoff(id)
+      // Someone else changed it, perhaps only a task: show the tasks this version has.
+      if (handoff.version !== savedRef.current.handoff.version) await reloadRef.current()
       adopt(handoff)
       const { version, facts } = handoff
       // Taken now: by the time of a click the facts may have new ids.
@@ -151,14 +158,29 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
     setFailure(message)
     // The page is gone, so say it where it can still be seen.
     if (message && !alive.current) {
-      addToast('A change to the draft was not saved. Open the draft to check it.', 'error')
+      addToast(
+        'A change to the draft was not saved. Open the draft to check it.',
+        'error',
+        LOST_MS,
+      )
     }
   }
 
   const save = async () => {
     if (conflictRef.current) return
     if (stale.current && !(await refresh())) return fail('Cannot reach the server.')
-    const { changes } = planSave(committedRef.current, savedRef.current, Date.now())
+    const { changes, problems, incomplete } = planSave(
+      committedRef.current,
+      savedRef.current,
+      Date.now(),
+    )
+    if (!alive.current && (incomplete.length || Object.keys(problems).length)) {
+      addToast(
+        'Part of the draft was not saved, because an entry or a field was not complete.',
+        'error',
+        LOST_MS,
+      )
+    }
     let problem = ''
     let written = false
     for (const { change, rows } of changes) {
@@ -319,6 +341,13 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
   const { run, busy } = useRun(draft.afterTask, (error) => errorMessage(error, items))
   const [dialog, setDialog] = useState<{ item?: HandoffItem } | null>(null)
   const [picking, setPicking] = useState(false)
+  const receiverField = useRef<HTMLDivElement>(null)
+  const allergyField = useRef<HTMLDivElement>(null)
+
+  // The button that was pressed is gone: go to what took its place.
+  useEffect(() => {
+    if (picking) receiverField.current?.querySelector('input')?.focus()
+  }, [picking])
   const [picked, setPicked] = useState<PickedUser | null>(null)
   const [sending, setSending] = useState(false)
   const [loadError, setLoadError] = useState('')
@@ -356,11 +385,13 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
           ? 'The draft could not be checked.'
           : draft.checking || findings?.version !== saved.handoff.version
             ? 'Checking the draft...'
-            : findings.blocks.length
-              ? 'Fix the problems listed at the top first.'
-              : busy
-                ? 'Waiting for the task to be saved.'
-                : ''
+            : !items
+              ? 'The tasks could not be loaded.'
+              : findings.blocks.length
+                ? 'Fix the problems listed at the top first.'
+                : busy
+                  ? 'Waiting for the task to be saved.'
+                  : ''
 
   const loadNewest = async () => {
     try {
@@ -482,7 +513,7 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
               <p>
                 Patient: <strong>{handoff.patient_name ?? 'Unknown'}</strong>
               </p>
-              <div data-field="assigned_to" className="space-y-2">
+              <div ref={receiverField} data-field="assigned_to" className="space-y-2">
                 {picking ? (
                   <UserPicker
                     label="Receiver"
@@ -569,7 +600,7 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
             </Section>
 
             <Section id="allergies">
-              <div data-field="allergy_status">
+              <div ref={allergyField} data-field="allergy_status">
                 <Field label="Allergy status">
                   {(props) => (
                     <select
@@ -597,7 +628,10 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={() => draft.choose('allergy_status', 'HAS_ALLERGIES')}
+                    onClick={() => {
+                      draft.choose('allergy_status', 'HAS_ALLERGIES')
+                      allergyField.current?.querySelector('select')?.focus()
+                    }}
                   >
                     Set the status to "{ALLERGY_STATUS_LABELS.HAS_ALLERGIES}"
                   </Button>
@@ -626,7 +660,7 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
                         {item.due_date ? (
                           <>
                             <span>{formatDateTime(item.due_date)}</span>
-                            <Due value={item.due_date} now={now} />
+                            <Due value={item.due_date} now={now} beside />
                           </>
                         ) : (
                           <span>No due date</span>

@@ -100,8 +100,8 @@ export const HandoffContent: React.FC<HandoffContentProps> = ({ handoff, items, 
                 : NOT_RECORDED}
             </dd>
             {active && handoff.follow_up_deadline && (
-              <dd className="text-sm print:hidden">
-                <Due value={handoff.follow_up_deadline} now={now} />
+              <dd className="text-sm empty:hidden print:hidden">
+                <Due value={handoff.follow_up_deadline} now={now} beside />
               </dd>
             )}
           </div>

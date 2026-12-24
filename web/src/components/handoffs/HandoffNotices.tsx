@@ -1,5 +1,6 @@
 import React from 'react'
 import type { Handoff } from '../../types'
+import { acceptedByOverride } from '../../utils/custody'
 import { formatDateTime } from '../../utils/format'
 import { Note } from '../common/Note'
 
@@ -33,7 +34,10 @@ export const HandoffNotices: React.FC<{ handoff: Handoff }> = ({ handoff }) => {
         </Note>
       )}
       {override && (
-        <Note kind="over" title="Accepted by emergency override">
+        <Note
+          kind="over"
+          title={`Accepted ${acceptedByOverride(handoff) ? '' : 'earlier '}by emergency override`}
+        >
           <p>
             {formatDateTime(override.at)}. Reason: {override.reason}
           </p>

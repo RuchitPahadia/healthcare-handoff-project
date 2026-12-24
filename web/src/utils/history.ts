@@ -1,4 +1,5 @@
 import type { Handoff } from '../types'
+import { acceptedByOverride } from './custody.ts'
 import { shortName } from './people.ts'
 
 export interface Event {
@@ -19,12 +20,15 @@ export function historyOf(handoff: Handoff): Event[] {
         ? `Escalated by ${shortName(escalation.by_email)}`
         : 'Escalated automatically',
     },
-    override
-      ? { at: override.at, text: `Accepted by ${receiver} with the emergency override` }
-      : !!handoff.accepted_at && {
-          at: handoff.accepted_at,
-          text: `Accepted by ${receiver} after passing the check`,
-        },
+    override && {
+      at: override.at,
+      text: `Accepted by ${receiver} with the emergency override`,
+    },
+    !!handoff.accepted_at &&
+      !acceptedByOverride(handoff) && {
+        at: handoff.accepted_at,
+        text: `Accepted by ${receiver} after passing the check`,
+      },
     !!handoff.completed_at && { at: handoff.completed_at, text: 'Completed' },
   ]
   return events.filter((e): e is Event => !!e).sort((a, b) => a.at.localeCompare(b.at))

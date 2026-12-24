@@ -19,6 +19,8 @@ interface LayoutProps {
   banner?: React.ReactNode
   /** Takes the place of the bottom bar on phones: the page's main action. */
   actionBar?: React.ReactNode
+  /** For lists: they show handoffs whose receiver has not passed the check yet. */
+  noPrint?: boolean
 }
 
 export const Footer: React.FC = () => (
@@ -30,7 +32,14 @@ export const Footer: React.FC = () => (
 const railLink =
   'flex min-h-11 items-center gap-3 rounded-control px-3 py-2 hover:bg-shell-current aria-[current=page]:bg-shell-current aria-[current=page]:font-semibold'
 
-export const Layout: React.FC<LayoutProps> = ({ title, children, back, banner, actionBar }) => {
+export const Layout: React.FC<LayoutProps> = ({
+  title,
+  children,
+  back,
+  banner,
+  actionBar,
+  noPrint,
+}) => {
   const { user } = useAuth()
   const logout = useLogout()
   const { pathname } = useLocation()
@@ -61,7 +70,7 @@ export const Layout: React.FC<LayoutProps> = ({ title, children, back, banner, a
           <NavLink to={settings.to} className={railLink}>
             <settings.icon size={20} aria-hidden="true" /> {settings.label}
           </NavLink>
-          <button type="button" onClick={logout} className={`${railLink} w-full`}>
+          <button type="button" onClick={() => void logout()} className={`${railLink} w-full`}>
             <LogOut size={20} aria-hidden="true" /> Log out
           </button>
           {user && (
@@ -89,7 +98,18 @@ export const Layout: React.FC<LayoutProps> = ({ title, children, back, banner, a
       <div className="flex min-w-0 flex-1 flex-col">
         <main className="flex-1">
           {banner}
-          <div className="max-w-6xl px-4 py-5 sm:px-6 lg:px-8 lg:py-7 print:p-0">{children}</div>
+          <div
+            className={`max-w-6xl px-4 py-5 sm:px-6 lg:px-8 lg:py-7 print:p-0 ${
+              noPrint ? 'print:hidden' : ''
+            }`}
+          >
+            {children}
+          </div>
+          {noPrint && (
+            <p className="hidden print:block">
+              Lists are not printed. To print a handoff that you sent or accepted, open it.
+            </p>
+          )}
         </main>
         <Footer />
       </div>

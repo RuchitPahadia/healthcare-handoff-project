@@ -20,6 +20,14 @@ How it works:
 
 Questions come from fixed rules, never from a language model, so an answer key cannot be made up.
 
+## What it looks like
+
+| Home: what needs you now | Handoff: read, decide, take the check | Check: the handoff is hidden |
+|---|---|---|
+| ![Home page of a receiver](docs/design/after/home-receiver-1366.jpg) | ![A handoff waiting for its receiver](docs/design/after/handoff-receiver-1366.jpg) | ![One question of the receiver check](docs/design/after/check-1366.jpg) |
+
+All pages, on a laptop and a phone, are in [docs/design/after](docs/design/after); the earlier design is in [docs/design/before](docs/design/before). All people and patients in them are made up.
+
 ## Run it
 
 You need Python 3.11, [uv](https://docs.astral.sh/uv/), Node 20.19 or 22.12 (or newer), and git. One command starts everything:

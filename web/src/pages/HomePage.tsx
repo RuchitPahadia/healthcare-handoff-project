@@ -90,7 +90,7 @@ export const HomePage: React.FC = () => {
   }
 
   return (
-    <Layout title="Home">
+    <Layout title="Home" noPrint>
       <PageHeading>Needs you now</PageHeading>
       {summary && <p className="mt-1 text-muted">{summary}</p>}
       <div className="mt-4 space-y-3 empty:hidden">

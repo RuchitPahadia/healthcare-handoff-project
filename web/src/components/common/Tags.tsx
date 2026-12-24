@@ -78,9 +78,15 @@ const tones: Record<DueTone, string> = {
 }
 
 /** For lists. On the handoff page it goes beside the full date, never instead of it. */
-export const Due: React.FC<{ value: string | null; now: number }> = ({ value, now }) => {
-  if (!value) return <span className="text-muted">No deadline</span>
+export const Due: React.FC<{
+  value: string | null
+  now: number
+  /** The full date stands beside it: say something only when it is near or past. */
+  beside?: boolean
+}> = ({ value, now, beside }) => {
+  if (!value) return beside ? null : <span className="text-muted">No deadline</span>
   const { tone, text } = dueView(value, now)
+  if (beside && tone === 'later') return null
   return (
     <span className={`inline-flex items-center gap-1.5 ${tones[tone]}`}>
       <AlarmClock {...SMALL_ICON} />

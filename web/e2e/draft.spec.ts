@@ -38,8 +38,9 @@ test('a doctor writes a handoff, is told what is missing, and sends it', async (
 
   await expect(page).toHaveURL(/\/handoffs\/[0-9a-f-]{36}$/)
   await settled(page)
-  const problems = page.getByRole('link', { name: /severity/i }).first()
-  await expect(problems).toBeVisible()
+  // A problem leads to its field.
+  await page.getByRole('button', { name: /Illness severity is not set/ }).click()
+  await expect(page.getByRole('radio', { name: 'Stable', exact: true })).toBeFocused()
   await page.getByRole('radio', { name: 'Unstable' }).check()
   await saved(page)
 
@@ -99,6 +100,38 @@ test('text typed just before leaving the page is saved', async ({ page, context 
   await expect
     .poll(() => app.sql('SELECT additional_notes AS n FROM handoffs WHERE id = ?', DRAFT.id)[0].n)
     .toBe('Family will call at six.')
+})
+
+test('logging out saves what was typed, and says what was not complete', async ({
+  page,
+  context,
+}) => {
+  const { DRAFT } = await demoHandoffs(app)
+  await app.signIn(context, 'doctor1')
+  await page.goto(`${app.url}/handoffs/${DRAFT.id}`)
+  await settled(page)
+
+  await page.getByRole('button', { name: 'Change receiver' }).click()
+  await expect(page.getByLabel('Search receiver by email')).toBeFocused()
+
+  const drugs = section(page, 'Medication changes')
+  await drugs.getByRole('button', { name: 'Add medication' }).click()
+  await drugs.getByLabel('Drug').last().fill('Unfinished')
+  // Slow answers: the save is still waiting when the button is pressed.
+  await page.route('**/api/handoffs/**', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    await route.continue()
+  })
+  await page.getByLabel('Diagnosis summary').fill('Breathing better today.')
+  await page.getByLabel('Additional notes').fill('Typed last.')
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
+  await expect(page.getByText('Part of the draft was not saved')).toBeVisible()
+  const [row] = app.sql(
+    'SELECT diagnosis_summary AS summary, additional_notes AS notes FROM handoffs WHERE id = ?',
+    DRAFT.id,
+  )
+  expect(row).toMatchObject({ summary: 'Breathing better today.', notes: 'Typed last.' })
 })
 
 test('a risky way to write a dose is pointed out and never changed', async ({ page, context }) => {

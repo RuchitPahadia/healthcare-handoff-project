@@ -29,7 +29,7 @@ function problem(values: ItemValues, before: ItemValues | null, now: number) {
   const { due_date: due, item_type: type } = values
   // An untouched date is not sent, so it is not checked either.
   const moved = !before || due !== before.due_date
-  if (moved && due && !isValidLocalInput(due)) return `Due Date: ${INVALID_DATE_MESSAGE}`
+  if (moved && due && !isValidLocalInput(due)) return `Due date: ${INVALID_DATE_MESSAGE}`
   if (moved && !due && before?.due_date) return 'A due date can be changed but not removed.'
   if (type === 'LAB_TEST' && !due) return 'A lab test needs a due date.'
   if (moved && due && new Date(due).getTime() <= now) return 'The due date must be in the future.'

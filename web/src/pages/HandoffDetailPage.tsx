@@ -248,7 +248,7 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
                     <TaskCard
                       key={item.id}
                       handoffId={id}
-                      status={handoff.status}
+                      handoff={handoff}
                       item={item}
                       user={user}
                       nameOf={(userId) => names.get(userId) ?? null}

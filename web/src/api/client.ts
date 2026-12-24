@@ -47,8 +47,9 @@ http.interceptors.request.use((config) => {
 http.interceptors.response.use(
   (response) => response,
   (error) => {
-    // A 401 from the login form is a wrong password, not an expired session.
-    if (error.response?.status === 401 && error.config?.url !== '/auth/login') {
+    // On the login page a 401 is a wrong password, or the last answer to a page that was
+    // left by logging out. Loading the page again would wipe what it says.
+    if (error.response?.status === 401 && window.location.pathname !== '/login') {
       clearSession()
       window.location.assign('/login')
     }

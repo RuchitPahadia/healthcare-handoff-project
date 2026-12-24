@@ -29,7 +29,7 @@ export const MorePage: React.FC = () => {
           </li>
         ))}
         <li>
-          <button type="button" onClick={logout} className={entry}>
+          <button type="button" onClick={() => void logout()} className={entry}>
             <LogOut size={20} aria-hidden="true" /> Log out
           </button>
         </li>

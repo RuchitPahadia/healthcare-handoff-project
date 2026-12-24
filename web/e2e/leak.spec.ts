@@ -56,6 +56,15 @@ test('an open check hides everything, and nothing changes with the severity', as
   const { PENDING_REVIEW: handoff } = await demoHandoffs(app)
   await app.signIn(context, 'doctor2')
 
+  // Paper would defeat the check, so nothing of an unaccepted handoff is printed.
+  for (const path of ['/', '/handoffs', '/tasks']) {
+    await page.goto(app.url + path)
+    await expect(page.getByText('Synthetic Patient Two').first()).toBeVisible()
+    await page.emulateMedia({ media: 'print' })
+    expect((await text(page)).trim()).toMatch(/^Lists are not printed\.[^\n]*$/)
+    await page.emulateMedia({ media: 'screen' })
+  }
+
   await page.goto(app.url)
   await page.getByRole('link', { name: /Read handoff/ }).first().click()
   await expect(page.getByText('Metronidazole')).toBeVisible()

@@ -1,8 +1,11 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import type { Handoff, LockedHandoff } from '../../types'
+import { useAuth } from '../../hooks/useAuth'
+import { acceptedByOverride } from '../../utils/custody'
 import { PRIORITY_LABELS } from '../../utils/format'
 import { shortName } from '../../utils/people'
+import { mayOpen } from '../../utils/permissions'
 import { buttonClass } from '../../utils/ui'
 import { Due, OverrideTag, Severity, Status } from '../common/Tags'
 
@@ -32,6 +35,9 @@ export const HandoffRow: React.FC<HandoffRowProps> = ({
   extra,
   heading: Title = 'h3',
 }) => {
+  const { user } = useAuth()
+  // Someone who only owns a task sees the row, but the server does not open the handoff.
+  const open = mayOpen(handoff, user!)
   const name = handoff.patient_name ?? 'Unknown patient'
   const { status, priority, responsible_id: holder } = handoff
   const otherHolder = holder !== handoff.created_by && holder !== handoff.assigned_to
@@ -44,9 +50,13 @@ export const HandoffRow: React.FC<HandoffRowProps> = ({
 
       <div className="min-w-0 break-words">
         <Title>
-          <Link to={`/handoffs/${handoff.id}`} className="link inline-flex min-h-11 items-center">
-            {name}
-          </Link>
+          {open ? (
+            <Link to={`/handoffs/${handoff.id}`} className="link inline-flex min-h-11 items-center">
+              {name}
+            </Link>
+          ) : (
+            name
+          )}
         </Title>
         <p className="line-clamp-2">{handoff.diagnosis_summary}</p>
       </div>
@@ -73,7 +83,7 @@ export const HandoffRow: React.FC<HandoffRowProps> = ({
         <p className={priority === 'CRITICAL' ? 'font-semibold' : ''}>
           {PRIORITY_LABELS[priority]} priority
         </p>
-        {handoff.override && (
+        {acceptedByOverride(handoff) && (
           <p>
             <OverrideTag />
           </p>
@@ -85,13 +95,14 @@ export const HandoffRow: React.FC<HandoffRowProps> = ({
         {extra}
       </div>
 
-      <Link
-        to={action.to}
-        className={buttonClass(action.primary ? 'primary' : 'secondary')}
-      >
-        {action.label}
-        <span className="sr-only"> for {name}</span>
-      </Link>
+      {open ? (
+        <Link to={action.to} className={buttonClass(action.primary ? 'primary' : 'secondary')}>
+          {action.label}
+          <span className="sr-only"> for {name}</span>
+        </Link>
+      ) : (
+        <p className="text-sm text-muted">You only own a task here.</p>
+      )}
     </li>
   )
 }

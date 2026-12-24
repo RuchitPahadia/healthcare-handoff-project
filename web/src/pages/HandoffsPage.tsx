@@ -57,7 +57,7 @@ export const HandoffsPage: React.FC = () => {
   const narrowed = filter !== 'all' || !!q.trim()
 
   return (
-    <Layout title="Handoffs">
+    <Layout title="Handoffs" noPrint>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageHeading>Handoffs</PageHeading>
         {mayCreate && (

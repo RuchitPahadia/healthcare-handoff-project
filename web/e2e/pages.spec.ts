@@ -52,6 +52,8 @@ const SIZES = [
 
 for (const [name, who, path] of PAGES) {
   test(name, async ({ page, context }) => {
+    // No transitions: a colour measured halfway between two themes means nothing.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     if (name === 'check') {
       const opened = await app.api('doctor2', 'POST', `/handoffs/${demo.PENDING_REVIEW.id}/checks`, {
         timezone: 'Asia/Kolkata',
@@ -62,9 +64,17 @@ for (const [name, who, path] of PAGES) {
     await page.goto(app.url + path())
     await settled(page)
 
+    // As tall as the page: a control half hidden behind the fixed bar at the bottom would
+    // count as too small, though scrolling brings it out.
+    const resize = async (size: { width: number; height: number }) => {
+      await page.setViewportSize(size)
+      const height = await page.evaluate(() => document.documentElement.scrollHeight)
+      await page.setViewportSize({ width: size.width, height: Math.max(size.height, height) })
+    }
+
     if (PICTURES) {
       for (const size of [SIZES[0], SIZES[2]]) {
-        await page.setViewportSize(size)
+        await resize(size)
         const file = join(PICTURES, `${name}-${size.width}.jpg`)
         await page.screenshot({ path: file, type: 'jpeg', quality: 70, fullPage: true })
       }
@@ -73,7 +83,7 @@ for (const [name, who, path] of PAGES) {
 
     const problems: string[] = []
     for (const size of SIZES) {
-      await page.setViewportSize(size)
+      await resize(size)
       const over = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       )
@@ -81,9 +91,11 @@ for (const [name, who, path] of PAGES) {
       if (size.width === 390) continue
       for (const theme of ['light', 'dark']) {
         await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme)
-        const { violations } = await new AxeBuilder({ page })
-          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
-          .analyze()
+        const axe = new AxeBuilder({ page })
+        // A theme changes colours only.
+        if (theme === 'dark') axe.withRules(['color-contrast'])
+        else axe.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+        const { violations } = await axe.analyze()
         for (const v of violations) {
           if (v.impact !== 'serious' && v.impact !== 'critical') continue
           problems.push(`${size.width}px ${theme}: ${v.id}, ${v.nodes.map((n) => n.target).join(' | ')}`)

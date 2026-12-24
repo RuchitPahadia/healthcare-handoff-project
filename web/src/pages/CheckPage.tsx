@@ -276,6 +276,8 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
   }
 
   const answer = async (questionId: string, optionId: string) => {
+    // Emptied first: the same word twice would not be announced again.
+    setAnnounce('')
     const failure = await write(async () => {
       const result = await api.answerCheck(id, questionId, optionId)
       setAnswered(result.check)

@@ -18,6 +18,16 @@ type Custody = Pick<
   | 'override'
 >
 
+/**
+ * The present acceptance was an override. An override from before an escalation stays on
+ * record after the receiver has accepted again; the server compares the times too.
+ */
+export const acceptedByOverride = ({
+  override,
+  accepted_at: acceptedAt,
+}: Pick<Handoff, 'override' | 'accepted_at'>) =>
+  !!override && !!acceptedAt && new Date(override.at) >= new Date(acceptedAt)
+
 export function custodyView(handoff: Custody, now: number): CustodyView {
   const { status, responsible_id: holderId } = handoff
   const completed =
@@ -36,7 +46,7 @@ export function custodyView(handoff: Custody, now: number): CustodyView {
       holder: 'receiver',
       sender: 'Handed over',
       receiver:
-        completed ?? `Responsible now${handoff.override ? ', by emergency override' : since}`,
+        completed ?? `Responsible now${acceptedByOverride(handoff) ? ', by emergency override' : since}`,
     }
   }
 

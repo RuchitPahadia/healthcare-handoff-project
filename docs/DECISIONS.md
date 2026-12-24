@@ -51,3 +51,5 @@ Choices made overnight without asking, newest last. "IST" is the machine's local
 | 45 | No component library, data-fetching library or chart library. | The plan forbids them. The research notes suggested TanStack Query and shadcn/ui; the plan is newer and wins. |
 | 46 | The browser tests use the Edge that is installed, one at a time. | Nothing has to be downloaded, and a laptop with 8 GB of memory stays usable. |
 | 47 | A separate reviewer on Sonnet replaced the Impeccable plugin the plan names. | The plugin is not installed, and installing it was not asked for. |
+| 48 | Home, the handoff list and My tasks cannot be printed. | They show parts of handoffs whose receiver has not passed the check, and paper would defeat it. The handoff page keeps its own rule: the sender any time, the receiver after accepting. |
+| 49 | Logging out waits up to 5 seconds for a draft to finish saving. | Otherwise the last field typed could be lost, because logging out takes away the right to save it. After 5 seconds it goes ahead: on a shared computer, logging out must always work. |

@@ -17,6 +17,8 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 ## Handoffs and tasks
 - **The due date of a draft task can be changed but not removed.**
 - **Nothing escalates by itself.** The code for overdue handoffs exists but nothing schedules it. If that changes, it must skip tasks it has already escalated.
+- **Leaving a draft drops an entry that is not complete**, such as a medication without a drug name. A message says so afterwards; nothing asks before.
+- **Someone who only owns a task cannot open its handoff.** On the home page the patient's name still leads there and shows an error, because the task list does not say who is involved.
 
 ## Waiting for the next change to the server
 The web app was redesigned without touching the server. Until the server changes:

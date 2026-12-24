@@ -15,3 +15,14 @@ Follows the steps of `handoff-frontend-plan.md`. `DESIGN.md` in the root of the 
 | 8. Receiver check | Done |
 | 9. The other pages | Done, without the demo sign-in buttons (they need the server) |
 | 10. Check the result | See below |
+
+Step 10, checked on 24 December 2026 in Edge:
+
+- [x] Same pages after a change of severity during an open check, and nothing of the handoff in lists, Back, print, title or network (`web/e2e/leak.spec.ts`)
+- [x] Every right answer of 20 generated handoffs stands on the handoff page, letter for letter
+- [x] No serious or critical axe finding on any page, in both themes, at 360, 768 and 1366 px, and no sideways scrolling (`web/e2e/pages.spec.ts`)
+- [x] Receiving: the check is answered with the keyboard alone in `web/e2e/flow.spec.ts`
+- [ ] Sending and overriding with the keyboard alone from start to finish: **not verified**
+- [x] Main script 130 kB gzipped (limit 150 kB)
+- [x] Review by a separate reviewer; its 11 findings were checked, and what was not fixed is in `docs/KNOWN_ISSUES.md`
+- [ ] Screen readers, printing on real paper, browsers other than Edge: **not verified**

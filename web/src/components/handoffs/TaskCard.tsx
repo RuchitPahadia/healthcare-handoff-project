@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { Check } from 'lucide-react'
 import { api } from '../../api/client'
 import { useNow } from '../../hooks/useNow'
 import type { Decision, Handoff, HandoffItem, ItemStatus, User } from '../../types'
@@ -54,6 +55,7 @@ const DecisionButtons: React.FC<{
           disabled={disabled}
           onClick={() => void accept()}
         >
+          {recorded === 'ACCEPT' && <Check size={18} aria-hidden="true" />}
           Accept
         </Button>
         {(['QUERY', 'DECLINE'] as const).map((decision) => (
@@ -66,6 +68,7 @@ const DecisionButtons: React.FC<{
             disabled={disabled}
             onClick={() => setAsking(asking === decision ? null : decision)}
           >
+            {recorded === decision && <Check size={18} aria-hidden="true" />}
             {WITH_NOTE[decision].button}
           </Button>
         ))}
@@ -99,8 +102,8 @@ const DecisionButtons: React.FC<{
 
 interface TaskCardProps {
   handoffId: string
-  /** The handoff's status, or null if it is not known here. */
-  status: Handoff['status'] | null
+  /** Null if it is not known here. */
+  handoff: Handoff | null
   item: HandoffItem
   user: User
   nameOf: (userId: string) => string | null
@@ -112,7 +115,7 @@ interface TaskCardProps {
 /** One task, as a row of a list. */
 export const TaskCard: React.FC<TaskCardProps> = ({
   handoffId,
-  status,
+  handoff,
   item,
   user,
   nameOf,
@@ -121,7 +124,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   children,
 }) => {
   const now = useNow()
-  const can = itemPermissions(item, status, user)
+  const can = itemPermissions(item, handoff, user)
   const person = (id: string) => (id === user.id ? 'you' : (nameOf(id) ?? 'another user'))
   const proposedTo = item.proposed_to ? person(item.proposed_to) : null
   const transfer = {
@@ -159,9 +162,9 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           </strong>
           {transfer && `. ${transfer}.`}
         </p>
-        {open && item.due_date && (
-          <p className="text-sm print:hidden">
-            <Due value={item.due_date} now={now} />
+        {open && (
+          <p className="text-sm empty:hidden print:hidden">
+            <Due value={item.due_date} now={now} beside />
           </p>
         )}
         {item.transfer_note && <p className="text-sm">Note: {item.transfer_note}</p>}
@@ -204,7 +207,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       {can.decide && (
         <DecisionButtons
           item={item}
-          held={status === 'PENDING_REVIEW'}
+          held={handoff?.status === 'PENDING_REVIEW'}
           disabled={disabled}
           onSave={(decision, note) =>
             act(() => api.decideItem(handoffId, item.id, decision, note), 'Decision saved')
@@ -232,7 +235,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           disabled={disabled}
           onClick={() => void actHere(() => api.proposeItem(handoffId, item.id), 'Task offered')}
         >
-          Offer "{item.title}" to the other person
+          Offer to the other person<span className="sr-only">: {item.title}</span>
         </Button>
       )}
 

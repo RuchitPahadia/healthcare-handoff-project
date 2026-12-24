@@ -28,6 +28,7 @@ export const ReassignForm: React.FC<ReassignFormProps> = ({ label, disabled, onS
           <NoteForm
             label="Reason for reassigning"
             submitLabel="Reassign"
+            variant="secondary"
             maxLength={255}
             disabled={disabled}
             onSubmit={async (reason) => {

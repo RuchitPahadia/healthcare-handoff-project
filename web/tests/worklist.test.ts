@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Handoff, HandoffEntry } from '../src/types/index.ts'
-import { custodyView } from '../src/utils/custody.ts'
+import type { Handoff, HandoffEntry, HandoffItem, User } from '../src/types/index.ts'
+import { acceptedByOverride, custodyView } from '../src/utils/custody.ts'
+import { historyOf } from '../src/utils/history.ts'
+import { itemPermissions } from '../src/utils/permissions.ts'
 import { sickestFirst, splitLocked } from '../src/utils/worklist.ts'
 
 const handoff = (id: string, rest: Partial<Handoff>) =>
@@ -66,4 +68,38 @@ test('the custody bar fills the half of whoever is responsible', () => {
   assert.deepEqual(view({ status: 'ACCEPTED', responsible_id: 'x' }), {
     kind: 'other', label: 'Responsible now, moved by an admin',
   })
+})
+
+test('an override from before an escalation is not the present acceptance', () => {
+  const handoff = {
+    created_at: '2026-12-24T08:00:00+00:00',
+    created_by_email: 'a@example.com',
+    assigned_to_email: 'b@example.com',
+    accepted_at: '2026-12-24T10:00:00+00:00',
+    override: { at: '2026-12-24T10:00:00+00:00' },
+  } as Handoff
+  const texts = (h: Handoff) => historyOf(h).map((event) => event.text)
+
+  assert.equal(acceptedByOverride(handoff), true)
+  assert.deepEqual(texts(handoff).slice(1), ['Accepted by b with the emergency override'])
+
+  const again = { ...handoff, accepted_at: '2026-12-24T12:00:00+00:00' }
+  assert.equal(acceptedByOverride(again), false)
+  assert.deepEqual(texts(again).slice(1), [
+    'Accepted by b with the emergency override',
+    'Accepted by b after passing the check',
+  ])
+  assert.equal(acceptedByOverride({ ...handoff, accepted_at: null }), false)
+})
+
+test('during review only the receiver decides a task', () => {
+  const item = { proposed_to: 'sender', transfer_state: 'PROPOSED', owner_id: 'receiver' }
+  const decide = (status: string) =>
+    itemPermissions(
+      item as HandoffItem,
+      { status, assigned_to: 'receiver' } as Handoff,
+      { id: 'sender', role: 'doctor' } as User,
+    ).decide
+  assert.equal(decide('PENDING_REVIEW'), false)
+  assert.equal(decide('ACCEPTED'), true)
 })

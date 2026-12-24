@@ -4,11 +4,19 @@ import type { Handoff, HandoffItem, User } from '../types'
 
 export const canCreateRecords = (user: User) => user.role === 'doctor' || user.role === 'admin'
 
+/** Only these may open a handoff; owning one of its tasks is not enough. */
+export const mayOpen = (
+  handoff: Pick<Handoff, 'created_by' | 'assigned_to' | 'responsible_id'>,
+  user: Pick<User, 'id' | 'role'>,
+) =>
+  user.role === 'admin' ||
+  [handoff.created_by, handoff.assigned_to, handoff.responsible_id].includes(user.id)
+
 export function handoffPermissions(handoff: Handoff, user: User) {
   const sender = handoff.created_by === user.id
   const receiver = handoff.assigned_to === user.id
   const admin = user.role === 'admin'
-  const participant = sender || receiver || admin || handoff.responsible_id === user.id
+  const participant = mayOpen(handoff, user)
   const { status } = handoff
 
   return {
@@ -31,11 +39,17 @@ export function handoffPermissions(handoff: Handoff, user: User) {
 
 export type HandoffPermissions = ReturnType<typeof handoffPermissions>
 
-export function itemPermissions(item: HandoffItem, status: Handoff['status'] | null, user: User) {
+export function itemPermissions(
+  item: HandoffItem,
+  /** The handoff of the task, or null if it is not known here. */
+  handoff: Pick<Handoff, 'status' | 'assigned_to'> | null,
+  user: User,
+) {
+  const status = handoff?.status ?? null
   const owner = item.owner_id === user.id
   const admin = user.role === 'admin'
   const done = item.status === 'COMPLETED'
-  // An unknown status (handoff not among those loaded) is left for the server to judge.
+  // An unknown status is left for the server to judge.
   const is = (...allowed: Handoff['status'][]) => status === null || allowed.includes(status)
 
   return {
@@ -43,7 +57,9 @@ export function itemPermissions(item: HandoffItem, status: Handoff['status'] | n
     decide:
       item.proposed_to === user.id &&
       item.transfer_state === 'PROPOSED' &&
-      is('PENDING_REVIEW', 'ACCEPTED'),
+      is('PENDING_REVIEW', 'ACCEPTED') &&
+      // During review the decisions wait for the receiver's acceptance, so only they decide.
+      (status !== 'PENDING_REVIEW' || handoff?.assigned_to === user.id),
     reply: owner && item.transfer_state === 'QUERIED' && is('ACCEPTED'),
     propose:
       owner &&

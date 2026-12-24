@@ -129,6 +129,16 @@ chlorphenamine | chlorpheniramine | piriton
 epinephrine | adrenaline
 norepinephrine | noradrenaline
 lidocaine | lignocaine
+rifampicin | rifampin
+pethidine | meperidine
+glibenclamide | glyburide
+ciclosporin | cyclosporine | cyclosporin
+colecalciferol | cholecalciferol
+torasemide | torsemide
+beclometasone | beclomethasone
+chlortalidone | chlorthalidone
+indometacin | indomethacin
+estradiol | oestradiol
 hyoscine butylbromide | buscopan
 """)
 
@@ -212,7 +222,11 @@ tablet tablets tab tabs capsule capsules cap caps injection injections inj infus
 infusions solution inhaler inhalers nebuliser nebulisers nebulizer nebulizers neb nebs
 cream ointment patch patches drop drops syrup suspension liquid elixir suppository
 suppositories spray gel lotion powder ampoule ampoules vial vials pen pens
+modified prolonged release dispersible effervescent mr sr xl xr cr ec
 """.split())
+
+# written beside a generic name in brackets; not the same as any one medicine
+BRANDS_ONLY = ("Pabrinex",)
 
 # generic names in hospital use, and allergens a medicine might be mistaken for
 KNOWN_MEDICINES = _names("""

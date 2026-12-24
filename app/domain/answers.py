@@ -11,6 +11,7 @@ from functools import lru_cache
 from itertools import permutations
 from typing import List, Optional, Tuple
 
+from app.domain import check_pools as pools
 from app.domain import known_names as names
 
 MEDICATION, ALLERGY, TEST = "MEDICATION", "ALLERGY", "TEST"
@@ -27,17 +28,22 @@ _UNIT = r"(?:micrograms?|mcg|µg|μg|mg|kg|g|ml|l|mmol|mol|units?|iu|%)"
 _STRENGTH = re.compile(
     rf"(?:[0-9][0-9.,]*\s*{_UNIT}(?![a-z])(?:\s*(?:/|in)\s*[0-9.]*\s*(?:{_UNIT}|h|hr)(?![a-z]))?"
     r"|[0-9]+\s*:\s*[0-9,]+)")
-_LEADS = re.compile(r"(?<![a-z0-9])[0-9]+\s*-?\s*lead(?![a-z])")
+# strengths written without a unit: "625", "30/500". "B 12" is part of a name
+_BARE = re.compile(r"(?<![a-z0-9])(?<!\b[a-z] )(?<!\b[a-z]-)"
+                   r"(?:[0-9]+(?:[./][0-9]+)+|[0-9]{2,})(?![a-z0-9])")
+# times of day, durations and "12-lead"; other numbers can name a test, as in "CA 125"
+_TEST_TIMES = re.compile(r"(?<![a-z0-9])(?:[0-9]{1,2}[:.][0-9]{2}(?:\s*[ap]m)?"
+                         r"|[0-9]+\s*-?\s*(?:lead|hours|hour|hrs|hr|h|am|pm))(?![a-z0-9])")
 _BRACKET = re.compile(r"[(\[]([^()\[\]]*)[)\]]")
 
 
 # ---------------------------------------------------------------- words
 
 def _plain(text: str) -> str:
-    """Lower case, no accents, no apostrophes."""
+    """Lower case, no accents, no apostrophes, and "sulph" spelt "sulf"."""
     text = unicodedata.normalize("NFKD", text).casefold()
     text = "".join(c for c in text if not unicodedata.combining(c))
-    return text.replace("'", "").replace("’", "")
+    return text.replace("'", "").replace("’", "").replace("sulph", "sulf")
 
 
 def _singular(word: str) -> str:
@@ -51,13 +57,13 @@ def _singular(word: str) -> str:
 def _words(field: str, part: str) -> Tuple[str, ...]:
     """The words of one plain part of a name that matter for this kind of name."""
     if field == TEST:
-        part = _LEADS.sub(" ", part)
+        part = _TEST_TIMES.sub(" ", part)
     else:
-        part = _STRENGTH.sub(" ", part)
+        part = _BARE.sub(" ", _STRENGTH.sub(" ", part))
     # letters and digits stay together, so "HbA1c" and "B12" are one word
     words = [w for w in re.findall(r"[^\W_]+", part) if w != "and"]
     if field == TEST:
-        words = [_singular(w) for w in words if not w.isdigit()]
+        words = [_singular(w) for w in words]
         return tuple(w for w in words if w not in names.TEST_FILLER_WORDS)
     if field == ALLERGY:
         words = [_singular(w) for w in words if w not in names.ALLERGY_FILLER_WORDS]
@@ -105,7 +111,8 @@ def _table(field: str) -> dict:
 @lru_cache(maxsize=None)
 def _known() -> frozenset:
     """Every name in any list, joined: typing one of these is never read as a typo."""
-    every = list(names.KNOWN_MEDICINES) + list(names.DRUG_CLASSES)
+    every = list(names.KNOWN_MEDICINES) + list(names.DRUG_CLASSES) + list(names.BRANDS_ONLY)
+    every += pools.ALLERGENS + pools.TESTS
     for group in names.OTHER_NAMES + names.ALLERGEN_OTHER_NAMES + names.TEST_OTHER_NAMES:
         every += group
     return frozenset("".join(_words(f, _plain(n))) for f in _FIELDS for n in every) - {""}
@@ -150,9 +157,11 @@ def _written_parts(field: str, written: str) -> List[Tuple[str, ...]]:
         return []
     parts = list(_parts(field, written))
     if field != TEST and len(parts) > 1:
-        # a class in brackets, as in "amoxicillin (penicillin)", is not another name
-        parts = parts[:1] + [p for p in parts[1:] if p not in _classes()]
-        parts.append(tuple(w for p in parts for w in p))
+        # A bracket counts on its own only if it is a listed name and not a class.
+        # "(anaphylaxis)" or "(IV)" would otherwise be an answer.
+        listed = [p for p in parts[1:] if "".join(p) in _known() and p not in _classes()]
+        others = [p for p in parts[1:] if p not in _classes()]
+        parts = parts[:1] + listed + [parts[0] + tuple(w for p in others for w in p)]
     elif len(parts) > 1:
         parts = [tuple(w for p in parts for w in p)]  # a test's bracket says more, not the same
     return parts

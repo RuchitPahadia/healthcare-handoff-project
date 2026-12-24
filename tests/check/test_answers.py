@@ -277,3 +277,46 @@ def test_a_name_equals_itself(field, name):
 @given(st.datetimes(), st.datetimes(), st.sampled_from([INDIA, LONDON, timezone.utc]))
 def test_any_two_times_can_be_compared(expected, entered, zone):
     assert same_time(expected, entered, zone) in (True, False)
+
+
+# ---------------------------------------------------------------- found on review
+
+def test_a_bracket_counts_alone_only_if_it_is_a_listed_name():
+    wrong(A, "Penicillin (anaphylaxis)", "anaphylaxis")
+    wrong(M, "paracetamol (IV)", "iv")
+    right(M, "paracetamol (IV)", "paracetamol")
+
+
+def test_a_number_that_names_a_test_is_kept():
+    wrong(T, "CA 125", "CA 19-9", "CA")
+    right(T, "CA 125", "ca125")
+    right(T, "Ketones at 4 hours", "ketones")
+
+
+def test_a_strength_without_a_unit_does_not_matter():
+    right(M, "paracetamol 500", "paracetamol")
+    right(M, "co-amoxiclav", "co-amoxiclav 625")
+    right(M, "co-codamol 30/500", "co-codamol")
+    wrong(M, "vitamin B 12", "vitamin B")
+
+
+def test_release_forms_do_not_matter():
+    right(M, "Metformin MR", "metformin")
+    right(M, "metformin", "metformin modified release", "metformin SR")
+    right(M, "aspirin dispersible", "aspirin")
+
+
+def test_a_typo_is_refused_for_any_listed_allergen_or_test():
+    wrong(T, "Repeat lactose", "lactate")
+    wrong(A, "Sesami", "sesame")
+
+
+def test_british_and_american_spellings():
+    right(A, "Sulfasalazine", "sulphasalazine")
+    right(M, "ferrous sulfate", "ferrous sulphate")
+    right(M, "rifampicin", "rifampin")
+    right(M, "pethidine", "meperidine")
+    right(M, "glibenclamide", "glyburide")
+    right(M, "ciclosporin", "cyclosporine")
+    right(M, "colecalciferol", "cholecalciferol")
+    right(M, "torasemide", "torsemide")

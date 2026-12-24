@@ -41,16 +41,15 @@ export type HandoffPermissions = ReturnType<typeof handoffPermissions>
 
 export function itemPermissions(
   item: HandoffItem,
-  /** The handoff of the task, or null if it is not known here. */
-  handoff: Pick<Handoff, 'status' | 'assigned_to'> | null,
+  /** The handoff of the task. */
+  handoff: Pick<Handoff, 'status' | 'assigned_to'>,
   user: User,
 ) {
-  const status = handoff?.status ?? null
+  const { status } = handoff
   const owner = item.owner_id === user.id
   const admin = user.role === 'admin'
   const done = item.status === 'COMPLETED'
-  // An unknown status is left for the server to judge.
-  const is = (...allowed: Handoff['status'][]) => status === null || allowed.includes(status)
+  const is = (...allowed: Handoff['status'][]) => allowed.includes(status)
 
   return {
     work: (owner || admin) && is('ACCEPTED', 'ESCALATED'),
@@ -59,7 +58,7 @@ export function itemPermissions(
       item.transfer_state === 'PROPOSED' &&
       is('PENDING_REVIEW', 'ACCEPTED') &&
       // During review the decisions wait for the receiver's acceptance, so only they decide.
-      (status !== 'PENDING_REVIEW' || handoff?.assigned_to === user.id),
+      (status !== 'PENDING_REVIEW' || handoff.assigned_to === user.id),
     reply: owner && item.transfer_state === 'QUERIED' && is('ACCEPTED'),
     propose:
       owner &&

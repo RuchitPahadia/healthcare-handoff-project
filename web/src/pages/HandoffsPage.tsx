@@ -1,7 +1,7 @@
-import React, { useRef, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { Check, Plus } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { allHandoffs } from '../api/lists'
+import { api } from '../api/client'
 import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Field } from '../components/common/Field'
@@ -10,25 +10,58 @@ import { PageHeading } from '../components/common/PageHeading'
 import { Pager } from '../components/common/Pager'
 import { HandoffRow, LockedRow } from '../components/handoffs/HandoffRow'
 import { useAuth } from '../hooks/useAuth'
+import { useDebounced } from '../hooks/useDebounced'
 import { useNow } from '../hooks/useNow'
 import { useResource } from '../hooks/useResource'
-import { filterHandoffs, FILTERS, pageOffset, parseFilter, parseSort } from '../utils/filters'
+import {
+  askedOffset,
+  FILTER_QUERY,
+  FILTERS,
+  MAX_SEARCH,
+  pageAt,
+  parseFilter,
+  parseSearch,
+  parseSort,
+  type Filter,
+  type Sort,
+} from '../utils/filters'
 import { canCreateRecords } from '../utils/permissions'
 import { buttonClass } from '../utils/ui'
-import { splitLocked } from '../utils/worklist'
 
 const PAGE_SIZE = 25
 
-const load = () => allHandoffs()
+async function load(filter: Filter, sort: Sort, search: string, offset: number) {
+  const query = {
+    ...FILTER_QUERY[filter],
+    sort: sort === 'newest' ? ('newest' as const) : ('urgent' as const),
+    q: search.trim() || undefined,
+    limit: PAGE_SIZE,
+  }
+  const page = await pageAt((at) => api.listHandoffs({ ...query, offset: at }), offset, PAGE_SIZE)
+  const narrowed = filter !== 'all' || !!query.q
+  // "Nothing matches" and "No handoffs yet" need different words.
+  let any = page.total > 0 || page.locked.length > 0
+  if (!any && narrowed) {
+    const all = await api.listHandoffs({ limit: 1 })
+    any = all.total > 0 || all.locked.length > 0
+  }
+  return { page, narrowed, any }
+}
 
 export const HandoffsPage: React.FC = () => {
   const { user } = useAuth()
   const now = useNow()
-  const { data, error, isLoading, reload } = useResource(load, { refresh: true })
   const [params, setParams] = useSearchParams()
   const filter = parseFilter(params.get('filter'))
   const sort = parseSort(params.get('sort'))
-  const q = params.get('q') ?? ''
+  const q = parseSearch(params.get('q'))
+  const offset = askedOffset(params.get('offset'), PAGE_SIZE)
+  // The address follows every key; the server is asked once the typing stops.
+  const search = useDebounced(q)
+  const { data, error, isLoading, reload } = useResource(
+    useCallback(() => load(filter, sort, search, offset), [filter, sort, search, offset]),
+    { refresh: true },
+  )
   // The address changes a moment after a key press; an input bound to it loses the cursor.
   const [text, setText] = useState(q)
   const [seen, setSeen] = useState(q)
@@ -37,7 +70,7 @@ export const HandoffsPage: React.FC = () => {
     setText(q)
   }
 
-  const search = useRef<HTMLInputElement>(null)
+  const box = useRef<HTMLInputElement>(null)
 
   const change = (changes: Record<string, string>, replace = false) => {
     const next = new URLSearchParams(params)
@@ -51,10 +84,8 @@ export const HandoffsPage: React.FC = () => {
   }
 
   const mayCreate = canCreateRecords(user!)
-  const { locked, open } = splitLocked(data?.items ?? [])
-  const found = filterHandoffs(open, { filter, q, sort }, user!.id)
-  const offset = pageOffset(params.get('offset'), found.length, PAGE_SIZE)
-  const narrowed = filter !== 'all' || !!q.trim()
+  const locked = data?.page.locked ?? []
+  const found = data?.page.items ?? []
 
   return (
     <Layout title="Handoffs" noPrint>
@@ -95,11 +126,12 @@ export const HandoffsPage: React.FC = () => {
 
       <div className="mt-4 flex flex-wrap gap-4">
         <div className="min-w-0 flex-1 basis-64 sm:max-w-sm">
-          <Field label="Search by patient name">
+          <Field label="Search by patient name or MRN">
             {(props) => (
               <input
                 {...props}
-                ref={search}
+                ref={box}
+                maxLength={MAX_SEARCH}
                 type="search"
                 className="input-base"
                 value={text}
@@ -139,11 +171,9 @@ export const HandoffsPage: React.FC = () => {
           </>
         )}
         {!data && isLoading && <p>Loading handoffs...</p>}
-        {data && !data.complete && (
-          <p className="text-sm text-muted">Only the newest 1000 handoffs are searched.</p>
-        )}
 
-        {data && open.length === 0 && locked.length === 0 && (
+        {/* Not while another filter or search is on its way: these words are about this one. */}
+        {data && !isLoading && !data.any && (
           <div className="panel">
             <p>
               No handoffs yet.{' '}
@@ -153,14 +183,14 @@ export const HandoffsPage: React.FC = () => {
             </p>
           </div>
         )}
-        {data && found.length === 0 && narrowed && (open.length > 0 || locked.length > 0) && (
+        {data && !isLoading && data.any && data.narrowed && data.page.total === 0 && (
           <div className="panel space-y-3">
             <p>No handoffs match this filter or search.</p>
             <Button
               variant="secondary"
               onClick={() => {
                 // The button goes away with the message, and focus would be lost with it.
-                search.current?.focus()
+                box.current?.focus()
                 change({ filter: '', q: '' })
               }}
             >
@@ -171,7 +201,7 @@ export const HandoffsPage: React.FC = () => {
 
         {found.length > 0 && (
           <ul className="rows">
-            {found.slice(offset, offset + PAGE_SIZE).map((handoff) => (
+            {found.map((handoff) => (
               <HandoffRow
                 key={handoff.id}
                 handoff={handoff}
@@ -186,9 +216,9 @@ export const HandoffsPage: React.FC = () => {
 
       {data && (
         <Pager
-          total={found.length}
+          total={data.page.total}
           limit={PAGE_SIZE}
-          offset={offset}
+          offset={data.page.offset}
           onChange={(next) => change({ offset: next ? String(next) : '' })}
         />
       )}

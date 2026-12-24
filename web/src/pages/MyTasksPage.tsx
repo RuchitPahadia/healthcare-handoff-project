@@ -1,7 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
-import { allHandoffs } from '../api/lists'
 import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Layout } from '../components/common/Layout'
@@ -11,19 +10,13 @@ import { TaskCard } from '../components/handoffs/TaskCard'
 import { useAuth } from '../hooks/useAuth'
 import { useResource } from '../hooks/useResource'
 import { useRun } from '../hooks/useRun'
-import type { Handoff, MyTask } from '../types'
+import type { MyTask } from '../types'
 import { groupTasks } from '../utils/home'
-import { mayOpen } from '../utils/permissions'
-import { splitLocked } from '../utils/worklist'
 
-// The task list does not say what state each handoff is in; the handoff list does.
+// Grouped by the time of loading, not by a running clock: a task that moved to another
+// section on its own would take a half-written answer with it.
 async function load() {
-  const tasks = await api.myTasks()
-  const list = await allHandoffs()
-  const handoffs = new Map<string, Handoff>(splitLocked(list.items).open.map((h) => [h.id, h]))
-  // Grouped by the time of loading, not by a running clock: a task that moved to another
-  // section on its own would take a half-written answer with it.
-  return { tasks, handoffs, loadedAt: Date.now() }
+  return { tasks: await api.myTasks(), loadedAt: Date.now() }
 }
 
 const Section: React.FC<{ title: string; intro?: string; children: React.ReactNode }> = ({
@@ -54,39 +47,28 @@ export const MyTasksPage: React.FC = () => {
     : []
   const nothing = groups && !own.length && !groups.locked.length && !groups.offered.length
 
-  const card = (task: MyTask) => {
-    const handoff = data?.handoffs.get(task.handoff_id)
-    const names = new Map(
-      handoff && [
-        [handoff.created_by, handoff.created_by_name],
-        [handoff.assigned_to, handoff.assigned_to_name],
-        [handoff.responsible_id, handoff.responsible_name],
-      ],
-    )
-    return (
-      <TaskCard
-        key={task.id}
-        handoffId={task.handoff_id}
-        handoff={handoff ?? null}
-        item={task}
-        user={user!}
-        nameOf={(id) => names.get(id) ?? null}
-        disabled={!!busy}
-        run={run}
-      >
-        <p className="text-sm">
-          Patient:{' '}
-          {handoff && !mayOpen(handoff, user!) ? (
-            (task.patient_name ?? 'Unknown')
-          ) : (
-            <Link to={`/handoffs/${task.handoff_id}`} className="link">
-              {task.patient_name ?? 'Unknown'}
-            </Link>
-          )}
-        </p>
-      </TaskCard>
-    )
-  }
+  const card = (task: MyTask) => (
+    <TaskCard
+      key={task.id}
+      handoffId={task.handoff_id}
+      handoff={{ status: task.handoff_status, assigned_to: task.handoff_assigned_to }}
+      item={task}
+      user={user!}
+      disabled={!!busy}
+      run={run}
+    >
+      <p className="text-sm">
+        Patient:{' '}
+        {task.may_open ? (
+          <Link to={`/handoffs/${task.handoff_id}`} className="link">
+            {task.patient_name ?? 'Unknown'}
+          </Link>
+        ) : (
+          (task.patient_name ?? 'Unknown')
+        )}
+      </p>
+    </TaskCard>
+  )
 
   return (
     <Layout title="My tasks" noPrint>

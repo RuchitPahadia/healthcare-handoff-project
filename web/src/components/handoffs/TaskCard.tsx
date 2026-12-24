@@ -103,11 +103,10 @@ const DecisionButtons: React.FC<{
 
 interface TaskCardProps {
   handoffId: string
-  /** Null if it is not known here. */
-  handoff: Handoff | null
+  /** What the card needs to know of the task's handoff. */
+  handoff: Pick<Handoff, 'status' | 'assigned_to'>
   item: HandoffItem
   user: User
-  nameOf: (userId: string) => string | null
   disabled: boolean
   run: Run
   children?: React.ReactNode
@@ -119,15 +118,17 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   handoff,
   item,
   user,
-  nameOf,
   disabled,
   run,
   children,
 }) => {
   const now = useNow()
   const can = itemPermissions(item, handoff, user)
-  const person = (id: string) => (id === user.id ? 'you' : (nameOf(id) ?? 'another user'))
-  const proposedTo = item.proposed_to ? person(item.proposed_to) : null
+  const proposedTo = !item.proposed_to
+    ? null
+    : item.proposed_to === user.id
+      ? 'you'
+      : (item.proposed_to_name ?? 'another user')
   const transfer = {
     NONE: null,
     PROPOSED: proposedTo && `Offered to ${proposedTo}, not yet taken`,
@@ -209,7 +210,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       {can.decide && (
         <DecisionButtons
           item={item}
-          held={handoff?.status === 'PENDING_REVIEW'}
+          held={handoff.status === 'PENDING_REVIEW'}
           disabled={disabled}
           onSave={(decision, note) =>
             act(() => api.decideItem(handoffId, item.id, decision, note), 'Decision saved')

@@ -254,7 +254,7 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
     })
 
   useEffect(() => {
-    // After the tasks, so that the two are not asked for at once.
+    // After the tasks have arrived: a finding about one is shown with its title.
     if (itemsArrived) scheduleCheck()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemsArrived])

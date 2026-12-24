@@ -1,7 +1,7 @@
-import React, { useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
-import { allPatients } from '../api/lists'
+import { api } from '../api/client'
 import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Field } from '../components/common/Field'
@@ -11,14 +11,27 @@ import { PageHeading } from '../components/common/PageHeading'
 import { Pager } from '../components/common/Pager'
 import { PatientForm } from '../components/patients/PatientForm'
 import { useAuth } from '../hooks/useAuth'
+import { useDebounced } from '../hooks/useDebounced'
 import { useNow } from '../hooks/useNow'
 import { useResource } from '../hooks/useResource'
 import type { Patient } from '../types'
-import { matchPatients } from '../utils/patients'
+import { MAX_SEARCH, pageAt, parseSearch } from '../utils/filters'
 import { canCreateRecords } from '../utils/permissions'
 import { ageText } from '../utils/time'
 
 const PAGE_SIZE = 25
+
+async function load(search: string, offset: number) {
+  const q = search.trim() || undefined
+  const page = await pageAt(
+    (at) => api.listPatients({ q, limit: PAGE_SIZE, offset: at }),
+    offset,
+    PAGE_SIZE,
+  )
+  // "Nothing matches" and "No patients yet" need different words.
+  const any = page.total > 0 || (!!q && (await api.listPatients({ limit: 1 })).total > 0)
+  return { page, any }
+}
 
 const PatientRow: React.FC<{ patient: Patient; now: number }> = ({ patient, now }) => (
   <li className="row grid items-center gap-x-5 gap-y-1 break-words sm:grid-cols-[minmax(0,1.4fr)_6rem_minmax(0,1fr)_minmax(0,1fr)]">
@@ -40,7 +53,7 @@ export const PatientsPage: React.FC = () => {
   const [showForm, setShowForm] = useState(false)
   const [offset, setOffset] = useState(0)
   const [params, setParams] = useSearchParams()
-  const query = params.get('q') ?? ''
+  const query = parseSearch(params.get('q'))
   // The box keeps its own text: the address changes a moment later, which would move the cursor.
   const [text, setText] = useState(query)
   const [seenQuery, setSeenQuery] = useState(query)
@@ -54,12 +67,13 @@ export const PatientsPage: React.FC = () => {
   }
   const { user } = useAuth()
   const now = useNow()
-  const { data, error, isLoading, reload } = useResource(allPatients)
+  const settled = useDebounced(text)
+  const { data, error, isLoading, reload } = useResource(
+    useCallback(() => load(settled, offset), [settled, offset]),
+  )
   const mayCreate = !!user && canCreateRecords(user)
 
-  const found = matchPatients(data?.items ?? [], text)
-  const lastPage = Math.max(0, Math.ceil(found.length / PAGE_SIZE) - 1) * PAGE_SIZE
-  const start = Math.min(offset, lastPage)
+  const found = data?.page.items ?? []
 
   const search = (value: string) => {
     setText(value)
@@ -87,6 +101,7 @@ export const PatientsPage: React.FC = () => {
                 type="search"
                 value={text}
                 onChange={(e) => search(e.target.value)}
+                maxLength={MAX_SEARCH}
                 className="input-base"
                 autoComplete="off"
               />
@@ -101,31 +116,33 @@ export const PatientsPage: React.FC = () => {
           </Button>
         )}
 
-        {isLoading && <p>Loading patients...</p>}
-        {data && data.items.length === 0 && (
+        {!data && isLoading && <p>Loading patients...</p>}
+        {data && !isLoading && !data.any && (
           <p>
             No patients yet.{' '}
             {mayCreate ? 'Add one with "New patient".' : 'A doctor or an admin can add one.'}
           </p>
         )}
         <div role="status">
-          {data && data.items.length > 0 && found.length === 0 && (
+          {data && !isLoading && data.any && data.page.total === 0 && (
             <p>No patient matches this search. Check the name or MRN, or clear the search.</p>
           )}
         </div>
-        {data && !data.complete && (
-          <p className="text-sm text-muted">
-            Only {data.items.length} patients are loaded, so the search covers only those.
-          </p>
-        )}
         {found.length > 0 && (
           <ul className="rows">
-            {found.slice(start, start + PAGE_SIZE).map((patient) => (
+            {found.map((patient) => (
               <PatientRow key={patient.id} patient={patient} now={now} />
             ))}
           </ul>
         )}
-        <Pager total={found.length} limit={PAGE_SIZE} offset={start} onChange={setOffset} />
+        {data && (
+          <Pager
+            total={data.page.total}
+            limit={PAGE_SIZE}
+            offset={data.page.offset}
+            onChange={setOffset}
+          />
+        )}
       </div>
 
       <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="New patient">

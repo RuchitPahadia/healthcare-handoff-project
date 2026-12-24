@@ -49,7 +49,7 @@ interface MainAction {
 }
 
 const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
-  // One after the other: the server's small database does not like many requests at once.
+  // The handoff first: its tasks are asked for only once it is known that it may be opened.
   const load = useCallback(async () => {
     const handoff = await api.getHandoff(id)
     try {
@@ -125,11 +125,6 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
     return failure
   }
 
-  const names = new Map([
-    [handoff.created_by, handoff.created_by_name],
-    [handoff.assigned_to, handoff.assigned_to_name],
-    [handoff.responsible_id, handoff.responsible_name],
-  ])
   const offered = (items ?? []).filter((i) => i.proposed_to === user.id)
   const undecided = offered.filter((i) => i.transfer_state === 'PROPOSED' && !i.pending_decision)
   // Read out by the message at the bottom of the screen.
@@ -251,7 +246,6 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
                       handoff={handoff}
                       item={item}
                       user={user}
-                      nameOf={(userId) => names.get(userId) ?? null}
                       disabled={!!busy}
                       run={run}
                     />
@@ -279,8 +273,8 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
             )}
             {!can.review && handoff.status === 'PENDING_REVIEW' && (
               <p className="break-words">
-                Waiting for {personName(handoff.assigned_to_name)} to accept it. Last changed{' '}
-                {formatDateTime(handoff.updated_at)}.
+                Waiting for {personName(handoff.assigned_to_name)} to accept it.
+                {handoff.sent_at && ` Sent ${formatDateTime(handoff.sent_at)}.`}
               </p>
             )}
             {(can.sender || can.admin) && !can.review && <CheckRecord handoff={handoff} />}

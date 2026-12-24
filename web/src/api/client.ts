@@ -4,7 +4,6 @@ import type {
   Check,
   CheckAnswer,
   Decision,
-  HandoffEntry,
   MissedFacts,
   MyTasks,
   CreateHandoffRequest,
@@ -12,7 +11,8 @@ import type {
   CreatePatientRequest,
   Handoff,
   HandoffItem,
-  HandoffStatus,
+  HandoffList,
+  HandoffQuery,
   ItemCollection,
   ItemStatus,
   LoginRequest,
@@ -29,7 +29,8 @@ import { browserTimeZone } from '../utils/format'
 import { lockedCheckId } from './errors'
 import { clearSession, getToken } from './session'
 
-const http = axios.create({ baseURL: '/api' })
+// Arrays as status=A&status=B: axios would write status[]=, which the server ignores.
+const http = axios.create({ baseURL: '/api', paramsSerializer: { indexes: null } })
 
 /**
  * Go to an open check with a full page load, not a route change: that drops
@@ -82,12 +83,11 @@ export const api = {
   me: () => get<User>('/auth/me'),
   listUsers: (params: Paging & { q?: string }) => get<Page<UserSummary>>('/users', params),
 
-  listPatients: (params: Paging) => get<Page<Patient>>('/patients', params),
+  listPatients: (params: Paging & { q?: string }) => get<Page<Patient>>('/patients', params),
   getPatient: (id: string) => get<Patient>(`/patients/${id}`),
   createPatient: (data: CreatePatientRequest) => post<Patient>('/patients', data),
 
-  listHandoffs: (params: Paging & { status?: HandoffStatus }) =>
-    get<Page<HandoffEntry>>('/handoffs', params),
+  listHandoffs: (params: HandoffQuery) => get<HandoffList>('/handoffs', params),
   getHandoff: (id: string) => get<Handoff>(`/handoffs/${id}`),
   createHandoff: (data: CreateHandoffRequest) => post<Handoff>('/handoffs', data),
   updateHandoff: (id: string, data: UpdateHandoffRequest) =>

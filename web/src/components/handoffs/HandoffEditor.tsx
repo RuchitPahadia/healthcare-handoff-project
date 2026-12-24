@@ -1,11 +1,12 @@
 // A new handoff: only what the server requires. The rest is written on the draft.
-import React, { useId, useState } from 'react'
+import React, { useCallback, useId, useState } from 'react'
 import { api } from '../../api/client'
 import { errorMessage } from '../../api/errors'
-import { allPatients } from '../../api/lists'
 import { useAuth } from '../../hooks/useAuth'
+import { useDebounced } from '../../hooks/useDebounced'
 import { useResource } from '../../hooks/useResource'
-import type { Priority, Severity as SeverityValue } from '../../types'
+import type { Patient, Priority, Severity as SeverityValue } from '../../types'
+import { MAX_SEARCH } from '../../utils/filters'
 import {
   fromLocalInput,
   INVALID_DATE_MESSAGE,
@@ -50,34 +51,68 @@ export const SeverityChoice: React.FC<{
   )
 }
 
-function PatientSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const { data, error } = useResource(allPatients)
-  const patients = data?.items.toSorted((a, b) => a.name.localeCompare(b.name))
+function PatientSelect({
+  value,
+  onChange,
+}: {
+  value: Patient | null
+  onChange: (patient: Patient | null) => void
+}) {
+  const [query, setQuery] = useState('')
+  const q = useDebounced(query).trim()
+  const load = useCallback(() => api.listPatients({ q: q || undefined, limit: 100 }), [q])
+  const { data, error } = useResource(load)
+  const found = (data?.items ?? []).toSorted((a, b) => a.name.localeCompare(b.name))
+  // Keep the current choice listed even when the search no longer matches it.
+  const patients = value && !found.some((p) => p.id === value.id) ? [value, ...found] : found
 
   return (
-    <Field
-      label="Patient"
-      hint={
-        error || (data && !data.complete ? 'Not every patient is listed here.' : undefined)
-      }
-    >
-      {(props) => (
-        <select
-          {...props}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="input-base"
-          required
-        >
-          <option value="">Select a patient</option>
-          {patients?.map((patient) => (
-            <option key={patient.id} value={patient.id}>
-              {patient.name} (MRN {patient.mrn})
-            </option>
-          ))}
-        </select>
-      )}
-    </Field>
+    <div className="space-y-2">
+      {/* No "patient" in this label: it would be taken for the choice below. */}
+      <Field label="Search by name or MRN">
+        {(props) => (
+          <input
+            {...props}
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            // Enter would submit the surrounding form.
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.preventDefault()
+            }}
+            maxLength={MAX_SEARCH}
+            className="input-base"
+            autoComplete="off"
+          />
+        )}
+      </Field>
+      <Field
+        label="Patient"
+        hint={
+          error ||
+          (data && data.total > data.items.length
+            ? `Showing ${data.items.length} of ${data.total} patients. Search to narrow the list.`
+            : undefined)
+        }
+      >
+        {(props) => (
+          <select
+            {...props}
+            value={value?.id ?? ''}
+            onChange={(e) => onChange(patients.find((p) => p.id === e.target.value) ?? null)}
+            className="input-base"
+            required
+          >
+            <option value="">Select a patient</option>
+            {patients.map((patient) => (
+              <option key={patient.id} value={patient.id}>
+                {patient.name} (MRN {patient.mrn})
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+    </div>
   )
 }
 
@@ -86,7 +121,7 @@ export const HandoffEditor: React.FC<{
   onCancel: () => void
 }> = ({ onSaved, onCancel }) => {
   const { user } = useAuth()
-  const [patientId, setPatientId] = useState('')
+  const [patient, setPatient] = useState<Patient | null>(null)
   const [receiver, setReceiver] = useState<PickedUser | null>(null)
   const [priority, setPriority] = useState<Priority>('MEDIUM')
   const [severity, setSeverity] = useState<SeverityValue | ''>('')
@@ -105,7 +140,7 @@ export const HandoffEditor: React.FC<{
     setError('')
     try {
       const created = await api.createHandoff({
-        patient_id: patientId,
+        patient_id: patient!.id,
         assigned_to: receiver!.id,
         priority,
         illness_severity: severity || undefined,
@@ -121,7 +156,7 @@ export const HandoffEditor: React.FC<{
 
   return (
     <form onSubmit={handleSubmit} className="panel max-w-2xl space-y-5">
-      <PatientSelect value={patientId} onChange={setPatientId} />
+      <PatientSelect value={patient} onChange={setPatient} />
 
       <UserPicker label="Receiver" value={receiver} onChange={setReceiver} excludeId={user?.id} />
 

@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
-import { allHandoffs } from '../api/lists'
 import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Layout } from '../components/common/Layout'
@@ -19,14 +18,29 @@ import { canCreateRecords } from '../utils/permissions'
 import { agoText } from '../utils/time'
 import { buttonClass } from '../utils/ui'
 
-// One request after another: several at once can block the server's small database.
+const LIMIT = 100
+
 async function load(): Promise<HomeData> {
-  const pending = await allHandoffs('PENDING_REVIEW')
-  const escalated = await allHandoffs('ESCALATED')
-  const drafts = await allHandoffs('DRAFT')
-  const tasks = await api.myTasks()
-  return { pending: pending.items, escalated: escalated.items, drafts: drafts.items, tasks }
+  const urgent = { sort: 'urgent', limit: LIMIT } as const
+  const [waiting, escalated, mine, tasks] = await Promise.all([
+    api.listHandoffs({ ...urgent, role: 'receiver', status: ['PENDING_REVIEW'] }),
+    api.listHandoffs({ ...urgent, status: ['ESCALATED'] }),
+    api.listHandoffs({ ...urgent, role: 'sender', status: ['DRAFT', 'PENDING_REVIEW'] }),
+    api.myTasks(),
+  ])
+  return { waiting, escalated, mine, tasks }
 }
+
+/** Under a section whose list did not all come. */
+const NotAll: React.FC<{ total: number; to: string; label: string }> = ({ total, to, label }) =>
+  total > 0 && (
+    <p className="mt-1 text-sm text-muted">
+      Not all are listed here: there are {total}.{' '}
+      <Link to={to} className="link inline-flex min-h-11 items-center">
+        {label}
+      </Link>
+    </p>
+  )
 
 const Section: React.FC<{ title: string; children: React.ReactNode; after?: React.ReactNode }> = ({
   title,
@@ -53,9 +67,16 @@ const TaskRow: React.FC<TaskRowProps> = ({ task, now, workable, disabled, onDone
     <div className="min-w-0 break-words">
       <h3>{task.title}</h3>
       <p>
-        <Link to={`/handoffs/${task.handoff_id}`} className="link inline-flex min-h-11 items-center">
-          {task.patient_name ?? 'Unknown patient'}
-        </Link>
+        {task.may_open ? (
+          <Link
+            to={`/handoffs/${task.handoff_id}`}
+            className="link inline-flex min-h-11 items-center"
+          >
+            {task.patient_name ?? 'Unknown patient'}
+          </Link>
+        ) : (
+          (task.patient_name ?? 'Unknown patient')
+        )}
       </p>
     </div>
     <p className="text-sm">
@@ -129,7 +150,16 @@ export const HomePage: React.FC = () => {
       )}
 
       {view && view.waiting.length > 0 && (
-        <Section title="Waiting for you to accept">
+        <Section
+          title="Waiting for you to accept"
+          after={
+            <NotAll
+              total={view.more.waiting}
+              to="/handoffs?filter=waiting"
+              label="All waiting for you"
+            />
+          }
+        >
           {view.waiting.map((handoff, index) => (
             <HandoffRow
               key={handoff.id}
@@ -141,8 +171,17 @@ export const HomePage: React.FC = () => {
         </Section>
       )}
 
-      {view && view.escalated.length > 0 && (
-        <Section title="Escalated">
+      {view && (view.escalated.length > 0 || view.more.escalated > 0) && (
+        <Section
+          title="Escalated"
+          after={
+            <NotAll
+              total={view.more.escalated}
+              to="/handoffs?filter=escalated"
+              label="All escalated handoffs"
+            />
+          }
+        >
           {view.escalated.map((handoff) => (
             <HandoffRow
               key={handoff.id}
@@ -179,7 +218,15 @@ export const HomePage: React.FC = () => {
       )}
 
       {view && view.returned.length > 0 && (
-        <Section title="Returned to you">
+        <Section
+          title="Returned to you"
+          // With drafts below, the note is under those.
+          after={
+            !view.drafts.length && (
+              <NotAll total={view.more.mine} to="/handoffs" label="All handoffs" />
+            )
+          }
+        >
           {view.returned.map((handoff) => (
             <HandoffRow
               key={handoff.id}
@@ -192,7 +239,12 @@ export const HomePage: React.FC = () => {
       )}
 
       {view && view.sent.length > 0 && (
-        <Section title="Sent, not accepted yet">
+        <Section
+          title="Sent, not accepted yet"
+          after={
+            <NotAll total={view.more.mine} to="/handoffs?filter=sent" label="All sent by me" />
+          }
+        >
           {view.sent.map((handoff) => (
             <HandoffRow
               key={handoff.id}
@@ -204,7 +256,9 @@ export const HomePage: React.FC = () => {
                   <p title={handoff.assigned_to_email ?? undefined}>
                     Waiting for {personName(handoff.assigned_to_name)}
                   </p>
-                  <p className="text-muted">Last changed {agoText(handoff.updated_at, now)}</p>
+                  {handoff.sent_at && (
+                    <p className="text-muted">Sent {agoText(handoff.sent_at, now)}</p>
+                  )}
                 </>
               }
             />
@@ -213,7 +267,10 @@ export const HomePage: React.FC = () => {
       )}
 
       {view && view.drafts.length > 0 && (
-        <Section title="Your drafts">
+        <Section
+          title="Your drafts"
+          after={<NotAll total={view.more.mine} to="/handoffs" label="All handoffs" />}
+        >
           {view.drafts.map((handoff) => (
             <HandoffRow
               key={handoff.id}

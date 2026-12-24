@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Handoff, HandoffEntry, HandoffItem, User } from '../src/types/index.ts'
+import type { Handoff, HandoffItem, User } from '../src/types/index.ts'
 import { acceptedByOverride, custodyView } from '../src/utils/custody.ts'
 import { historyOf } from '../src/utils/history.ts'
 import { itemPermissions } from '../src/utils/permissions.ts'
-import { sickestFirst, splitLocked } from '../src/utils/worklist.ts'
+import { sickestFirst } from '../src/utils/worklist.ts'
 
 const handoff = (id: string, rest: Partial<Handoff>) =>
   ({ id, status: 'PENDING_REVIEW', illness_severity: null, follow_up_deadline: null, ...rest }) as Handoff
@@ -23,16 +23,6 @@ test('sickest first, then the nearest deadline, completed ones last', () => {
     list.sort(sickestFirst).map((h) => h.id),
     ['unstable soon', 'unstable later', 'unstable, no date', 'watcher', 'stable', 'none', 'done'],
   )
-})
-
-test('locked handoffs are kept apart, in the order they came', () => {
-  const entries = [
-    handoff('a', {}),
-    { id: 'b', locked: true, check_id: 'c1' },
-    { id: 'c', locked: true, check_id: 'c2' },
-  ] as HandoffEntry[]
-  const { locked, open } = splitLocked(entries)
-  assert.deepEqual([locked.map((e) => e.id), open.map((e) => e.id)], [['b', 'c'], ['a']])
 })
 
 test('the custody bar fills the half of whoever is responsible', () => {

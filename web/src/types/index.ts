@@ -54,6 +54,23 @@ export interface Page<T> {
   items: T[]
 }
 
+/** A page of GET /handoffs. */
+export interface HandoffList extends Page<Handoff> {
+  /** Every handoff hidden by the user's open check, whatever was asked for. */
+  locked: LockedHandoff[]
+}
+
+export interface HandoffQuery {
+  /** Any of these. */
+  status?: HandoffStatus[]
+  role?: 'receiver' | 'sender'
+  sort?: 'newest' | 'urgent'
+  /** Part of the patient's name or MRN. */
+  q?: string
+  limit?: number
+  offset?: number
+}
+
 export interface User {
   id: string
   email: string
@@ -127,6 +144,8 @@ export interface Handoff {
   version: number
   created_at: string
   updated_at: string
+  /** The latest submit; null while the handoff is a draft. */
+  sent_at: string | null
   accepted_at: string | null
   completed_at: string | null
   illness_severity: Severity | null
@@ -191,11 +210,6 @@ export interface LockedHandoff {
   check_id: string
 }
 
-export type HandoffEntry = Handoff | LockedHandoff
-
-export const isLocked = (entry: object): entry is LockedHandoff =>
-  'locked' in entry && entry.locked === true
-
 export interface CreateHandoffRequest {
   patient_id: string
   assigned_to: string
@@ -234,6 +248,7 @@ export interface HandoffItem {
   owner_email: string | null
   owner_name: string | null
   proposed_to: string | null
+  proposed_to_name: string | null
   transfer_state: TransferState
   pending_decision: Decision | null
   transfer_note: string | null
@@ -261,6 +276,10 @@ export interface CreateItemRequest {
 
 export interface MyTask extends HandoffItem {
   patient_name: string | null
+  handoff_status: HandoffStatus
+  handoff_assigned_to: string
+  /** False for someone who only owns a task there. */
+  may_open: boolean
 }
 
 export interface MyTasks {

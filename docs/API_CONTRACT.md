@@ -141,9 +141,9 @@ Finding: `{code, level: BLOCK|WARN, field, message, fix}`. `field` looks like `s
 | `GET /handoffs/{id}/history` | sender, receiver, responsible, admin; 423 while the caller's own check is open; see History |
 
 ## History
-`GET /handoffs/{id}/history` -> `{"items": [{at, event, by_name, to_name}]}`, oldest first, from the audit log. An unknown id is 404.
-`event`: CREATED, SENT, RETURNED, CHECK_FAILED, CHECK_PASSED, ACCEPTED, ACCEPTED_BY_OVERRIDE, ESCALATED, ESCALATION_RESOLVED, REASSIGNED, COMPLETED. Nothing else is listed: no edits, no tasks, no check starts and no voided checks. Entries written at the same moment come in the order of this list.
-`by_name` is null if the system did it or nobody is recorded. `to_name` is the new responsible person for REASSIGNED and null otherwise. No reason, note or value of any record is in the answer.
+`GET /handoffs/{id}/history` -> `{"items": [{at, event, by_name, to_name, seconds}]}`, oldest first, from the audit log. An unknown id is 404.
+`event`: CREATED, SENT, QUESTION_ASKED, QUESTION_ANSWERED, RETURNED, CHECK_FAILED, CHECK_PASSED, ACCEPTED, ACCEPTED_BY_OVERRIDE, ESCALATED, ESCALATION_RESOLVED, REASSIGNED, COMPLETED. Nothing else is listed: no edits, no tasks, no check starts and no voided checks. Entries written at the same moment come in the order of this list.
+`by_name` is null if the system did it or nobody is recorded. `to_name` is the new responsible person for REASSIGNED and null otherwise. `seconds` is the time of a finished check, see Time per check; null for every other entry. No reason, note, question or value of any record is in the answer.
 
 ## Tasks
 Item: `assigned_to` and `assigned_to_email` are replaced by `owner_id, owner_email, proposed_to, transfer_state (NONE|PROPOSED|ACCEPTED|DECLINED|QUERIED), pending_decision (ACCEPT|DECLINE|QUERY|null), transfer_note, reply_note`. `POST .../items` no longer takes an assignee: the creator owns the task, and in a draft it is proposed to the receiver. The receiver cannot add tasks to a draft (403): a replaced receiver must not keep access through a task of their own.
@@ -155,25 +155,25 @@ Item: `assigned_to` and `assigned_to_email` are replaced by `owner_id, owner_ema
 | `POST .../reassign` `{to, reason}` | admin |
 | `PATCH .../items/{item_id}` `{status}` | the owner or an admin; from ACCEPTED on |
 | `PATCH .../items/{item_id}` `{title?, description?, item_type?, due_date?}` | the sender, DRAFT only; corrects a task and bumps `content_version` |
-| `GET /me/tasks` | open tasks I own, or that are proposed to me: `{owned: [...], proposed: [...]}`, each with `handoff_id` and `patient_name` |
+| `GET /me/tasks` | open tasks I own, or that are proposed to me, and questions to me (see Ask the sender): `{owned: [...], proposed: [...], questions: [...]}`, the tasks each with `handoff_id` and `patient_name` |
 
 ## Receiver check
 | Call | Answer |
 |---|---|
 | `POST /handoffs/{id}/checks` `{timezone?}` | receiver, PENDING_REVIEW. Starts a check or returns the open or passed one: **Check**. The body is optional; see Times in a check. 409 `CHECK_ATTEMPTS_USED` after 3 failures on this content |
 | `GET /checks/{check_id}` | **Check** |
-| `POST /checks/{check_id}/answers` `{question_id, option_id}` | `{correct: bool, source_line: string or null, check: Check}`; `source_line` only when wrong |
+| `POST /checks/{check_id}/answers` `{question_id, ...}`, see Exact answers | `{correct: bool, source_line: string or null, check: Check}`; `source_line` only when wrong |
 | `POST /checks/{check_id}/reopen` | **Check** with status VOID, or FAILED (uses up an attempt) if a first answer in it was already wrong or the receiver has already had 2 VOID reopens on this content |
-| `GET /me/missed-facts` | `{total_checks, by_kind: [{kind, field, asked, missed}]}` for handoffs I sent; first answers only |
+| `GET /me/missed-facts` | `{total_checks, by_kind: [{kind, field, asked, missed}], time: {checks, median_seconds}}` for handoffs I sent; `by_kind` counts first answers only; `time`: see Time per check |
 
-**Check**: `{id, handoff_id, status: OPEN|PASSED|FAILED|VOID|CONSUMED, asked, budget, question: {id, prompt, is_follow_up, options: [{id, text}]} | null}`. "I am not sure" is always the last option.
+**Check**: `{id, handoff_id, status: OPEN|PASSED|FAILED|VOID|CONSUMED, asked, budget, question: {id, prompt, is_follow_up, answer_type, options: [{id, text}], units, timezone} | null}`; see Exact answers. In a choice "I am not sure" is always the last option.
 
 An escalation ends an open check (VOID). An accept with an override ends it as FAILED, which uses up an attempt. The receiver is never asked about tasks they added themselves after an earlier accept, nor who owns a task they already hold.
 
 ### Times in a check
 `timezone` is an IANA name such as `Asia/Kolkata`; the default is `UTC` and an unknown name is 422. Every time and date in that check's prompts, options and source lines is in that zone. A time is written `25 Dec 2026, 10:41 UTC+05:30` (`UTC` alone when the offset is zero), with the offset in force at that instant; a date is written `25 Dec 2026`, and a question about a date names the zone. The web app writes every time in exactly this form, in the browser's zone, and sends that zone, so that someone who read the page can recognise the answer word for word. A check that is already open or passed is returned as it was built, in its own zone.
 
-While a check is OPEN, that user gets 423 `CHECK_IN_PROGRESS` with `details: {check_id}` from `GET /handoffs/{id}`, its items and readiness check. In lists and `/me/tasks` the entry holds only `id, patient_name, status, locked: true, check_id`. `GET /handoffs` gives these in `locked`, never in `items`; in `/me/tasks` they come first. No other response or error detail may show content of that handoff.
+While a check is OPEN, that user gets 423 `CHECK_IN_PROGRESS` with `details: {check_id}` from `GET /handoffs/{id}`, its items and readiness check, and the same for every other handoff of that patient; see One lock for a patient. In lists and `/me/tasks` the entry holds only `id, patient_name, status, locked: true, check_id`. `GET /handoffs` gives these in `locked`, never in `items`; in `/me/tasks` they come first. No other response or error detail may show content of that handoff.
 
 ## Searching, filtering and order
 
@@ -201,3 +201,51 @@ Search words are patient names. The server's own log lines show addresses withou
 
 ## Users
 `PATCH /users/{id}` deactivating someone who owns open tasks or is responsible for an unfinished handoff: 409 `OWNS_OPEN_WORK`.
+
+---
+
+# Exact answers (added 25 December 2026; the lines above already point here)
+
+## Exact answers
+`question.answer_type` says what the receiver enters. The body of `POST /checks/{check_id}/answers` holds `question_id` and exactly one of these forms:
+
+| `answer_type` | Body | Also in the question |
+|---|---|---|
+| `CHOICE` | `{option_id}` | `options`, "I am not sure" last |
+| `NAME` | `{text}`: 1 to 200 characters | nothing |
+| `DOSE` | `{amount, unit}`: `amount` is text such as "0.5"; `unit` is one of `units` | `units`: `mg, mcg, g, units, ml, mmol, puffs, tablets`, always all of them in this order |
+| `TIME` | `{local_time}`: `2026-12-25T10:41`, without an offset | `timezone`: the zone of the check, in which `local_time` is read |
+| `PERSON` | `{user_id}` | nothing: the page searches `GET /users`, which lists every active account and is the same for everybody |
+| any but `CHOICE` | `{not_sure: true}` | counts as wrong |
+
+- `options` and `units` are empty lists and `timezone` is null where the table does not name them.
+- 422 and nothing is recorded: no form or more than one, a form that is not the one of the question (`WRONG_ANSWER_FORM`), an `amount` that is not one positive number (`UNREADABLE_AMOUNT`), a unit or time that cannot be read, an unknown option or an account that is not active (`UNKNOWN_OPTION`). These refusals never depend on the right answer and never repeat what was entered.
+- What counts as right is in `docs/EVALUATION.md`, Amendment 2, and in `app/domain/answers.py`. The answer is `{correct, source_line, check}` as before. It never says that an answer was nearly right, and no response, error or audit row holds the right answer or what was entered. The database keeps both, as it kept the option chosen.
+- "Name another ..." asks for a second medicine, allergy or test of the same kind. It accepts any true one that was not already named or shown in this check.
+- A check that was open or passed before this version keeps its questions, which are all `CHOICE`.
+
+## One lock for a patient
+While a user has an OPEN check, **every handoff of that patient** is locked for that user, whatever part they have in it: sender, receiver, task owner or admin. Below, "locked" means this.
+- 423 `CHECK_IN_PROGRESS` with `details: {check_id}` from every call that names a locked handoff, reading or writing, and from `POST /handoffs` for that patient. `check_id` is the check on that handoff if there is one, else the open check on the patient. Exceptions: the calls of the check itself, and accept with `override: true`.
+- `locked` in `GET /handoffs` and the entries in `GET /me/tasks` hold one reduced entry for each locked handoff, with that `check_id`. Several entries may share one check. Questions to the sender (below) about a locked handoff are left out.
+- Starting a check while another one is open for the same patient: 423 with the `check_id` of the open one.
+- Accept with an override on a locked handoff works. It ends the check on that handoff only. If the handoff is still locked afterwards by a check on another one, the answer is the reduced entry instead of the handoff.
+- `GET /patients` stays as it is: it holds no handoff content.
+
+## Ask the sender
+| Call | Who, when |
+|---|---|
+| `POST /handoffs/{id}/questions` `{text, fact_id?}` | the receiver or the responsible person, unless they are the sender; any status but DRAFT (409 `INVALID_STATE_TRANSITION`). `text`: 1 to 500 characters. `fact_id`: a fact of this handoff, else 422 `UNKNOWN_FACT`. 201 with the **Question** |
+| `GET /handoffs/{id}/questions` | sender, receiver, responsible, admin: `{items: [Question]}`, those without an answer first (oldest first), then the answered ones (newest answer first) |
+| `POST /handoffs/{id}/questions/{question_id}/answer` `{text, changes_content?: bool}` | the sender, once: 409 `ALREADY_ANSWERED` afterwards. `text`: 1 to 500 characters. With `changes_content: true` a PENDING_REVIEW handoff also goes back to DRAFT in the same step, as with `return`, so that the sender corrects it and submits again; in DRAFT nothing more happens; in any other status it is 409 `INVALID_STATE_TRANSITION` and nothing is saved. Returns the **Question** |
+
+**Question**: `{id, fact_id, about, text, asked_by_name, asked_at, answer, answered_by_name, answered_at}`. `about` is the line of the fact as it read when the question was asked (the wording of `source_line`), or null. It stays when the fact is changed later; `fact_id` may then name nothing.
+- Asking and answering change no status, version or `content_version` (except the return above), and never hold up a decision, a check or an accept.
+- Questions about a task use the task's own `QUERY`.
+- `questions` in `GET /me/tasks`: the unanswered questions on handoffs I sent, oldest first: `{id, handoff_id, patient_name, about, text, asked_by_name, asked_at}`.
+- All of it is content: 423 while locked. Audit rows: `QUESTION_ASK` and `QUESTION_ANSWER`, entity `HANDOFF_QUESTION`, with the text in `new_values`. The history shows only that it happened, when and by whom.
+
+## Time per check
+The seconds of a check run from the `asked_at` of its first question to the `answered_at` of its last, as whole seconds. Only checks answered to the end have one: not VOID ones, nor those ended by reopening, by an override or by an escalation. Reading a line shown after a miss is part of it.
+- History: `seconds` on CHECK_PASSED and CHECK_FAILED, null if the check was not answered to the end.
+- `GET /me/missed-facts`: `time.checks` is how many such checks there are on handoffs I sent, `time.median_seconds` their median, rounded, or null if there are none. No handoff or person is named.

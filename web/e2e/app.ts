@@ -128,6 +128,7 @@ export async function startApp(): Promise<App> {
 export interface DemoHandoff {
   id: string
   status: string
+  patient_id: string
   patient_name: string
   diagnosis_summary: string
 }

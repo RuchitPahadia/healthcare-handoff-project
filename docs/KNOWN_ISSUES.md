@@ -15,7 +15,7 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 - **Time zones.** The page uses the browser's time zone data and the check uses the server's. In a few zones the two can differ if the browser's data is old, so someone who did read could be marked wrong on a time.
 - **The missed facts stay readable during a check.** They are counted by kind over every handoff you sent, also one of the checked patient, and name no handoff or person.
 - **A passed check that a later change voided has no time** in the history or the median.
-- **A second tab opened before the check keeps showing the handoff** until it is loaded again. Tabs do not tell each other that a check has started.
+- **Another browser or device keeps showing a handoff opened before the check** until it is loaded again. Tabs of the same browser load again by themselves, except a draft that the receiver is writing about the same patient.
 - **An escalation by the sender closes an open check as void**, even if an answer was already wrong, so that attempt is not counted. The receiver cannot cause this alone.
 
 ## Handoffs and tasks

@@ -21,6 +21,7 @@ import { ReceiverSteps } from '../components/handoffs/ReceiverSteps'
 import { TaskCard } from '../components/handoffs/TaskCard'
 import { useAuth } from '../hooks/useAuth'
 import { useNow } from '../hooks/useNow'
+import { useReloadOnCheck } from '../hooks/useReloadOnCheck'
 import { useResource } from '../hooks/useResource'
 import { useToast } from '../hooks/useToast'
 import { useRun } from '../hooks/useRun'
@@ -107,6 +108,8 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
       setStarting(false)
     }
   }
+
+  useReloadOnCheck(!data || !handoffPermissions(data.handoff, user).edit)
 
   if (!data) {
     return (

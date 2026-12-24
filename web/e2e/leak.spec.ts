@@ -68,33 +68,54 @@ test('an open check hides everything, and nothing changes with the severity', as
 
   await page.goto(app.url)
   await page.getByRole('link', { name: /Read handoff/ }).first().click()
-  await expect(page.getByText('Metronidazole')).toBeVisible()
+  await expect(page.getByText('Metronidazole', { exact: true })).toBeVisible()
   await page.emulateMedia({ media: 'print' })
   expect(await text(page)).toContain('Printing is possible after you have accepted')
   expect(await text(page)).not.toContain('Metronidazole')
   await page.emulateMedia({ media: 'screen' })
 
+  // Tabs opened before the check: this handoff, another one of the patient, and a list.
+  const patient = app
+    .sql('SELECT id FROM handoffs WHERE patient_id = ? ORDER BY id', handoff.patient_id)
+    .map((row) => row.id as string)
+  const sibling = patient.find((id) => id !== handoff.id)!
+  const tabs = []
+  for (const path of [`/handoffs/${handoff.id}`, `/handoffs/${sibling}`, '/handoffs']) {
+    const tab = await context.newPage()
+    await tab.goto(app.url + path)
+    await expect(tab.getByText('Synthetic Patient Two').first()).toBeVisible()
+    await expect(tab.getByText('Hidden while your check is open')).toHaveCount(0)
+    tabs.push(tab)
+  }
+
   await page.getByRole('button', { name: 'Start the check' }).click()
-  await expect(page.locator('fieldset')).toBeVisible()
+  await expect(page.locator('form')).toBeVisible()
+  // They load again by themselves, and then show the check or a locked row.
+  await expect(tabs[0]).toHaveURL(/\/checks\//)
+  await expect(tabs[1]).toHaveURL(/\/checks\//)
+  await expect(tabs[2].getByText('Hidden while your check is open')).toBeVisible()
+  const list = await text(tabs[2])
+  expect(SECRETS.filter((word) => list.includes(word))).toEqual([])
+  for (const tab of tabs) await tab.close()
   expect(await page.title()).toBe('Receiver check')
   await page.emulateMedia({ media: 'print' })
   expect((await text(page)).trim()).toBe('Printing is off during the receiver check.')
   await page.emulateMedia({ media: 'screen' })
 
   const locked: string[] = []
-  // Where GET /handoffs put the entries of this handoff.
+  // Where GET /handoffs put the entries of this patient.
   const places = new Set<string>()
   page.on('response', async (response) => {
     const { pathname } = new URL(response.url())
     if (!pathname.startsWith('/api/') || pathname.startsWith('/api/checks/')) return
     const body = await response.json().catch(() => null)
-    // Another handoff of the same patient stays readable and may share an allergy, so each
-    // list is searched for the entries of this handoff only.
+    // Handoffs of other patients stay readable and may share a word, so each list is
+    // searched for the entries of this patient.
     const entries = [body, body?.items, body?.locked, body?.owned, body?.proposed]
       .flat()
       .filter(Boolean)
     for (const entry of entries) {
-      if (![entry.id, entry.handoff_id].includes(handoff.id)) continue
+      if (![entry.id, entry.handoff_id].some((id) => patient.includes(id))) continue
       if (pathname === '/api/handoffs') {
         places.add(body.locked?.includes(entry) ? 'locked' : 'elsewhere')
       }
@@ -115,6 +136,11 @@ test('an open check hides everything, and nothing changes with the severity', as
   expect(places).toEqual(new Set(['locked']))
   expect(before['/']).toContain('Continue your check')
   expect(before['/handoffs?q=nobody']).toContain('Synthetic Patient Two')
+  // One row for the check, however many handoffs it hides.
+  await page.goto(`${app.url}/handoffs`)
+  const row = page.getByRole('region', { name: 'Continue your check' }).getByRole('listitem')
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText(/\d handoffs/)
 
   app.sql(
     `UPDATE handoffs SET illness_severity = 'UNSTABLE', priority = 'CRITICAL',
@@ -123,9 +149,11 @@ test('an open check hides everything, and nothing changes with the severity', as
   )
   expect(await readLists(page, now)).toEqual(before)
 
-  // The address of the handoff leads back to the check.
-  await page.goto(`${app.url}/handoffs/${handoff.id}`)
-  await expect(page).toHaveURL(/\/checks\//)
+  // The address of every handoff of the patient leads back to the check.
+  for (const id of patient) {
+    await page.goto(`${app.url}/handoffs/${id}`)
+    await expect(page).toHaveURL(/\/checks\//)
+  }
 })
 
 test('Back does not bring the old page out of the memory of the browser', async ({ channel }) => {
@@ -142,11 +170,17 @@ test('Back does not bring the old page out of the memory of the browser', async 
       facts: [{ kind: 'CONTINGENCY', payload: { condition: 'Fever', action: 'Take cultures' } }],
     })
     await app.signIn(context, 'intern')
-    await context.addInitScript(() =>
+    await context.addInitScript(() => {
       addEventListener('pageshow', (e) => {
         if (e.persisted) sessionStorage.setItem('restored', 'yes')
-      }),
-    )
+      })
+      // A channel between tabs can keep a page out of this memory. Not in every browser,
+      // so the page is tried without one.
+      window.BroadcastChannel = class {
+        postMessage() {}
+        close() {}
+      } as unknown as typeof BroadcastChannel
+    })
     await page.goto(app.url)
     await expect(page.getByText('Watcher')).toBeVisible()
     const check = (await app.api('intern', 'POST', `/handoffs/${id}/checks`, {
@@ -155,11 +189,23 @@ test('Back does not bring the old page out of the memory of the browser', async 
     await page.evaluate((path) => location.assign(path), `/checks/${check.id}`)
     await expect(page.locator('fieldset')).toBeVisible()
 
+    // Why the browser did not keep the page, if it did not.
+    const why: string[] = []
+    const devtools = await context.newCDPSession(page)
+    await devtools.send('Page.enable')
+    devtools.on('Page.backForwardCacheNotUsed', ({ notRestoredExplanations }) =>
+      why.push(...notRestoredExplanations.map(({ reason }) => reason)),
+    )
     await page.goBack({ waitUntil: 'commit' })
     await expect(page.getByText('Continue your check')).toBeVisible()
     await expect(page.getByText('Watcher')).toHaveCount(0)
-    // Without this the test would prove nothing.
-    expect(await page.evaluate(() => sessionStorage.getItem('restored'))).toBe('yes')
+    // Without this the test would prove nothing. A laptop short of memory drops the page
+    // whatever the app does: the run then says "skipped", not "passed".
+    test.skip(
+      why.length > 0 && why.every((reason) => reason.endsWith('MemoryPressure')),
+      'Not verified: the browser dropped the page because the computer is short of memory',
+    )
+    expect(await page.evaluate(() => sessionStorage.getItem('restored')), why.join()).toBe('yes')
   } finally {
     await browser.close()
   }

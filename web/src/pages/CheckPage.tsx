@@ -10,6 +10,7 @@ import { Field } from '../components/common/Field'
 import { Footer } from '../components/common/Layout'
 import { UserPicker, type PickedUser } from '../components/common/UserPicker'
 import { OverrideButton } from '../components/handoffs/OverrideButton'
+import { announceCheck } from '../hooks/useReloadOnCheck'
 import { useResource } from '../hooks/useResource'
 import { useToast } from '../hooks/useToast'
 import type { AnswerBody, Check, CheckQuestion } from '../types'
@@ -464,6 +465,11 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
   const navigate = useNavigate()
   const { addToast } = useToast()
   const check = answered ?? resource.data
+  const open = check?.status === 'OPEN'
+
+  useEffect(() => {
+    if (open) announceCheck()
+  }, [open])
 
   /** One write at a time; a second click is ignored. */
   const write = async (request: () => Promise<void>) => {
@@ -537,8 +543,6 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
       </CheckFrame>
     )
   }
-
-  const open = check.status === 'OPEN'
 
   /** The step's own button first, then the way back to the handoff. */
   const actions = (primary?: React.ReactNode) => (

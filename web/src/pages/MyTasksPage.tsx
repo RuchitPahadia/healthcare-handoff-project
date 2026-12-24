@@ -9,6 +9,7 @@ import { LockedRow } from '../components/handoffs/HandoffRow'
 import { InboxRow } from '../components/handoffs/Questions'
 import { TaskCard } from '../components/handoffs/TaskCard'
 import { useAuth } from '../hooks/useAuth'
+import { useReloadOnCheck } from '../hooks/useReloadOnCheck'
 import { useResource } from '../hooks/useResource'
 import { useRun } from '../hooks/useRun'
 import type { MyTask } from '../types'
@@ -33,6 +34,7 @@ const Section: React.FC<{ title: string; intro?: string; children: React.ReactNo
 )
 
 export const MyTasksPage: React.FC = () => {
+  useReloadOnCheck()
   const { user } = useAuth()
   // No refresh on a timer: forms are open here.
   const { data, error, isLoading, reload } = useResource(load)

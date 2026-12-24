@@ -13,6 +13,7 @@ import { HandoffRow, LockedRow } from '../components/handoffs/HandoffRow'
 import { useAuth } from '../hooks/useAuth'
 import { useDebounced } from '../hooks/useDebounced'
 import { useNow } from '../hooks/useNow'
+import { useReloadOnCheck } from '../hooks/useReloadOnCheck'
 import { useResource } from '../hooks/useResource'
 import { lockedChecks } from '../utils/home'
 import {
@@ -51,6 +52,7 @@ async function load(filter: Filter, sort: Sort, search: string, offset: number) 
 }
 
 export const HandoffsPage: React.FC = () => {
+  useReloadOnCheck()
   const { user } = useAuth()
   const now = useNow()
   const [params, setParams] = useSearchParams()

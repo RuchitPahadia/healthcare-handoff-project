@@ -10,6 +10,7 @@ import { HandoffRow, LockedRow } from '../components/handoffs/HandoffRow'
 import { InboxRow } from '../components/handoffs/Questions'
 import { useAuth } from '../hooks/useAuth'
 import { useNow } from '../hooks/useNow'
+import { useReloadOnCheck } from '../hooks/useReloadOnCheck'
 import { useResource } from '../hooks/useResource'
 import { useRun } from '../hooks/useRun'
 import type { MyTask } from '../types'
@@ -93,6 +94,7 @@ const TaskRow: React.FC<TaskRowProps> = ({ task, now, workable, disabled, onDone
 )
 
 export const HomePage: React.FC = () => {
+  useReloadOnCheck()
   const { user } = useAuth()
   const now = useNow()
   const { data, error, isLoading, reload } = useResource(load, { refresh: true })

@@ -1,0 +1,95 @@
+// Every page, in both themes and at three widths: no serious accessibility problem and
+// no sideways scrolling. With PICTURES=<folder> it also saves a picture of each page.
+import { join } from 'node:path'
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+import { demoHandoffs, settled, startApp, type App, type DemoHandoff, type Person } from './app'
+
+let app: App
+let demo: Record<string, DemoHandoff>
+
+test.beforeAll(async () => {
+  test.setTimeout(180_000)
+  app = await startApp()
+  demo = await demoHandoffs(app)
+})
+test.afterAll(() => app?.stop())
+
+// The check comes last: from then on the receiver may not open that handoff.
+const PAGES: [name: string, who: Person | null, path: () => string][] = [
+  ['login', null, () => '/login'],
+  ['signup', null, () => '/signup'],
+  ['home-receiver', 'doctor2', () => '/'],
+  ['home-sender', 'doctor1', () => '/'],
+  ['home-empty', 'intern', () => '/'],
+  ['handoffs', 'doctor1', () => '/handoffs'],
+  ['handoffs-empty', 'nurse', () => '/handoffs'],
+  ['handoff-receiver', 'doctor2', () => `/handoffs/${demo.PENDING_REVIEW.id}`],
+  ['handoff-sender', 'doctor1', () => `/handoffs/${demo.PENDING_REVIEW.id}`],
+  ['handoff-accepted', 'doctor1', () => `/handoffs/${demo.ACCEPTED.id}`],
+  ['handoff-escalated', 'doctor1', () => `/handoffs/${demo.ESCALATED.id}`],
+  ['handoff-completed', 'doctor2', () => `/handoffs/${demo.COMPLETED.id}`],
+  ['handoff-admin', 'admin', () => `/handoffs/${demo.ACCEPTED.id}`],
+  ['draft', 'doctor1', () => `/handoffs/${demo.DRAFT.id}`],
+  ['new-handoff', 'doctor1', () => '/handoffs/new'],
+  ['patients', 'doctor1', () => '/patients'],
+  ['tasks', 'doctor1', () => '/tasks'],
+  ['missed-facts', 'doctor1', () => '/missed-facts'],
+  ['settings', 'doctor1', () => '/settings'],
+  ['more', 'doctor1', () => '/more'],
+  ['not-found', 'doctor1', () => '/no-such-page'],
+  ['check', 'doctor2', () => `/checks/${check}`],
+]
+let check = ''
+
+const PICTURES = process.env.PICTURES
+const SIZES = [
+  { width: 1366, height: 768 },
+  { width: 768, height: 1024 },
+  { width: 390, height: 844 },
+  { width: 360, height: 740 },
+]
+
+for (const [name, who, path] of PAGES) {
+  test(name, async ({ page, context }) => {
+    if (name === 'check') {
+      const opened = await app.api('doctor2', 'POST', `/handoffs/${demo.PENDING_REVIEW.id}/checks`, {
+        timezone: 'Asia/Kolkata',
+      })
+      check = (opened as { id: string }).id
+    }
+    if (who) await app.signIn(context, who)
+    await page.goto(app.url + path())
+    await settled(page)
+
+    if (PICTURES) {
+      for (const size of [SIZES[0], SIZES[2]]) {
+        await page.setViewportSize(size)
+        const file = join(PICTURES, `${name}-${size.width}.jpg`)
+        await page.screenshot({ path: file, type: 'jpeg', quality: 70, fullPage: true })
+      }
+      return
+    }
+
+    const problems: string[] = []
+    for (const size of SIZES) {
+      await page.setViewportSize(size)
+      const over = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      if (over > 0) problems.push(`${size.width}px: ${over}px too wide`)
+      if (size.width === 390) continue
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme)
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+          .analyze()
+        for (const v of violations) {
+          if (v.impact !== 'serious' && v.impact !== 'critical') continue
+          problems.push(`${size.width}px ${theme}: ${v.id}, ${v.nodes.map((n) => n.target).join(' | ')}`)
+        }
+      }
+    }
+    expect(problems).toEqual([])
+  })
+}

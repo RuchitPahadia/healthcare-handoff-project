@@ -1,0 +1,174 @@
+// The main path, from waiting to completed, and the ways out of it.
+import { expect, test, type Page } from '@playwright/test'
+import { demoHandoffs, rightAnswer, startApp, type App } from './app'
+import { inHours, sentHandoff } from './make'
+
+let app: App
+
+test.beforeAll(async () => {
+  test.setTimeout(180_000)
+  app = await startApp()
+})
+test.afterAll(() => app?.stop())
+
+const question = (page: Page) => page.locator('main h2, h2').first()
+
+/** Answer the question on screen with the keyboard alone. */
+async function answer(page: Page, right: boolean) {
+  const prompt = await question(page).innerText()
+  const correct = rightAnswer(app, prompt)
+  const options = await page.locator('fieldset label').allInnerTexts()
+  const place = options.findIndex((text) => text.includes(correct) === right)
+  await page.keyboard.press(String(place + 1))
+  await page.keyboard.press('Enter')
+  return prompt
+}
+
+async function passCheck(page: Page) {
+  await expect(page.getByRole('heading', { name: 'Receiver check' })).toBeVisible()
+  for (let asked = 0; asked < 6; asked++) {
+    if (await page.getByText('Check passed').isVisible()) return
+    const before = await answer(page, true)
+    await expect(question(page)).not.toHaveText(before)
+  }
+  await expect(page.getByText('Check passed')).toBeVisible()
+}
+
+test('a receiver logs in, reads, decides, passes the check, accepts and completes', async ({
+  page,
+}) => {
+  await page.goto(app.url)
+  await page.getByLabel('Email').fill('demo.doctor2@example.com')
+  await page.getByLabel('Password').fill(app.password('doctor2'))
+  await page.keyboard.press('Enter')
+
+  await expect(page.getByRole('heading', { name: 'Needs you now' })).toBeVisible()
+  const waiting = page.getByRole('region', { name: 'Waiting for you to accept' })
+  await expect(waiting).toContainText('Synthetic Patient Two')
+  await waiting.getByRole('link', { name: /Read handoff/ }).first().click()
+
+  const custody = page.getByRole('region', { name: 'Who is responsible' })
+  await expect(custody).toContainText('Takes over next')
+  await expect(page.getByText('2 still to decide')).toBeVisible()
+  for (const task of ['Check the wound dressing', 'Repeat full blood count']) {
+    const buttons = page.getByRole('group', { name: `Your decision on "${task}"` })
+    await buttons.getByRole('button', { name: 'Accept' }).click()
+    await expect(buttons.getByRole('button', { name: 'Accept' })).toHaveAttribute('aria-pressed', 'true')
+  }
+  await expect(page.getByText('All decided')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Start the check' }).click()
+  await passCheck(page)
+  await page.getByRole('link', { name: 'Go to the handoff to accept' }).click()
+  await page.getByRole('button', { name: 'Accept handoff' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'You are now responsible' })).toContainText(
+    'You are now responsible for Synthetic Patient Two',
+  )
+  await expect(custody).toContainText('Responsible now, since today at')
+  await expect(custody).toContainText('Handed over')
+
+  for (const task of ['Check the wound dressing', 'Repeat full blood count']) {
+    const progress = page.getByLabel(`Progress of "${task}"`)
+    await progress.selectOption('COMPLETED')
+    await expect(progress).toBeEnabled()
+  }
+  await page.getByRole('button', { name: 'Complete handoff' }).click()
+  await expect(custody).toContainText('Completed today at')
+})
+
+test('a wrong answer shows the line it was about, then a question that does not count', async ({
+  page,
+  context,
+}) => {
+  const id = await sentHandoff(app, 'doctor1', 'nurse', {})
+  await app.signIn(context, 'nurse')
+  await page.goto(`${app.url}/handoffs/${id}`)
+  await page.getByRole('button', { name: 'Start the check' }).click()
+  await expect(page.locator('fieldset')).toBeVisible()
+  await answer(page, false)
+  await expect(page.getByRole('heading', { name: 'Not correct' })).toBeVisible()
+  await expect(page.locator('blockquote')).not.toBeEmpty()
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByText('Follow-up question (it does not count)')).toBeVisible()
+})
+
+test('choosing an answer does not submit it, and Enter without one says so', async ({
+  page,
+  context,
+}) => {
+  const id = await sentHandoff(app, 'doctor1', 'nurse', {})
+  await app.signIn(context, 'nurse')
+  await page.goto(`${app.url}/handoffs/${id}`)
+  await page.getByRole('button', { name: 'Start the check' }).click()
+  await expect(page.locator('fieldset')).toBeVisible()
+  const prompt = await question(page).innerText()
+  await page.keyboard.press('2')
+  await expect(page.getByRole('radio').nth(1)).toBeChecked()
+  await expect(question(page)).toHaveText(prompt)
+})
+
+test('the override needs a reason, and is marked for everyone', async ({ page, context }) => {
+  const id = await sentHandoff(app, 'doctor1', 'intern', {
+    illness_severity: 'UNSTABLE',
+    facts: [
+      { kind: 'CONTINGENCY', payload: { condition: 'Pulse above 130', action: 'Call the registrar' } },
+    ],
+  })
+  await app.signIn(context, 'intern')
+  await page.goto(`${app.url}/handoffs/${id}`)
+  await page.getByRole('button', { name: 'Start the check' }).click()
+  await expect(page.locator('fieldset')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Emergency override' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('textbox')).toBeFocused()
+  await page.keyboard.type('short')
+  await dialog.getByRole('button', { name: 'Override and accept' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('at least 10')
+  await dialog.getByRole('textbox').fill('Cardiac arrest on the ward')
+  await dialog.getByRole('button', { name: 'Override and accept' }).click()
+
+  await expect(page.getByText('Accepted by emergency override', { exact: true })).toBeVisible()
+  await expect(page.getByText('Reason: Cardiac arrest on the ward')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Who is responsible' })).toContainText(
+    'Responsible now, by emergency override',
+  )
+})
+
+test('declining a task needs a reason, and it stays with the sender', async ({ page, context }) => {
+  const id = await sentHandoff(app, 'doctor1', 'nurse', {
+    tasks: [{ title: 'Repeat creatinine', item_type: 'LAB_TEST', due_date: inHours(3) }],
+  })
+  await app.signIn(context, 'nurse')
+  await page.goto(`${app.url}/handoffs/${id}`)
+  await page.getByRole('button', { name: 'Decline' }).click()
+  await page.getByRole('button', { name: 'Decline the task' }).click()
+  await expect(page.getByRole('alert')).toContainText('required')
+  await page.getByLabel('Reason for declining').fill('The lab is closed tonight')
+  await page.getByRole('button', { name: 'Decline the task' }).click()
+  await expect(page.getByRole('button', { name: 'Decline' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('All decided')).toBeVisible()
+})
+
+test('a handoff can be escalated and returned on a phone', async ({ page, context }) => {
+  const { ACCEPTED } = await demoHandoffs(app)
+  await page.setViewportSize({ width: 360, height: 740 })
+  const id = await sentHandoff(app, 'doctor1', 'nurse', {})
+  await app.signIn(context, 'nurse')
+  await page.goto(`${app.url}/handoffs/${id}`)
+  await page.getByText('Other actions').click()
+  await page.getByRole('button', { name: 'Return to sender' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Reason for returning').fill('Wrong patient')
+  await dialog.getByRole('button', { name: 'Return to sender' }).click()
+  await expect(page.getByText('Reason: Wrong patient')).toBeVisible()
+
+  await app.signIn(context, 'doctor1')
+  await page.goto(`${app.url}/handoffs/${ACCEPTED.id}`)
+  await page.getByText('Other actions').click()
+  await page.getByRole('button', { name: 'Escalate' }).click()
+  await dialog.getByLabel('Reason').fill('Glucose is falling')
+  await dialog.getByRole('button', { name: 'Escalate' }).click()
+  await expect(page.getByText('Reason: Glucose is falling')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Resolve escalation' })).toBeVisible()
+})

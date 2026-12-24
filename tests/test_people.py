@@ -1,6 +1,5 @@
 """Names: what may be one, how namesakes are told apart, and that the page and the check agree."""
 
-from datetime import timezone
 from random import Random
 
 import pytest

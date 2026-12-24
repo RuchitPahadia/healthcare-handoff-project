@@ -23,16 +23,24 @@ class Window:
         since = time.monotonic() - self.seconds
         return [at for at in self._events.get(key, ()) if at > since]
 
-    def full(self, key: str) -> bool:
+    def take(self, key: str) -> bool:
+        """Count one event, or say that there is no room. One step, so that events at the
+        same moment cannot all find the last place free."""
         with self._lock:
-            return len(self._recent(key)) >= self.limit
-
-    def add(self, key: str) -> None:
-        with self._lock:
-            self._events[key] = self._recent(key) + [time.monotonic()]
+            recent = self._recent(key)
+            if len(recent) >= self.limit:
+                return False
+            self._events[key] = recent + [time.monotonic()]
             self._events.move_to_end(key)
             while len(self._events) > MAX_KEYS:
                 self._events.popitem(last=False)
+            return True
+
+    def give_back(self, key: str) -> None:
+        """Take back the latest event: it did not count after all."""
+        with self._lock:
+            if self._events.get(key):
+                self._events[key].pop()
 
     def forget(self, key: str) -> None:
         with self._lock:

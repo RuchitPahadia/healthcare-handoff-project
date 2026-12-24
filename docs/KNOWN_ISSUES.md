@@ -4,6 +4,7 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 
 ## Security
 - **Anyone can register**, as an intern or nurse, and any signed-in account can list the names, emails and roles of all active users (`GET /users`, used to pick a receiver). A real deployment needs approval of new accounts or an allowed email domain.
+- **A name written wholly in another alphabet can still look like a Latin one**, such as one made only of Cyrillic letters. Mixing alphabets is refused; this is not.
 - **The login limit is kept in memory**, per process. It counts 50 failures per network address in 5 minutes, so people behind one shared address can lock each other out for a few minutes.
 - **The API's own documentation pages are public** whenever the app runs on SQLite, which is the default.
 - **A patient name typed into a search is kept in the address**, so that the Back button works, and therefore in the browser's history. The plan for the web app asks for this. On shared computers it would have to go.

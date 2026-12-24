@@ -6,6 +6,7 @@ import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Field } from '../components/common/Field'
 import { Layout } from '../components/common/Layout'
+import { LoadingLine } from '../components/common/LoadingLine'
 import { PageHeading } from '../components/common/PageHeading'
 import { Pager } from '../components/common/Pager'
 import { HandoffRow, LockedRow } from '../components/handoffs/HandoffRow'
@@ -162,7 +163,8 @@ export const HandoffsPage: React.FC = () => {
       </div>
 
       <div className="mt-4 space-y-3">
-        <ErrorMessage message={error} quiet={!!data} />
+        {/* Quiet: taking the focus would swallow what is being typed in the search. */}
+        <ErrorMessage message={error} quiet />
         {!data && !isLoading && (
           <>
             <p>The handoffs could not be loaded.</p>
@@ -171,7 +173,7 @@ export const HandoffsPage: React.FC = () => {
             </Button>
           </>
         )}
-        {!data && isLoading && <p>Loading handoffs...</p>}
+        <LoadingLine show={isLoading} />
 
         {/* Not while another filter or search is on its way: these words are about this one. */}
         {data && !isLoading && !data.any && (
@@ -201,7 +203,7 @@ export const HandoffsPage: React.FC = () => {
         )}
 
         {found.length > 0 && (
-          <ul className="rows">
+          <ul className={`rows ${isLoading ? 'opacity-50' : ''}`} inert={isLoading}>
             {found.map((handoff) => (
               <HandoffRow
                 key={handoff.id}

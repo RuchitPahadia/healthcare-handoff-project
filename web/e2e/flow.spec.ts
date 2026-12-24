@@ -334,3 +334,42 @@ test('a list that did not all come says so, without a wrong number', async ({ pa
   await expect(page.getByRole('region', { name: 'Your drafts' })).toHaveCount(0)
   await expect(page.getByText('Some of your drafts may not be listed here.')).toBeVisible()
 })
+
+for (const path of ['/handoffs', '/patients']) {
+  test(`a search that fails on ${path} leaves the cursor in the box`, async ({ page, context }) => {
+    await app.signIn(context, 'doctor1')
+    await page.goto(app.url + path)
+    await settled(page)
+    await page.route(/\/api\/(handoffs|patients)\?.*q=/, (route) => route.abort())
+    const box = page.getByRole('searchbox')
+    await box.click()
+    await page.keyboard.type('Synthetic')
+    await expect(page.getByRole('alert')).toBeVisible()
+    await page.keyboard.type(' Patient')
+    await expect(box).toBeFocused()
+    await expect(box).toHaveValue('Synthetic Patient')
+  })
+
+  test(`rows of the search before cannot be used on ${path} while the next one loads`, async ({
+    page,
+    context,
+  }) => {
+    await app.signIn(context, 'doctor1')
+    await page.goto(app.url + path)
+    const old = page.getByRole('link', { name: 'Open handoff' }).or(page.getByText('MRN')).first()
+    await expect(old).toBeVisible()
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    await page.route(/\/api\/(handoffs|patients)\?.*q=/, async (route) => {
+      await held
+      await route.continue()
+    })
+    await page.getByRole('searchbox').fill('nobody at all')
+    await expect(page.getByRole('status').filter({ hasText: 'Loading...' })).toBeVisible()
+    await expect(page.locator('ul.rows[inert]')).toBeVisible()
+    answer()
+    await expect(page.getByText(/No (handoffs match|patient matches) this/)).toBeVisible()
+    await expect(page.locator('ul.rows')).toHaveCount(0)
+    await expect(page.getByText('Loading...')).toHaveCount(0)
+  })
+}

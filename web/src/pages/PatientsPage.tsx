@@ -6,6 +6,7 @@ import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Field } from '../components/common/Field'
 import { Layout } from '../components/common/Layout'
+import { LoadingLine } from '../components/common/LoadingLine'
 import { Modal } from '../components/common/Modal'
 import { PageHeading } from '../components/common/PageHeading'
 import { Pager } from '../components/common/Pager'
@@ -109,14 +110,15 @@ export const PatientsPage: React.FC = () => {
           </Field>
         </div>
 
-        <ErrorMessage message={error} />
+        {/* Quiet: taking the focus would swallow what is being typed in the search. */}
+        <ErrorMessage message={error} quiet />
         {error && !data && !isLoading && (
           <Button variant="secondary" onClick={() => void reload()}>
             Try again
           </Button>
         )}
 
-        {!data && isLoading && <p>Loading patients...</p>}
+        <LoadingLine show={isLoading} />
         {data && !isLoading && !data.any && (
           <p>
             No patients yet.{' '}
@@ -129,7 +131,7 @@ export const PatientsPage: React.FC = () => {
           )}
         </div>
         {found.length > 0 && (
-          <ul className="rows">
+          <ul className={`rows ${isLoading ? 'opacity-50' : ''}`} inert={isLoading}>
             {found.map((patient) => (
               <PatientRow key={patient.id} patient={patient} now={now} />
             ))}

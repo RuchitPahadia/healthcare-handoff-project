@@ -32,8 +32,8 @@ def list_users(
         query = query.filter(or_(
             func.lower(column).contains(q.lower(), autoescape=True)
             for column in (User.display_name, User.email)))
-    called = labels(db)
     users = query.order_by(func.lower(User.display_name), User.email).offset(offset).limit(limit).all()
+    called = labels(db)  # after the users: an account made in between must have a name here
     return UserList(
         total=query.count(),
         limit=limit,

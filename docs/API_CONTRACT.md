@@ -21,7 +21,7 @@ Shared by the backend and web lanes. Change it here first, then in code.
 ## Auth and users
 | Call | Who | Notes |
 |---|---|---|
-| `POST /auth/signup` `{email, password, role, display_name?}` | anyone | password >= 12 chars with 1 uppercase, 1 digit, 1 special, and at most 72 bytes in UTF-8. Emails are stored in lower case and matched ignoring case. `role` may be `intern` or `nurse` only (default `intern`). `doctor` or `admin` gives 403 `ROLE_NOT_SELF_ASSIGNABLE`. `display_name`: 1 to 100 characters with a letter, without `@`, brackets or invisible characters, else 422; left out, it is the part of the email before the @. |
+| `POST /auth/signup` `{email, password, role, display_name?}` | anyone | password >= 12 chars with 1 uppercase, 1 digit, 1 special, and at most 72 bytes in UTF-8. Emails are stored in lower case and matched ignoring case. `role` may be `intern` or `nurse` only (default `intern`). `doctor` or `admin` gives 403 `ROLE_NOT_SELF_ASSIGNABLE`. `display_name`: 1 to 100 characters with a letter, without `@`, brackets or invisible characters, and without Latin letters mixed with those of another alphabet, else 422; left out, it is the part of the email before the @, which must then follow the same rule. |
 | `POST /auth/login` `{email, password}` | anyone | `{access_token, token_type, expires_in, user: {id, email, display_name, role, is_active, created_at}}`. The web app uses `user` from here and never decodes the token. |
 | `GET /auth/me` | signed in | the same `user` object |
 | `GET /users?q=&limit=&offset=` | signed in | list of `{id, email, name, role}` for active users, for the assignee picker, by name. `q` looks in names and emails |

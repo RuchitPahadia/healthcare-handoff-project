@@ -1,7 +1,9 @@
 """The server must keep answering when many people arrive at once."""
 
 import asyncio
+import contextlib
 import inspect
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import Depends, FastAPI
@@ -11,11 +13,14 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from app import limits
 from app.auth.passwords import MAX_PASSWORD_BYTES
+from app.auth import routes as auth_routes
 from app.auth.throttle import Window
+from app.config import settings
 from app.db.database import MAX_OVERFLOW, POOL_SIZE
 from app.main import app
 from app.models.escalation_event import EscalationEvent
 from app.services.escalation_service import EscalationService
+from tests import helpers
 from tests.helpers import World, every_route
 
 
@@ -43,10 +48,47 @@ def test_fewer_requests_inside_than_database_connections():
 
 
 def test_no_failed_login_goes_uncounted_when_threads_add_at_once():
-    window = Window(limit=1, seconds=60)
+    window = Window(limit=5000, seconds=60)
     with ThreadPoolExecutor(8) as threads:
-        list(threads.map(window.add, ["one address"] * 2000))
+        list(threads.map(window.take, ["one address"] * 2000))
     assert len(window._events["one address"]) == 2000
+
+
+def test_threads_together_never_take_more_than_the_limit():
+    window = Window(limit=100, seconds=60)
+    with ThreadPoolExecutor(8) as threads:
+        taken = list(threads.map(window.take, ["one address"] * 2000))
+    assert sum(taken) == 100
+    window.give_back("one address")
+    assert window.take("one address") and not window.take("one address")
+
+
+def test_wrong_passwords_sent_together_do_not_get_past_the_limit(file_client, monkeypatch):
+    """All of them are in the middle of the password check before the first one ends."""
+    helpers.register(file_client, "nurse@example.com", "nurse")
+    wrong = {"email": "nurse@example.com", "password": "Wrong-Passw0rd"}
+    for _ in range(settings.login_max_failures - 1):
+        assert file_client.post("/auth/login", json=wrong).status_code == 401
+
+    real, together = auth_routes.verify_password, threading.Barrier(limits.PASSWORD)
+
+    def slow(*args):
+        with contextlib.suppress(threading.BrokenBarrierError):
+            together.wait(timeout=1)
+        return real(*args)
+
+    monkeypatch.setattr(auth_routes, "verify_password", slow)
+    with ThreadPoolExecutor(limits.PASSWORD) as threads:
+        codes = list(threads.map(
+            lambda _: file_client.post("/auth/login", json=wrong).status_code,
+            range(limits.PASSWORD)))
+    assert sorted(codes) == [401] + [429] * (limits.PASSWORD - 1)
+
+
+def test_right_passwords_are_not_counted(file_client):
+    helpers.register(file_client, "nurse@example.com", "nurse")
+    for _ in range(settings.login_max_failures_per_address + 1):
+        helpers.login(file_client, "nurse@example.com")
 
 
 def request(path):

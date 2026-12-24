@@ -5,6 +5,7 @@ from random import Random
 
 import pytest
 
+from app.api.v1 import users as users_api
 from app.domain import receiver_check as rc
 from app.models.handoff import Handoff
 from app.models.user import RoleEnum, User
@@ -32,6 +33,10 @@ def test_a_name_is_one_line_of_plain_text(client, typed, kept):
     "", "   ", "123", "...", "x" * 101,
     "Meera Iyer (doctor)", "Meera Iyer (doctor)", "meera@example.com", "<b>Meera</b>",
     "Meera\u200bIyer", "\u202eMeera", "Mee\x00ra",
+    # letters and marks that show as nothing
+    "\u3164", "\u1160", "Meera\u3164 Iyer", "Meera Iyer\u115f", "Me\u034fera Iyer", "Meera\ufe0f Iyer",
+    # a Cyrillic e, and brackets that are not the usual ones
+    "M\u0435era Iyer", "Meera Iyer \u2768doctor\u2769", "Meera Iyer \u3010doctor\u3011",
 ])
 def test_a_name_cannot_imitate_a_label_or_hide_characters(client, typed):
     assert client.post("/auth/signup", json={**SIGNUP, "display_name": typed}).status_code == 422
@@ -41,6 +46,13 @@ def test_a_name_cannot_imitate_a_label_or_hide_characters(client, typed):
 
 def test_without_a_name_the_address_gives_one(client):
     assert client.post("/auth/signup", json=SIGNUP).json()["display_name"] == "new"
+
+
+@pytest.mark.parametrize("address", ["12345", "meera{doctor}", "meera\u3164", "___"])
+def test_an_address_that_would_break_the_rule_needs_a_name(client, address):
+    body = {**SIGNUP, "email": f"{address}@example.com"}
+    assert client.post("/auth/signup", json=body).status_code == 422
+    assert client.post("/auth/signup", json={**body, "display_name": "Meera Iyer"}).status_code == 201
 
 
 def add(db, email, name, role="doctor", active=True):
@@ -72,6 +84,26 @@ def test_a_name_that_reads_like_someones_label_is_told_apart_too(db_session):
     shown = labels(db_session)
     assert shown["b@example.com"] == "Meera Iyer (b@example.com)"
     assert shown["c@example.com"] == "Meera Iyer Nurse (c@example.com)"
+
+
+def test_what_nobody_can_see_does_not_tell_two_people_apart(db_session):
+    """An old account is called by its address, which never had to follow the rule."""
+    add(db_session, "a@example.com", "meera")
+    add(db_session, "b@example.com", "meera\u3164", "nurse")
+    assert labels(db_session)["a@example.com"] == "meera (doctor)"
+
+
+def test_an_account_made_while_the_list_is_read_does_not_break_it(client, db_session, monkeypatch):
+    _, headers = helpers.user(client, "nurse@example.com", "nurse")
+
+    def late(db):
+        found = labels(db)
+        add(db_session, "late@example.com", "Late Comer")
+        return found
+
+    monkeypatch.setattr(users_api, "labels", late)
+    names = [u["name"] for u in ok(client.get("/users", headers=headers))["items"]]
+    assert names == ["nurse"]
 
 
 def test_switching_an_account_off_changes_nobodys_name(db_session):

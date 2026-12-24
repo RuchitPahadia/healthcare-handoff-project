@@ -1,6 +1,6 @@
 """Pydantic schemas for auth endpoints."""
 
-from pydantic import AfterValidator, BaseModel, EmailStr, Field, ConfigDict
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, ConfigDict, model_validator
 from typing import Annotated, Optional
 from app.models.user import RoleEnum
 from app.services.people import clean_name
@@ -16,6 +16,13 @@ class SignupRequest(BaseModel):
     role: RoleEnum = Field(RoleEnum.INTERN)
     display_name: Optional[DisplayName] = Field(
         None, description="What others see. Left out: the part of the email before the @")
+
+    @model_validator(mode="after")
+    def named(self):
+        # the address must follow the rule too, or leaving the name out would get round it
+        if self.display_name is None:
+            self.display_name = clean_name(self.email.split("@")[0])
+        return self
 
     model_config = ConfigDict(json_schema_extra={
         "example": {

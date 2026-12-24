@@ -52,9 +52,8 @@ def signup(request: SignupRequest, http: Request, db: Session = Depends(get_db))
         raise RoleNotSelfAssignable(request.role.value)
     
     address = _address(http)
-    if signups.full(address):
+    if not signups.take(address):
         raise TooManyAttempts(signups.seconds)
-    signups.add(address)
 
     repo = UserRepository(db)
     
@@ -72,7 +71,7 @@ def signup(request: SignupRequest, http: Request, db: Session = Depends(get_db))
         user = User(
             id=str(uuid.uuid4()),
             email=request.email,
-            **({"display_name": request.display_name} if request.display_name else {}),
+            display_name=request.display_name,
             hashed_password=hash_password(request.password),
             role=request.role,
             is_active=True,
@@ -102,8 +101,12 @@ def login(request: LoginRequest, http: Request, db: Session = Depends(get_db)):
     
     address = _address(http)
     account = f"{address} {request.email.casefold()}"
-    # before the password is looked at, so a refusal says nothing about it
-    if login_failures.full(account) or address_failures.full(address):
+    # Before the password is looked at, so a refusal says nothing about it. Counted as failed
+    # until it turns out right: several at the same moment could all pass a mere look.
+    if not login_failures.take(account):
+        raise TooManyAttempts(login_failures.seconds)
+    if not address_failures.take(address):
+        login_failures.give_back(account)
         raise TooManyAttempts(login_failures.seconds)
 
     repo = UserRepository(db)
@@ -111,11 +114,10 @@ def login(request: LoginRequest, http: Request, db: Session = Depends(get_db)):
     
     hashed = user.hashed_password if user else _UNKNOWN_USER_HASH
     if not verify_password(request.password, hashed) or not user or not user.is_active:
-        login_failures.add(account)
-        address_failures.add(address)
         raise InvalidCredentials()
 
     login_failures.forget(account)
+    address_failures.give_back(address)
     return token_response(user)
 
 

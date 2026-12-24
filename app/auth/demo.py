@@ -82,8 +82,9 @@ class DemoSignIn(BaseModel):
 @router.get("/people", response_model=DemoPeople)
 def people(db: Session = Depends(get_db)):
     """The demo accounts that can be signed in to."""
-    repo, called = UserRepository(db), labels(db)
-    users = (repo.find_by_email(email) for email in EMAILS)
+    repo = UserRepository(db)
+    users = [repo.find_by_email(email) for email in EMAILS]
+    called = labels(db)
     return DemoPeople(items=[
         DemoPerson(email=u.email, name=called[u.id], role=u.role.value)
         for u in users if u is not None and u.is_active])

@@ -24,7 +24,15 @@ const Person: React.FC<PersonProps> = ({ label, id, email, user, holds }) => (
       {shortName(email)}
       {id === user.id && ' (you)'}
     </p>
-    <p className="text-sm wrap-anywhere">{email}</p>
+    {/* On a phone the line breaks before the @; the text stays as it is. */}
+    <p className="text-sm wrap-anywhere">
+      {email && (
+        <>
+          {email.split('@')[0]}
+          <wbr />@{email.split('@')[1]}
+        </>
+      )}
+    </p>
   </div>
 )
 

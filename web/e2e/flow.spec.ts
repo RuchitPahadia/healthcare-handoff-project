@@ -173,3 +173,39 @@ test('a handoff can be escalated and returned on a phone', async ({ page, contex
   await expect(page.getByText('Reason: Glucose is falling')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Resolve escalation' })).toBeVisible()
 })
+
+/** Press Tab until the focus is on this control. */
+async function tabTo(page: Page, name: string) {
+  for (let presses = 0; presses < 80; presses++) {
+    await page.keyboard.press('Tab')
+    const focused = page.locator(':focus')
+    if ((await focused.count()) && (await focused.innerText()).trim() === name) return
+  }
+  throw new Error(`Tab never reached "${name}"`)
+}
+
+test('a draft is sent, and a check overridden, with the keyboard alone', async ({
+  page,
+  context,
+}) => {
+  const { DRAFT } = await demoHandoffs(app)
+  await app.signIn(context, 'doctor1')
+  await page.goto(`${app.url}/handoffs/${DRAFT.id}`)
+  await expect(page.getByRole('button', { name: 'Send for review' })).toBeEnabled()
+  await tabTo(page, 'Send for review')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Takes over next')).toBeVisible()
+
+  await app.signIn(context, 'doctor2')
+  await page.goto(`${app.url}/handoffs/${DRAFT.id}`)
+  await tabTo(page, 'Start the check')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('fieldset')).toBeVisible()
+  await tabTo(page, 'Emergency override')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog').getByRole('textbox')).toBeFocused()
+  await page.keyboard.type('Called to an emergency')
+  await tabTo(page, 'Override and accept')
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Responsible now, by emergency override')).toBeVisible()
+})

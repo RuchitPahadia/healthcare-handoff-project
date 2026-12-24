@@ -137,13 +137,14 @@ def test_the_page_and_the_check_use_the_same_words(client, db_session):
     # a check asks for an owner only when little else is left, so the question is made directly
     view = handoff_view(db_session, db_session.get(Handoff, page["id"]))
     fact = next(f for f in rc.askable_facts(view) if f.kind == rc.PENDING_TEST)
-    prompt, right, wrong = rc._draft(view, fact, "owner", Random(1), rc._blob(view), timezone.utc)
+    question = rc._build(view, fact, "owner", Random(1), rc._blob(view))
 
-    assert prompt.startswith("Who owns the pending test")
+    assert question.prompt.startswith("Who owns the pending test")
+    right = question.correct_text
     assert right == task["owner_name"] == page["created_by_name"] == "Meera Iyer (doctor)"
-    listed = {u["name"] for u in ok(ward.call("sender", "GET", "/users"))["items"]}
-    assert "Meera Iyer (nurse)" in listed
-    assert wrong and set(wrong) <= listed - {right}
+    # the receiver chooses among all accounts, where the names tell the two apart
+    listed = {u["id"]: u["name"] for u in ok(ward.call("sender", "GET", "/users"))["items"]}
+    assert listed[question.person_id] == right and "Meera Iyer (nurse)" in listed.values()
 
 
 def test_the_user_list_can_be_searched_by_name_or_address(client, db_session):

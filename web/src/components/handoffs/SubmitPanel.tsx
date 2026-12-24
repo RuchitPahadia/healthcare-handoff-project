@@ -1,7 +1,13 @@
 // What the readiness check found, and sending the draft.
 import React, { useState } from 'react'
 import type { Acknowledgement, Finding, HandoffItem, ReadinessCheck, Fact } from '../../types'
-import { fieldLabel, findingKey, findingTarget, findingText } from '../../utils/findings'
+import {
+  fieldLabel,
+  findingKey,
+  findingTarget,
+  findingText,
+  reasonKey,
+} from '../../utils/findings'
 import { focusHeading } from '../../utils/focus'
 import { Button } from '../common/Button'
 import { ErrorMessage } from '../common/ErrorMessage'
@@ -10,8 +16,12 @@ import { Note } from '../common/Note'
 
 const MIN_REASON = 5
 
-/** A check's findings, with the version and the facts they are about. */
-export type Findings = ReadinessCheck & { version: number; facts: Fact[] }
+/** A check's findings, with the version, the facts and the editor rows they are about. */
+export type Findings = ReadinessCheck & {
+  version: number
+  facts: Fact[]
+  rowKeys: Map<string, number>
+}
 
 const CONTROLS = 'input, select, textarea, button'
 
@@ -28,14 +38,35 @@ function goTo({ control, section }: { control: string; section: string }) {
 
 interface SummaryProps {
   findings: Findings | null
-  rowKeys: Map<string, number>
+  items: HandoffItem[]
   error: string
   onRetry: () => void
 }
 
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+
+/** The result in one line, for a screen reader. */
+function outcome(findings: Findings | null, error: string) {
+  if (error) return 'The draft could not be checked.'
+  if (!findings) return 'Checking the draft...'
+  const { blocks, warnings } = findings
+  if (!blocks.length && !warnings.length) return 'Nothing stops sending.'
+  return `${count(blocks.length, 'problem')}, ${count(warnings.length, 'warning')}.`
+}
+
 /** At the top of the draft: each finding leads to its field. */
-export const FindingsSummary: React.FC<SummaryProps> = ({ findings, rowKeys, error, onRetry }) => {
-  const list = (found: Finding[], facts: Fact[]) => (
+export const FindingsSummary: React.FC<SummaryProps> = (props) => (
+  <div>
+    {/* Always there, so that a new result is announced. */}
+    <p role="status" className="sr-only">
+      {outcome(props.findings, props.error)}
+    </p>
+    <SummaryBody {...props} />
+  </div>
+)
+
+const SummaryBody: React.FC<SummaryProps> = ({ findings, items, error, onRetry }) => {
+  const list = (found: Finding[], { facts, rowKeys }: Findings) => (
     <ul>
       {found.map((f) => (
         <li key={findingKey(f)}>
@@ -44,14 +75,12 @@ export const FindingsSummary: React.FC<SummaryProps> = ({ findings, rowKeys, err
             className="link min-h-11 text-left"
             onClick={() => goTo(findingTarget(f.field, facts, rowKeys))}
           >
-            {findingText(f)}
+            {fieldLabel(f.field, facts, items)}: {findingText(f)}
           </button>
         </li>
       ))}
     </ul>
   )
-  const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
-
   if (error) {
     return (
       <div className="space-y-2">
@@ -63,18 +92,18 @@ export const FindingsSummary: React.FC<SummaryProps> = ({ findings, rowKeys, err
     )
   }
   if (!findings) return <p className="text-muted">Checking the draft...</p>
-  const { blocks, warnings, facts } = findings
+  const { blocks, warnings } = findings
   if (!blocks.length && !warnings.length) return <p>Nothing stops sending.</p>
   return (
     <div className="space-y-3">
       {blocks.length > 0 && (
         <Note kind="stop" title={`Fix ${count(blocks.length, 'problem')} before sending`}>
-          {list(blocks, facts)}
+          {list(blocks, findings)}
         </Note>
       )}
       {warnings.length > 0 && (
         <Note kind="warn" title={`Check ${count(warnings.length, 'warning')}`}>
-          {list(warnings, facts)}
+          {list(warnings, findings)}
         </Note>
       )}
     </div>
@@ -83,7 +112,6 @@ export const FindingsSummary: React.FC<SummaryProps> = ({ findings, rowKeys, err
 
 interface SubmitPanelProps {
   findings: Findings | null
-  rowKeys: Map<string, number>
   items: HandoffItem[]
   /** Why the draft cannot be sent now, in words, or ''. */
   blocked: string
@@ -94,19 +122,18 @@ interface SubmitPanelProps {
 
 export const SubmitPanel: React.FC<SubmitPanelProps> = ({
   findings,
-  rowKeys,
   items,
   blocked,
   sending,
   onSubmit,
 }) => {
-  // Kept by code and place, so a reason survives a re-check and a fact's new id.
+  // Kept by code and field, so a reason survives a re-check and a fact's new id.
   const [reasons, setReasons] = useState<Record<string, string>>({})
   const [problem, setProblem] = useState('')
 
   const warnings = (findings?.warnings ?? []).map((w) => ({
     ...w,
-    key: `${w.code}|${findingTarget(w.field, findings!.facts, rowKeys).control}`,
+    key: reasonKey(w, findings!.rowKeys),
   }))
 
   const submit = async (e: React.FormEvent) => {

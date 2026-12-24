@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Handoff, HandoffEntry, HandoffItem, User } from '../src/types/index.ts'
+import type { Handoff, HandoffEntry, HandoffItem, HistoryEvent, User } from '../src/types/index.ts'
 import { acceptedByOverride, custodyView } from '../src/utils/custody.ts'
-import { historyOf } from '../src/utils/history.ts'
+import { historyText } from '../src/utils/history.ts'
 import { itemPermissions } from '../src/utils/permissions.ts'
 import { sickestFirst, splitLocked } from '../src/utils/worklist.ts'
 
@@ -72,24 +72,50 @@ test('the custody bar fills the half of whoever is responsible', () => {
 
 test('an override from before an escalation is not the present acceptance', () => {
   const handoff = {
-    created_at: '2026-12-24T08:00:00+00:00',
-    created_by_name: 'a',
-    assigned_to_name: 'b',
     accepted_at: '2026-12-24T10:00:00+00:00',
     override: { at: '2026-12-24T10:00:00+00:00' },
   } as Handoff
-  const texts = (h: Handoff) => historyOf(h).map((event) => event.text)
 
   assert.equal(acceptedByOverride(handoff), true)
-  assert.deepEqual(texts(handoff).slice(1), ['Accepted by b with the emergency override'])
-
   const again = { ...handoff, accepted_at: '2026-12-24T12:00:00+00:00' }
   assert.equal(acceptedByOverride(again), false)
-  assert.deepEqual(texts(again).slice(1), [
-    'Accepted by b with the emergency override',
-    'Accepted by b after passing the check',
-  ])
   assert.equal(acceptedByOverride({ ...handoff, accepted_at: null }), false)
+})
+
+test('each event of the history has its own words', () => {
+  const entry = (event: HistoryEvent, by: string | null = 'a', to: string | null = null) =>
+    historyText({ at: '2026-12-24T08:00:00Z', event, by_name: by, to_name: to })
+
+  assert.deepEqual(
+    (
+      [
+        'CREATED',
+        'SENT',
+        'RETURNED',
+        'CHECK_FAILED',
+        'CHECK_PASSED',
+        'ACCEPTED',
+        'ACCEPTED_BY_OVERRIDE',
+        'ESCALATED',
+        'ESCALATION_RESOLVED',
+        'COMPLETED',
+      ] as const
+    ).map((event) => entry(event)),
+    [
+      'Draft created by a',
+      'Sent by a',
+      'Returned to the sender by a',
+      'Check not passed by a',
+      'Check passed by a',
+      'Accepted by a after passing the check',
+      'Accepted by a with the emergency override',
+      'Escalated by a',
+      'Escalation resolved by a',
+      'Completed by a',
+    ],
+  )
+  assert.equal(entry('REASSIGNED', 'a', 'b'), 'Responsibility moved to b by a')
+  assert.equal(entry('ESCALATED', null), 'Escalated automatically')
 })
 
 test('during review only the receiver decides a task', () => {

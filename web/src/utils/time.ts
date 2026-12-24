@@ -1,5 +1,6 @@
 // Short, relative times for lists. The handoff page writes the full date
 // (formatDateTime), because the receiver check asks for it in those words.
+import type { MissedFacts } from '../types'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -69,4 +70,18 @@ export function ageText(birth: string | null, now: number): string {
   if (months < 0) return 'Age not recorded'
   if (months < 24) return months === 1 ? '1 month' : `${months} months`
   return `${Math.floor(months / 12)} years`
+}
+
+/** "1 second", "48 seconds", "2 min 5 s". */
+export function durationText(seconds: number): string {
+  if (seconds < 60) return seconds === 1 ? '1 second' : `${seconds} seconds`
+  const rest = seconds % 60
+  return `${Math.floor(seconds / 60)} min${rest ? ` ${rest} s` : ''}`
+}
+
+/** How long checks take, for the sender. No one and no handoff is named. */
+export function medianText({ checks, median_seconds: median }: MissedFacts['time']): string {
+  if (median === null) return 'No check has been answered to the end yet, so there is no time to show.'
+  const over = checks === 1 ? '1 check' : `${checks} checks`
+  return `Median time for a check: ${durationText(median)}, over ${over}.`
 }

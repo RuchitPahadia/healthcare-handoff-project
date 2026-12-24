@@ -378,6 +378,8 @@ export interface CheckAnswer {
 export interface MissedFacts {
   total_checks: number
   by_kind: { kind: string; field: string; asked: number; missed: number }[]
+  /** Checks answered to the end, and the median of their times. */
+  time: { checks: number; median_seconds: number | null }
 }
 
 export type HistoryEvent =
@@ -401,6 +403,8 @@ export interface HistoryEntry {
   by_name: string | null
   /** Who got the handoff, for a reassignment only. */
   to_name: string | null
+  /** How long a finished check took; null for every other entry. */
+  seconds: number | null
 }
 
 export interface History {

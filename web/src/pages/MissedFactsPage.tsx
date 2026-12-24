@@ -5,6 +5,7 @@ import { Layout } from '../components/common/Layout'
 import { PageHeading } from '../components/common/PageHeading'
 import { useResource } from '../hooks/useResource'
 import type { MissedFacts } from '../types'
+import { medianText } from '../utils/time'
 
 type Row = MissedFacts['by_kind'][number]
 
@@ -47,6 +48,7 @@ export const MissedFactsPage: React.FC = () => {
         </p>
         <ErrorMessage message={error} />
         {!data && isLoading && <p>Loading...</p>}
+        {data && <p>{medianText(data.time)}</p>}
         {data && data.by_kind.length === 0 && <p>No answered checks yet.</p>}
         {data && data.by_kind.length > 0 && (
           <div className="panel">

@@ -1,0 +1,279 @@
+"""The marking rules of Amendment 2, sentence by sentence."""
+
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from app.domain import check_pools as pools
+from app.domain import known_names as names
+from app.domain.answers import (
+    ALLERGY, MEDICATION, TEST, UNITS, askable_dose, askable_name, read_amount, same_dose,
+    same_name, same_time,
+)
+from experiments.benchmark import generator
+
+M, A, T = MEDICATION, ALLERGY, TEST
+INDIA = ZoneInfo("Asia/Kolkata")
+LONDON = ZoneInfo("Europe/London")
+
+
+def right(field, written, *entries):
+    for entered in entries:
+        assert same_name(field, written, entered), (written, entered)
+
+
+def wrong(field, written, *entries):
+    for entered in entries:
+        assert not same_name(field, written, entered), (written, entered)
+
+
+# ---------------------------------------------------------------- names
+
+def test_capitals_accents_spaces_hyphens_and_punctuation_do_not_matter():
+    right(M, "co-amoxiclav", "Co-Amoxiclav", "coamoxiclav", "co amoxiclav", "CO.AMOXICLAV.")
+    right(M, "paracetamol", "Paracétamol", "  paracetamol  ")
+    right(M, "Hartmann's solution", "hartmanns", "Hartmann’s")
+    right(A, "Kiwi fruit", "kiwifruit", "fruit kiwi")
+
+
+def test_another_name_counts_if_a_list_says_so():
+    right(M, "furosemide", "frusemide", "Lasix")
+    right(M, "salbutamol", "albuterol")
+    right(M, "piperacillin-tazobactam", "Tazocin", "pip-taz", "piperacillin/tazobactam")
+    right(A, "Aspirin", "acetylsalicylic acid")
+    right(T, "Full blood count", "FBC", "CBC")
+    right(T, "Repeat U&E", "urea and electrolytes", "U and E", "UE")
+    right(T, "Chest X-ray", "CXR", "chest xray")
+    wrong(T, "Repeat U&E", "sodium", "serum potassium")
+    wrong(M, "co-codamol", "paracetamol")
+    wrong(M, "lithium carbonate", "lithium citrate", "lithium")
+
+
+def test_a_class_does_not_count_for_a_drug_nor_the_other_way():
+    wrong(A, "Penicillin", "amoxicillin", "penicillin v")
+    wrong(A, "amoxicillin", "penicillin")
+    wrong(A, "Ibuprofen", "NSAID", "nsaids")
+    wrong(M, "soluble insulin", "insulin")
+    wrong(A, "amoxicillin (penicillin)", "penicillin")
+
+
+def test_one_wrong_letter_in_names_of_six_letters_or_more():
+    right(M, "furosemide", "furosemid", "furosemidde", "furosemyde", "furosmeide", "frusemid")
+    wrong(M, "furosemide", "furosemy", "forosemyde")
+    right(M, "senna", "Senna")
+    wrong(M, "senna", "sena", "sennaa")
+    right(A, "Latex", "latex")
+    wrong(A, "Latex", "latx")
+    wrong(T, "FBC", "FCB", "FB")
+    right(T, "Repeat haemoglobin", "haemoglobni")
+
+
+def test_one_wrong_letter_is_refused_for_another_known_name():
+    wrong(M, "prednisolone", "prednisone")
+    wrong(M, "vinblastine", "vincristine")
+    wrong(M, "vitamin K", "vitamin D", "vitamin C")
+    wrong(M, "vitamin B12", "vitamin B1", "vitamin B2")
+    wrong(M, "epinephrine", "ephedrine")
+    wrong(T, "Repeat LFT and INR", "TFT and INR", "tftinr")
+    wrong(T, "Repeat magnesium", "manganese sulfate")
+
+
+def test_every_word_is_needed_except_a_strength_or_a_form():
+    right(M, "sodium chloride 0.9%", "sodium chloride", "normal saline")
+    wrong(M, "sodium chloride 0.9%", "sodium", "chloride")
+    wrong(M, "soluble insulin", "soluble")
+    right(M, "calcium gluconate 10%", "calcium gluconate", "calcium gluconate 10 %")
+    right(M, "paracetamol", "paracetamol 1g", "paracetamol 500 mg tablets", "paracetamol500mg",
+          "paracetamol 250mg/5ml suspension")
+    right(M, "salbutamol inhaler", "salbutamol")
+    right(M, "vitamin B12", "Vitamin B12")
+    right(A, "Peanuts", "peanut", "peanut allergy")
+    right(A, "Sulfa drugs", "sulfa", "sulpha", "sulfonamides")
+    wrong(A, "Tree nuts", "nuts", "peanuts")
+    wrong(A, "Fish", "shellfish")
+    wrong(A, "Iodine contrast", "iodine")
+
+
+def test_a_bracket_is_another_name():
+    written = "phytomenadione (vitamin K)"
+    right(M, written, "phytomenadione", "vitamin K", written, "vitamin K (phytomenadione)")
+    right(M, "thiamine (Pabrinex)", "thiamine", "pabrinex", "thiamine pabrinex")
+    right(M, "paracetamol (500 mg)", "paracetamol")
+    wrong(M, "paracetamol (500 mg)", "500 mg")
+
+
+def test_a_second_name_in_brackets_is_not_a_second_guess():
+    wrong(M, "paracetamol", "morphine (paracetamol)", "paracetamol (morphine)",
+          "paracetamol or morphine")
+
+
+def test_word_order_does_not_matter():
+    right(M, "insulin glargine", "glargine insulin", "Lantus")
+    right(T, "FBC and liver function", "LFT, FBC", "liver function tests and full blood count")
+    right(T, "Repeat CRP and U&E", "urea and electrolytes and CRP", "U&E + CRP")
+    wrong(T, "Repeat CRP and U&E", "CRP", "U&E")
+
+
+def test_words_that_do_not_say_which_test_do_not_matter():
+    right(T, "Chase final blood culture report", "blood cultures", "blood culture result")
+    wrong(T, "Chase final blood culture report", "urine culture", "culture")
+    right(T, "12-lead ECG", "ECG", "EKG")
+    right(T, "Gentamicin level at 18:00", "gentamicin")
+    wrong(T, "Vancomycin trough level", "vancomycin", "gentamicin trough")
+    right(T, "Repeat arterial blood gas", "ABG")
+    wrong(T, "Repeat arterial blood gas", "VBG", "blood gas")
+
+
+def test_a_test_is_asked_by_name_only_with_one_to_three_words_left():
+    assert askable_name(T, "Repeat platelets and liver enzymes")
+    assert askable_name(T, "Repeat CRP and U&E")
+    assert not askable_name(T, "Chase repeat result")
+    assert not askable_name(T, "Speak to care home about baseline")
+    assert not same_name(T, "Chase repeat result", "result")
+
+
+def test_a_medicine_is_asked_by_name_only_with_one_to_three_words_left():
+    assert askable_name(M, "sodium chloride 0.9%")
+    assert not askable_name(M, "sodium chloride 0.9% with potassium chloride 20 mmol")
+    assert not askable_name(M, "500 mg tablets")
+    assert not askable_name("OTHER", "paracetamol")
+
+
+@pytest.mark.parametrize("entered", ["same", "x", "", "   ", "()", "?", "a" * 300, None, 5])
+def test_nonsense_is_simply_not_the_same(entered):
+    for field in (M, A, T):
+        assert not same_name(field, "furosemide", entered)
+
+
+# ---------------------------------------------------------------- doses
+
+def test_amounts():
+    assert [read_amount(t) for t in ("0.5", ".5", "1,000", "1 000", " 25 ")] == [
+        0.5, 0.5, 1000.0, 1000.0, 25.0]
+    for text in ("", "0", "0.0", "-1", "+1", "0,125", "1,5", "1.2.3", "1e3", "inf", "nan",
+                 "1,00,000", "5 mg", "9" * 400, None):
+        assert read_amount(text) is None, text
+
+
+def test_a_dose_is_one_number_and_one_known_unit():
+    for written in ("500 mg", "1.2 g", "500 micrograms", "10 units", "1,000 mg", "2 puffs",
+                    "1 tablet"):
+        assert askable_dose(written), written
+    for written in ("", "500", "mg", "2 pairs", "6 units/h", "5-10 mg", "1 L", "0 mg",
+                    "0,125 mg", "400 mg/80 mg", None):
+        assert not askable_dose(written), written
+
+
+def test_the_same_amount_after_conversion_between_g_mg_and_mcg():
+    assert same_dose("1 g", "1000", "mg")
+    assert same_dose("500 micrograms", "0.5", "mg")
+    assert same_dose("0.125 mg", "125", "mcg")
+    assert not same_dose("500 mg", "50", "mg")
+    assert not same_dose("500 mg", "5000", "mg")
+    assert not same_dose("0,125 mg", "125", "mg")
+    assert not same_dose("125 mg", "0,125", "mg")
+
+
+def test_other_units_must_be_the_same_unit():
+    assert same_dose("10 units", "10", "units")
+    assert not same_dose("10 units", "10", "ml")
+    assert not same_dose("10 ml", "10", "mg")
+    assert not same_dose("10 mg", "10", "kg")
+    assert not same_dose("10 mg", "10", "")
+    for unit in UNITS:
+        assert same_dose(f"2 {unit}", "2", unit)
+
+
+# ---------------------------------------------------------------- times
+
+def test_at_most_thirty_minutes_either_side():
+    due = datetime(2026, 12, 25, 4, 30, 45)  # 10:00 in India, shown without the seconds
+    for hour, minute in ((9, 30), (10, 0), (10, 30)):
+        assert same_time(due, datetime(2026, 12, 25, hour, minute), INDIA)
+    for hour, minute in ((9, 29), (10, 31), (4, 30)):
+        assert not same_time(due, datetime(2026, 12, 25, hour, minute), INDIA)
+    assert not same_time(due, datetime(2026, 12, 26, 10, 0), INDIA)
+
+
+def test_a_local_time_that_happens_twice_counts_either_way():
+    entered = datetime(2026, 10, 25, 1, 30)
+    assert same_time(datetime(2026, 10, 25, 0, 30), entered, LONDON)
+    assert same_time(datetime(2026, 10, 25, 1, 30), entered, LONDON)
+    assert not same_time(datetime(2026, 10, 25, 2, 30), entered, LONDON)
+
+
+def test_a_time_the_clock_skipped_has_one_reading():
+    entered = datetime(2026, 3, 29, 1, 30)
+    assert same_time(datetime(2026, 3, 29, 1, 30), entered, LONDON)
+    assert not same_time(datetime(2026, 3, 29, 0, 30), entered, LONDON)
+
+
+def test_times_never_raise():
+    assert not same_time(datetime.min, datetime.min, INDIA)
+    assert not same_time(datetime.max, datetime.max, ZoneInfo("America/New_York"))
+    assert not same_time(None, datetime.min, timezone.utc)
+    assert not same_time(datetime.min, None, timezone.utc)
+
+
+# ---------------------------------------------------------------- the lists
+
+def _key(name):
+    return name.casefold().replace("-", " ")
+
+
+def test_the_list_is_long_and_has_no_name_twice():
+    assert len({_key(n) for n in names.KNOWN_MEDICINES}) == len(names.KNOWN_MEDICINES) >= 450
+
+
+def test_no_name_is_in_two_groups():
+    for groups in (names.OTHER_NAMES + names.ALLERGEN_OTHER_NAMES, names.TEST_OTHER_NAMES):
+        every = [name for group in groups for name in set(group)]
+        assert len(every) == len(set(every))
+
+
+def test_every_medicine_of_the_pools_and_the_generator_is_known():
+    drugs = set(pools.DRUGS)
+    drugs |= {m["drug"] for s in generator.SCENARIOS for m in s["meds"]}
+    drugs |= {m["drug"] for group in generator.EXTRA_MEDS.values() for m in group}
+    for drug in drugs:
+        if " with " in drug:  # two medicines in one bag
+            continue
+        assert any(same_name(M, drug, known) for known in names.KNOWN_MEDICINES), drug
+
+
+def test_two_known_medicines_are_never_the_same():
+    groups = [{_key(n) for n in group} for group in names.OTHER_NAMES]
+    found = [(a, b) for a in names.KNOWN_MEDICINES for b in names.KNOWN_MEDICINES
+             if a != b and same_name(M, a, b)
+             and not any(_key(a) in g and _key(b) in g for g in groups)]
+    assert found == []
+
+
+# ---------------------------------------------------------------- properties
+
+FIELDS = st.sampled_from([M, A, T])
+
+
+@settings(deadline=None)
+@given(FIELDS, st.text(), st.text(), st.text())
+def test_nothing_raises(field, first, second, third):
+    askable_name(field, first)
+    same_name(field, first, second)
+    askable_dose(first)
+    read_amount(first)
+    same_dose(first, second, third)
+
+
+@settings(deadline=None)
+@given(FIELDS, st.one_of(st.text(), st.sampled_from(names.KNOWN_MEDICINES)))
+def test_a_name_equals_itself(field, name):
+    if askable_name(field, name):
+        assert same_name(field, name, name)
+
+
+@given(st.datetimes(), st.datetimes(), st.sampled_from([INDIA, LONDON, timezone.utc]))
+def test_any_two_times_can_be_compared(expected, entered, zone):
+    assert same_time(expected, entered, zone) in (True, False)

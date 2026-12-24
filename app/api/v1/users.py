@@ -18,7 +18,7 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 
 @router.get("", response_model=UserList)
-async def list_users(
+def list_users(
     q: str = Query("", max_length=255),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0, le=MAX_OFFSET),
@@ -39,7 +39,7 @@ async def list_users(
 
 
 @router.patch("/{user_id}", response_model=UserResponse)
-async def update_user(
+def update_user(
     user_id: str,
     request: UserPatch,
     db: Session = Depends(get_db),

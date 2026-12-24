@@ -28,10 +28,12 @@ from app.schemas.handoff import (
 from app.schemas.fact import stored_payload
 from app.services.handoff_service import HandoffService
 from app.services.escalation_service import EscalationService
-from app.exceptions import ResourceNotFound
+from app.exceptions import ResourceNotFound, VersionConflict
 from typing import Optional
 from datetime import datetime
 from app.times import utc_iso
+
+ESCALATE_ATTEMPTS = 5
 
 router = APIRouter(prefix="/handoffs", tags=["handoffs"])
 
@@ -42,7 +44,7 @@ router = APIRouter(prefix="/handoffs", tags=["handoffs"])
 
 
 @router.post("", response_model=HandoffResponse, status_code=status.HTTP_201_CREATED)
-async def create_handoff(
+def create_handoff(
     request: HandoffCreate,
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(require_role("doctor", "admin")),
@@ -77,7 +79,7 @@ async def create_handoff(
 
 
 @router.get("", response_model=HandoffList)
-async def list_handoffs(
+def list_handoffs(
     status_filter: Optional[HandoffStatusEnum] = Query(None, alias="status"),
     patient_id: Optional[str] = None,
     limit: int = Query(50, ge=1, le=100),
@@ -109,7 +111,7 @@ async def list_handoffs(
 
 
 @router.get("/{handoff_id}", response_model=HandoffResponse)
-async def get_handoff(
+def get_handoff(
     handoff_id: str,
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
@@ -125,7 +127,7 @@ async def get_handoff(
 
 
 @router.patch("/{handoff_id}", response_model=HandoffResponse)
-async def update_handoff(
+def update_handoff(
     handoff_id: str,
     request: HandoffPatch,
     db: Session = Depends(get_db),
@@ -153,7 +155,7 @@ async def update_handoff(
 
 
 @router.post("/{handoff_id}/readiness-check", response_model=ReadinessResponse)
-async def check_readiness(
+def check_readiness(
     handoff_id: str,
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
@@ -174,7 +176,7 @@ def _expected(request: Optional[VersionedRequest]) -> Optional[int]:
 
 
 @router.post("/{handoff_id}/submit", response_model=HandoffResponse)
-async def submit_handoff(
+def submit_handoff(
     handoff_id: str,
     request: Optional[SubmitRequest] = None,
     db: Session = Depends(get_db),
@@ -196,7 +198,7 @@ async def submit_handoff(
 
 
 @router.post("/{handoff_id}/accept", response_model=HandoffResponse)
-async def accept_handoff(
+def accept_handoff(
     handoff_id: str,
     request: Optional[AcceptRequest] = None,
     db: Session = Depends(get_db),
@@ -221,7 +223,7 @@ async def accept_handoff(
 
 
 @router.post("/{handoff_id}/return", response_model=HandoffResponse)
-async def return_handoff(
+def return_handoff(
     handoff_id: str,
     request: ReturnRequest,
     db: Session = Depends(get_db),
@@ -242,7 +244,7 @@ async def return_handoff(
 
 
 @router.post("/{handoff_id}/reassign", response_model=HandoffResponse)
-async def reassign_handoff(
+def reassign_handoff(
     handoff_id: str,
     request: ReassignRequest,
     db: Session = Depends(get_db),
@@ -263,7 +265,7 @@ async def reassign_handoff(
 
 
 @router.post("/{handoff_id}/resolve-escalation", response_model=HandoffResponse)
-async def resolve_escalation(
+def resolve_escalation(
     handoff_id: str,
     request: ResolveEscalationRequest,
     db: Session = Depends(get_db),
@@ -284,14 +286,26 @@ async def resolve_escalation(
 
 
 @router.post("/{handoff_id}/escalate", status_code=status.HTTP_200_OK)
-async def escalate_handoff(
+def escalate_handoff(
     handoff_id: str,
     request: EscalateRequest,
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ):
-    """Manually escalate a handoff."""
-    
+    """Manually escalate a handoff.
+
+    An escalation must not be lost to a write that got in first: unless the caller
+    named a version, the handoff is read again and the escalation tried again.
+    """
+    for attempt in range(ESCALATE_ATTEMPTS):
+        try:
+            return _escalate(db, handoff_id, request, current_user)
+        except VersionConflict:
+            if request.expected_version is not None or attempt == ESCALATE_ATTEMPTS - 1:
+                raise
+
+
+def _escalate(db: Session, handoff_id: str, request: EscalateRequest, current_user: CurrentUser):
     service = EscalationService(db)
     handoff_service = HandoffService(db)
     
@@ -322,7 +336,7 @@ async def escalate_handoff(
 
 
 @router.post("/{handoff_id}/complete", response_model=HandoffResponse)
-async def complete_handoff(
+def complete_handoff(
     handoff_id: str,
     request: Optional[VersionedRequest] = None,
     db: Session = Depends(get_db),

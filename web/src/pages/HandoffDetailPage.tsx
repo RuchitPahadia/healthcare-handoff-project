@@ -299,7 +299,7 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
           variant="danger"
           onCancel={close}
           onSubmit={(reason) =>
-            runInDialog('escalate', () => api.escalate(id, reason, version), 'Handoff escalated')
+            runInDialog('escalate', () => api.escalate(id, reason), 'Handoff escalated')
           }
         />
       </Modal>

@@ -18,7 +18,7 @@ router = APIRouter(tags=["checks"])
 
 
 @router.post("/handoffs/{handoff_id}/checks", response_model=CheckResponse)
-async def start_check(
+def start_check(
     handoff_id: str,
     request: Optional[CheckStartRequest] = None,
     db: Session = Depends(get_db),
@@ -33,7 +33,7 @@ async def start_check(
 
 
 @router.get("/checks/{check_id}", response_model=CheckResponse)
-async def get_check(
+def get_check(
     check_id: str,
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
@@ -42,7 +42,7 @@ async def get_check(
 
 
 @router.post("/checks/{check_id}/answers", response_model=AnswerResponse)
-async def answer_check(
+def answer_check(
     check_id: str,
     request: AnswerRequest,
     db: Session = Depends(get_db),
@@ -56,7 +56,7 @@ async def answer_check(
 
 
 @router.post("/checks/{check_id}/reopen", response_model=CheckResponse)
-async def reopen_check(
+def reopen_check(
     check_id: str,
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),

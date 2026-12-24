@@ -2,8 +2,8 @@
 
 from datetime import datetime, timedelta
 from typing import Optional
-from jose import JWTError, jwt
 import bcrypt
+import jwt
 from app.auth.passwords import MAX_PASSWORD_BYTES
 from app.config import settings
 from app.exceptions import Unauthorized
@@ -60,9 +60,9 @@ def decode_token(token: str) -> str:
             token,
             settings.secret_key,
             algorithms=[settings.jwt_algorithm],
-            options={"require_exp": True, "require_sub": True},
+            options={"require": ["exp", "sub"]},
         )
     # RecursionError: deeply nested JSON in a token nobody has verified yet
-    except (JWTError, RecursionError):
+    except (jwt.PyJWTError, RecursionError):
         raise Unauthorized("Invalid or expired token")
     return payload["sub"]

@@ -13,6 +13,7 @@ import os
 
 from app.config import settings
 from app.exceptions import BaseAPIException
+from app.limits import LimitInFlight
 from app.middleware import BodyLimit
 from app.auth.routes import router as auth_router
 from app.api.v1.patients import router as patients_router
@@ -44,7 +45,10 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json" if settings.docs_enabled else None,
     )
 
-    # added first, so inside CORS: a browser can then read the refusal
+    # added first, so innermost: a request refused by the others takes no place
+    app.add_middleware(LimitInFlight)
+
+    # inside CORS: a browser can then read the refusal
     app.add_middleware(BodyLimit, max_bytes=settings.max_body_bytes)
 
     # CORS middleware

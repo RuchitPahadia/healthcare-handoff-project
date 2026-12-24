@@ -52,7 +52,7 @@ DOCUMENTATION = ("/openapi.json", "/docs", "/redoc", "/docs/oauth2-redirect")
 
 def routes() -> set:
     found = set()
-    for route in app.routes:
+    for route in helpers.every_route(app.routes):
         assert isinstance(route, Route), f"a new kind of route, scan it too: {route!r}"
         # HEAD comes free with every GET of the documentation pages
         found |= {(method, route.path) for method in route.methods - {"HEAD"}}

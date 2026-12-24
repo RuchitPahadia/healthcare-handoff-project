@@ -38,7 +38,7 @@ class CurrentUser:
         return self.role in roles
 
 
-async def get_current_user(
+def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
     db: Session = Depends(get_db),
 ) -> CurrentUser:
@@ -61,7 +61,7 @@ async def get_current_user(
 def require_role(*allowed_roles: str):
     """Dependency to enforce role-based access control."""
 
-    async def role_checker(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+    def role_checker(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
         if not current_user.has_role(*allowed_roles):
             raise Forbidden(f"Requires one of: {', '.join(allowed_roles)}")
         return current_user

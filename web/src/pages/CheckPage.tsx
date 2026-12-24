@@ -163,6 +163,7 @@ const NameInput: React.FC<AnswerProps> = ({ draft, onChange, error, describedBy 
 const DoseInput: React.FC<AnswerProps> = ({ question, draft, onChange, error, describedBy }) => {
   const name = useId()
   const errorId = useId()
+  const unitMissing = !!error && !!draft.amount.trim() && !draft.unit
 
   return (
     <div className="space-y-4">
@@ -179,7 +180,7 @@ const DoseInput: React.FC<AnswerProps> = ({ question, draft, onChange, error, de
             type="text"
             inputMode="decimal"
             maxLength={20}
-            aria-invalid={error ? true : undefined}
+            aria-invalid={error && !unitMissing ? true : undefined}
             className="input-base text-lg"
             value={draft.amount}
             onChange={(e) => onChange({ amount: e.target.value })}
@@ -189,7 +190,7 @@ const DoseInput: React.FC<AnswerProps> = ({ question, draft, onChange, error, de
       <fieldset aria-describedby={error ? errorId : undefined}>
         <legend className="mb-1 font-semibold">Unit</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {question.units.map((unit) => (
+          {question.units.map((unit, index) => (
             <label
               key={unit}
               className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control border border-control bg-surface px-3 py-2 has-checked:border-accent has-checked:ring-1 has-checked:ring-accent has-checked:ring-inset"
@@ -199,6 +200,7 @@ const DoseInput: React.FC<AnswerProps> = ({ question, draft, onChange, error, de
                 name={name}
                 autoComplete="off"
                 className="size-5 shrink-0 accent-accent"
+                data-wanted={(unitMissing && !index) || undefined}
                 checked={draft.unit === unit}
                 onChange={() => onChange({ unit })}
               />
@@ -289,7 +291,12 @@ const QuestionForm: React.FC<{
   const type = question.answer_type
   const Typed = type === 'CHOICE' ? null : TYPED[type]
 
-  const focusInput = () => inputs.current?.querySelector<HTMLElement>('input, select')?.focus()
+  // The input that is wrong or missing, else the first one.
+  const focusInput = () => {
+    const box = inputs.current
+    const wrong = box?.querySelector<HTMLElement>('[data-wanted], [aria-invalid="true"]')
+    ;(wrong ?? box?.querySelector<HTMLElement>('input, select'))?.focus()
+  }
 
   // A typed question starts in its field. A list of options starts at the question.
   useEffect(() => {

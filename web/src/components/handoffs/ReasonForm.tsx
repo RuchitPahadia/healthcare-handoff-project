@@ -6,8 +6,9 @@ import { Field } from '../common/Field'
 
 interface ReasonFormProps {
   label: string
+  /** What will happen, in one or two sentences. */
+  intro?: string
   submitLabel: string
-  variant: 'danger' | 'primary'
   /** Resolves to the error to show, or '' on success. */
   onSubmit: (text: string) => Promise<string>
   onCancel: () => void
@@ -15,8 +16,8 @@ interface ReasonFormProps {
 
 export const ReasonForm: React.FC<ReasonFormProps> = ({
   label,
+  intro,
   submitLabel,
-  variant,
   onSubmit,
   onCancel,
 }) => {
@@ -42,6 +43,7 @@ export const ReasonForm: React.FC<ReasonFormProps> = ({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {intro && <p>{intro}</p>}
       <ErrorMessage message={error} />
       <Field label={`${label} *`}>
         {(props) => (
@@ -57,7 +59,7 @@ export const ReasonForm: React.FC<ReasonFormProps> = ({
         )}
       </Field>
       <div className="flex gap-2">
-        <Button type="submit" variant={variant} isLoading={isLoading} className="flex-1">
+        <Button type="submit" isLoading={isLoading} className="flex-1">
           {submitLabel}
         </Button>
         <Button variant="secondary" onClick={onCancel} disabled={isLoading}>

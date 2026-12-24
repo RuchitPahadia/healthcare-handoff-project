@@ -1,87 +1,99 @@
-import React, { useId, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
+import { useNow } from '../../hooks/useNow'
 import type { Decision, Handoff, HandoffItem, ItemStatus, User } from '../../types'
 import { formatDateTime, ITEM_STATUS_LABELS, ITEM_TYPE_LABELS } from '../../utils/format'
 import { itemPermissions } from '../../utils/permissions'
 import { Button } from '../common/Button'
 import { ErrorMessage } from '../common/ErrorMessage'
 import { Field } from '../common/Field'
+import { Due } from '../common/Tags'
 import { NoteForm } from './NoteForm'
 import { ReassignForm } from './ReassignForm'
 
 /** Run one write. Resolves to the error to show, or '' on success. */
 export type Run = (name: string, request: () => Promise<unknown>, success: string) => Promise<string>
 
-const DECISIONS: [Decision, string][] = [
-  ['ACCEPT', 'Accept'],
-  ['DECLINE', 'Decline'],
-  ['QUERY', 'Query (ask the sender)'],
-]
+/** Declining or asking needs a note, so these two open a form first. */
+const WITH_NOTE = {
+  QUERY: { button: 'Query', label: 'Your question to the owner', submit: 'Send the question' },
+  DECLINE: { button: 'Decline', label: 'Reason for declining', submit: 'Decline the task' },
+} as const
 
-const DecisionForm: React.FC<{
+const DecisionButtons: React.FC<{
   item: HandoffItem
   held: boolean
   disabled: boolean
   onSave: (decision: Decision, note?: string) => Promise<string>
 }> = ({ item, held, disabled, onSave }) => {
-  const name = useId()
-  // Nothing is chosen unless the user has already recorded a decision.
-  const [decision, setDecision] = useState<Decision | ''>(item.pending_decision ?? '')
-  const [note, setNote] = useState((item.pending_decision && item.transfer_note) || '')
+  const [asking, setAsking] = useState<keyof typeof WITH_NOTE | null>(null)
   const [error, setError] = useState('')
-  const needsNote = decision === 'DECLINE' || decision === 'QUERY'
+  const form = useRef<HTMLDivElement>(null)
+  const recorded = item.pending_decision
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!decision) return setError('Choose accept, decline or query.')
-    if (needsNote && !note.trim()) return setError('Declining or querying needs a note.')
+  useEffect(() => {
+    if (asking) form.current?.querySelector('textarea')?.focus()
+  }, [asking])
+
+  const accept = async () => {
+    setAsking(null)
     setError('')
-    setError(await onSave(decision, note.trim() || undefined))
+    setError(await onSave('ACCEPT'))
   }
 
+  const look = (decision: Decision) =>
+    recorded === decision ? 'border-accent! ring-1 ring-accent' : ''
+
   return (
-    <form onSubmit={submit} className="space-y-2" noValidate>
-      <fieldset>
-        <legend className="font-medium">Your decision on "{item.title}"</legend>
-        <div className="flex flex-wrap gap-4">
-          {DECISIONS.map(([value, label]) => (
-            <label key={value} className="flex items-center gap-2">
-              <input
-                type="radio"
-                name={name}
-                value={value}
-                checked={decision === value}
-                onChange={() => setDecision(value)}
-              />
-              {label}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <Field label={needsNote ? 'Note *' : 'Note (optional)'}>
-        {(props) => (
-          <textarea
-            {...props}
-            className="input-base"
-            rows={2}
-            maxLength={1000}
-            required={needsNote}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
+    <div className="space-y-3 print:hidden">
+      <div role="group" aria-label={`Your decision on "${item.title}"`} className="flex flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          className={`flex-1 sm:flex-none ${look('ACCEPT')}`}
+          aria-pressed={recorded === 'ACCEPT'}
+          disabled={disabled}
+          onClick={() => void accept()}
+        >
+          Accept
+        </Button>
+        {(['QUERY', 'DECLINE'] as const).map((decision) => (
+          <Button
+            key={decision}
+            variant="secondary"
+            className={`flex-1 sm:flex-none ${look(decision)}`}
+            aria-pressed={recorded === decision}
+            aria-expanded={asking === decision}
+            disabled={disabled}
+            onClick={() => setAsking(asking === decision ? null : decision)}
+          >
+            {WITH_NOTE[decision].button}
+          </Button>
+        ))}
+      </div>
+      {asking && (
+        <div ref={form} key={asking}>
+          <NoteForm
+            label={WITH_NOTE[asking].label}
+            submitLabel={WITH_NOTE[asking].submit}
+            variant="secondary"
+            disabled={disabled}
+            onSubmit={async (note) => {
+              const failure = await onSave(asking, note)
+              if (!failure) setAsking(null)
+              return failure
+            }}
           />
-        )}
-      </Field>
+        </div>
+      )}
       <ErrorMessage message={error} />
-      <Button type="submit" size="sm" disabled={disabled}>
-        {held ? 'Record decision' : 'Send decision'}
-      </Button>
       {held && (
-        <p className="text-sm text-gray-700">
-          A recorded decision takes effect when you accept the handoff. You can change it until
-          then.
+        <p className="text-sm text-muted">
+          {recorded
+            ? 'Recorded. It takes effect when you accept the handoff, and you can change it until then.'
+            : 'Your decision takes effect when you accept the handoff.'}
         </p>
       )}
-    </form>
+    </div>
   )
 }
 
@@ -94,11 +106,10 @@ interface TaskCardProps {
   nameOf: (userId: string) => string | null
   disabled: boolean
   run: Run
-  /** Given to the sender of a draft. */
-  onEdit?: () => void
   children?: React.ReactNode
 }
 
+/** One task, as a row of a list. */
 export const TaskCard: React.FC<TaskCardProps> = ({
   handoffId,
   status,
@@ -107,18 +118,18 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   nameOf,
   disabled,
   run,
-  onEdit,
   children,
 }) => {
+  const now = useNow()
   const can = itemPermissions(item, status, user)
   const person = (id: string) => (id === user.id ? 'you' : (nameOf(id) ?? 'another user'))
   const proposedTo = item.proposed_to ? person(item.proposed_to) : null
   const transfer = {
     NONE: null,
-    PROPOSED: proposedTo && `Proposed to ${proposedTo}; not yet taken`,
-    ACCEPTED: 'Taken on by the current owner',
-    DECLINED: 'Declined; it stays with the current owner',
-    QUERIED: `Queried${proposedTo ? ` by ${proposedTo}` : ''}; waiting for the owner to answer`,
+    PROPOSED: proposedTo && `Offered to ${proposedTo}, not yet taken`,
+    ACCEPTED: 'Taken on by the present owner',
+    DECLINED: 'Declined, so it stays with the present owner',
+    QUERIED: `${proposedTo ? `Queried by ${proposedTo}` : 'Queried'}, waiting for the owner to answer`,
   }[item.transfer_state]
   const act = (request: () => Promise<unknown>, success: string) => run('item', request, success)
   // The forms show their own errors; a select or a lone button has nowhere else to.
@@ -127,66 +138,71 @@ export const TaskCard: React.FC<TaskCardProps> = ({
     setError('')
     setError(await act(request, success))
   }
+  const open = item.status !== 'COMPLETED'
 
   return (
-    <li className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
-      {children}
-      <div>
-        <h3 className="font-medium">{item.title}</h3>
-        {item.description && <p className="mt-1 text-sm text-gray-700">{item.description}</p>}
-        <p className="mt-2 text-sm">
-          <span className="badge-info">{ITEM_TYPE_LABELS[item.item_type]}</span>{' '}
+    <li className="row space-y-3">
+      <div className="break-words">
+        <h3 className="text-base">{item.title}</h3>
+        {children}
+        {item.description && <p>{item.description}</p>}
+        <p className="text-sm">
+          {ITEM_TYPE_LABELS[item.item_type]}.{' '}
           {item.due_date ? `Due ${formatDateTime(item.due_date)}` : 'No due date'}. Progress:{' '}
           {ITEM_STATUS_LABELS[item.status]}.
         </p>
-        <p className="mt-1 text-sm font-semibold">
-          Current owner:{' '}
-          {item.owner_id === user.id ? `you (${user.email})` : (item.owner_email ?? 'Unknown')}
+        {/* The whole address: the receiver check asks for the owner in this form. */}
+        <p className="text-sm">
+          Owner:{' '}
+          <strong>
+            {item.owner_id === user.id ? `${user.email} (you)` : (item.owner_email ?? 'Unknown')}
+          </strong>
+          {transfer && `. ${transfer}.`}
         </p>
-        {transfer && <p className="text-sm">{transfer}.</p>}
+        {open && item.due_date && (
+          <p className="text-sm print:hidden">
+            <Due value={item.due_date} now={now} />
+          </p>
+        )}
         {item.transfer_note && <p className="text-sm">Note: {item.transfer_note}</p>}
         {item.reply_note && <p className="text-sm">Owner's answer: {item.reply_note}</p>}
       </div>
 
-      {onEdit && (
-        <Button variant="secondary" size="sm" disabled={disabled} onClick={onEdit}>
-          Edit task "{item.title}"
-        </Button>
-      )}
-
       {can.work && (
-        <Field label={`Progress of "${item.title}"`}>
-          {(props) => (
-            <select
-              {...props}
-              value={item.status}
-              disabled={disabled}
-              onChange={(e) =>
-                void actHere(
-                  () =>
-                    api.updateItemStatus(
-                      handoffId,
-                      item.id,
-                      e.target.value as ItemStatus,
-                      item.version,
-                    ),
-                  'Task updated',
-                )
-              }
-              className="input-base w-auto! text-sm"
-            >
-              {Object.entries(ITEM_STATUS_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        <div className="max-w-xs print:hidden">
+          <Field label={`Progress of "${item.title}"`}>
+            {(props) => (
+              <select
+                {...props}
+                value={item.status}
+                disabled={disabled}
+                onChange={(e) =>
+                  void actHere(
+                    () =>
+                      api.updateItemStatus(
+                        handoffId,
+                        item.id,
+                        e.target.value as ItemStatus,
+                        item.version,
+                      ),
+                    'Task updated',
+                  )
+                }
+                className="input-base"
+              >
+                {Object.entries(ITEM_STATUS_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </div>
       )}
 
       {can.decide && (
-        <DecisionForm
+        <DecisionButtons
           item={item}
           held={status === 'PENDING_REVIEW'}
           disabled={disabled}
@@ -197,37 +213,41 @@ export const TaskCard: React.FC<TaskCardProps> = ({
       )}
 
       {can.reply && (
-        <NoteForm
-          label={`Answer the query on "${item.title}"`}
-          submitLabel="Answer and propose again"
-          disabled={disabled}
-          onSubmit={(note) =>
-            act(() => api.replyItem(handoffId, item.id, note), 'Answer sent')
-          }
-        />
+        <div className="print:hidden">
+          <NoteForm
+            label={`Answer the query on "${item.title}"`}
+            submitLabel="Answer and offer again"
+            variant="secondary"
+            disabled={disabled}
+            onSubmit={(note) => act(() => api.replyItem(handoffId, item.id, note), 'Answer sent')}
+          />
+        </div>
       )}
 
       {can.propose && (
         <Button
           variant="secondary"
           size="sm"
+          className="print:hidden"
           disabled={disabled}
-          onClick={() => void actHere(() => api.proposeItem(handoffId, item.id), 'Task proposed')}
+          onClick={() => void actHere(() => api.proposeItem(handoffId, item.id), 'Task offered')}
         >
-          Propose "{item.title}" to the other party
+          Offer "{item.title}" to the other person
         </Button>
       )}
 
       <ErrorMessage message={error} />
 
       {can.reassign && (
-        <ReassignForm
-          label={`Reassign "${item.title}" (admin)`}
-          disabled={disabled}
-          onSubmit={(to, reason) =>
-            act(() => api.reassignItem(handoffId, item.id, to, reason), 'Task reassigned')
-          }
-        />
+        <div className="max-w-md print:hidden">
+          <ReassignForm
+            label={`Reassign "${item.title}" (admin)`}
+            disabled={disabled}
+            onSubmit={(to, reason) =>
+              act(() => api.reassignItem(handoffId, item.id, to, reason), 'Task reassigned')
+            }
+          />
+        </div>
       )}
     </li>
   )

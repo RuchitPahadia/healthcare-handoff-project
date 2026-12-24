@@ -15,6 +15,7 @@ export function handoffPermissions(handoff: Handoff, user: User) {
     sender,
     receiver,
     admin,
+    responsible: handoff.responsible_id === user.id,
     edit: sender && status === 'DRAFT',
     review: receiver && status === 'PENDING_REVIEW',
     override: receiver && (status === 'PENDING_REVIEW' || status === 'ESCALATED'),
@@ -27,6 +28,8 @@ export function handoffPermissions(handoff: Handoff, user: User) {
     reassign: admin && status !== 'COMPLETED',
   }
 }
+
+export type HandoffPermissions = ReturnType<typeof handoffPermissions>
 
 export function itemPermissions(item: HandoffItem, status: Handoff['status'] | null, user: User) {
   const owner = item.owner_id === user.id

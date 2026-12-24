@@ -1,43 +1,46 @@
 import React from 'react'
 import type { Handoff } from '../../types'
 import { formatDateTime } from '../../utils/format'
+import { Note } from '../common/Note'
 
-/** Why the handoff is where it is: returned to the sender, or escalated. */
+const SKIPPED: Record<string, string> = {
+  CHECK_REQUIRED: 'the receiver check was not passed',
+  UNDECIDED_TASKS: 'some tasks were not decided',
+  ESCALATION_OPEN: 'an escalation was open',
+}
+
+/** Why the handoff is where it is: returned, escalated, or accepted without the check. */
 export const HandoffNotices: React.FC<{ handoff: Handoff }> = ({ handoff }) => {
-  const { returned, escalation } = handoff
+  const { returned, escalation, override } = handoff
 
   return (
     <>
-      {returned && (
-        <section
-          aria-labelledby="returned-title"
-          className="rounded-lg border-2 border-yellow-500 bg-yellow-50 p-4"
-        >
-          <h2 id="returned-title" className="font-semibold">
-            Returned to the sender
-          </h2>
-          <p className="whitespace-pre-line break-words">Reason: {returned.reason}</p>
-          <p className="text-sm">
-            {returned.by_email ?? 'Unknown'}, {formatDateTime(returned.at)}
-          </p>
-        </section>
-      )}
       {escalation && (
-        <section
-          aria-labelledby="escalation-title"
-          className="rounded-lg border-2 border-red-400 bg-red-50 p-4 text-red-900"
-        >
-          <h2 id="escalation-title" className="font-semibold">
-            Escalated
-          </h2>
-          <p className="whitespace-pre-line break-words">Reason: {escalation.reason}</p>
-          {escalation.action_taken && (
-            <p className="break-words">Action taken: {escalation.action_taken}</p>
-          )}
+        <Note kind="stop" title="Escalated">
+          <p className="whitespace-pre-line">Reason: {escalation.reason}</p>
+          {escalation.action_taken && <p>Action taken: {escalation.action_taken}</p>}
           <p className="text-sm">
             {escalation.by_email ?? 'Raised automatically'}, {formatDateTime(escalation.at)}
           </p>
-        </section>
+        </Note>
+      )}
+      {returned && (
+        <Note kind="warn" title="Returned to the sender">
+          <p className="whitespace-pre-line">Reason: {returned.reason}</p>
+          <p className="text-sm">
+            {returned.by_email ?? 'Unknown'}, {formatDateTime(returned.at)}
+          </p>
+        </Note>
+      )}
+      {override && (
+        <Note kind="over" title="Accepted by emergency override">
+          <p>
+            {formatDateTime(override.at)}. Reason: {override.reason}
+          </p>
+          <p>
+            Skipped: {override.skipped.map((code) => SKIPPED[code] ?? code).join('; ') || 'nothing'}.
+          </p>
+        </Note>
       )}
     </>
   )

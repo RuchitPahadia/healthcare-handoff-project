@@ -1,32 +1,36 @@
 import React, { useCallback, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
+import { Printer } from 'lucide-react'
+import { useParams } from 'react-router-dom'
 import { api, leaveForCheck } from '../api/client'
 import { errorMessage } from '../api/errors'
 import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Layout } from '../components/common/Layout'
 import { Modal } from '../components/common/Modal'
-import { PageHeading } from '../components/common/PageHeading'
+import { Status } from '../components/common/Tags'
+import { CustodyBar } from '../components/handoffs/CustodyBar'
 import { HandoffContent } from '../components/handoffs/HandoffContent'
 import { HandoffNotices } from '../components/handoffs/HandoffNotices'
 import { ItemForm } from '../components/handoffs/ItemForm'
-import { OverrideForm } from '../components/handoffs/OverrideForm'
+import { OverrideButton } from '../components/handoffs/OverrideButton'
+import { PatientLine } from '../components/handoffs/PatientLine'
 import { ReasonForm } from '../components/handoffs/ReasonForm'
-import { NoteForm } from '../components/handoffs/NoteForm'
 import { ReassignForm } from '../components/handoffs/ReassignForm'
-import { ReceiverPanel } from '../components/handoffs/ReceiverPanel'
-import { SafetyRecord } from '../components/handoffs/SafetyRecord'
-import { SubmitPanel } from '../components/handoffs/SubmitPanel'
+import { ReceiverSteps } from '../components/handoffs/ReceiverSteps'
 import { TaskCard } from '../components/handoffs/TaskCard'
 import { useAuth } from '../hooks/useAuth'
+import { useNow } from '../hooks/useNow'
 import { useResource } from '../hooks/useResource'
 import { useRun } from '../hooks/useRun'
-import type { HandoffItem, User } from '../types'
-import { STATUS_BADGES, STATUS_LABELS } from '../utils/format'
-import { handoffPermissions } from '../utils/permissions'
+import type { Handoff, User } from '../types'
+import { formatDateTime } from '../utils/format'
+import { shortName } from '../utils/people'
+import { handoffPermissions, type HandoffPermissions } from '../utils/permissions'
+import { DraftPage } from './DraftPage'
 
-type Dialog = 'item' | 'escalate' | 'resolve' | null
+type Dialog = 'item' | 'return' | 'escalate' | 'resolve' | null
+
+const BACK = { to: '/handoffs', label: 'Handoffs' }
 
 export const HandoffDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
@@ -35,24 +39,30 @@ export const HandoffDetailPage: React.FC = () => {
   return <HandoffDetail key={id} id={id!} user={user!} />
 }
 
-const Back = () => (
-  <Link to="/handoffs" className="mb-6 inline-flex items-center gap-2 text-blue-700">
-    <ArrowLeft size={20} aria-hidden="true" /> Back to handoffs
-  </Link>
-)
+/** What the page's one filled button does now, if anything. */
+interface MainAction {
+  label: string
+  run: () => void
+  /** Why it cannot be pressed yet. */
+  blocked?: string
+  describedBy?: string
+}
 
 const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
-  const loadHandoff = useCallback(() => api.getHandoff(id), [id])
-  const loadItems = useCallback(() => api.listItems(id), [id])
-  const handoffResource = useResource(loadHandoff)
-  const itemsResource = useResource(loadItems)
-  const navigate = useNavigate()
+  // One after the other: the server's small database does not like many requests at once.
+  const load = useCallback(async () => {
+    const handoff = await api.getHandoff(id)
+    try {
+      return { handoff, items: (await api.listItems(id)).items, itemsError: '' }
+    } catch (failure) {
+      return { handoff, items: undefined, itemsError: errorMessage(failure) }
+    }
+  }, [id])
+  const { data, error: loadError, isLoading, reload } = useResource(load)
   const [dialog, setDialog] = useState<Dialog>(null)
-  const [editing, setEditing] = useState<HandoffItem | null>(null)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState('')
 
-  const reload = () => Promise.all([handoffResource.reload(), itemsResource.reload()])
   // A refusal may name tasks: read their titles afresh.
   const explain = async (failure: unknown) => {
     const fresh = await api.listItems(id).catch(() => null)
@@ -83,33 +93,30 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
     }
   }
 
-  const handoff = handoffResource.data
-  if (!handoff) {
+  if (!data) {
     return (
-      <Layout>
-        <Back />
-        {handoffResource.isLoading ? (
-          <p className="text-center text-gray-600">Loading...</p>
-        ) : (
-          <ErrorMessage message={handoffResource.error} />
-        )}
+      <Layout title="Handoff" back={BACK}>
+        {isLoading ? <p className="text-muted">Loading...</p> : <ErrorMessage message={loadError} />}
       </Layout>
     )
   }
 
+  const { handoff, items, itemsError } = data
   const can = handoffPermissions(handoff, user)
-  const version = handoff.version
-  const items = itemsResource.data?.items
-  const close = () => {
-    setDialog(null)
-    setEditing(null)
+  if (can.edit) {
+    return (
+      <DraftPage
+        handoff={handoff}
+        items={items}
+        itemsError={itemsError}
+        user={user}
+        reload={reload}
+      />
+    )
   }
 
-  const names = new Map([
-    [handoff.created_by, handoff.created_by_email],
-    [handoff.assigned_to, handoff.assigned_to_email],
-    [handoff.responsible_id, handoff.responsible_email],
-  ])
+  const { version } = handoff
+  const close = () => setDialog(null)
 
   /** For forms in a dialog: close it on success, otherwise hand back the error. */
   const runInDialog = async (name: string, request: () => Promise<unknown>, success: string) => {
@@ -118,185 +125,254 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
     return failure
   }
 
+  const names = new Map([
+    [handoff.created_by, handoff.created_by_email],
+    [handoff.assigned_to, handoff.assigned_to_email],
+    [handoff.responsible_id, handoff.responsible_email],
+  ])
+  const offered = (items ?? []).filter((i) => i.proposed_to === user.id)
+  const undecided = offered.filter((i) => i.transfer_state === 'PROPOSED' && !i.pending_decision)
+  // Read out by the message at the bottom of the screen.
+  const taken = `You are now responsible for ${handoff.patient_name ?? 'this patient'}`
+
+  let main: MainAction | null = null
+  if (can.review && items) {
+    if (handoff.check.passed) {
+      main = {
+        label: 'Accept handoff',
+        run: () => void act('accept', () => api.accept(id, version), taken),
+        blocked: undecided.length ? `Decide ${undecided.length} task(s) first.` : undefined,
+      }
+    } else if (handoff.check.open_check_id) {
+      const checkId = handoff.check.open_check_id
+      main = { label: 'Continue your check', run: () => leaveForCheck(checkId) }
+    } else if (handoff.check.attempts_left > 0) {
+      main = {
+        label: 'Start the check',
+        run: () => void startCheck(),
+        describedBy: 'check-explain',
+      }
+    }
+  } else if (can.complete) {
+    main = {
+      label: 'Complete handoff',
+      run: () => void act('complete', () => api.complete(id, version), 'Handoff completed'),
+    }
+  } else if (can.resolve) {
+    main = { label: 'Resolve escalation', run: () => setDialog('resolve') }
+  }
+
+  const mainButton = main && (
+    <Button
+      className="w-full"
+      disabled={!!busy || !!main.blocked}
+      aria-describedby={main.blocked ? 'main-blocked' : main.describedBy}
+      onClick={main.run}
+    >
+      {main.label}
+    </Button>
+  )
+  const overrideButton = can.override && (
+    <OverrideButton
+      disabled={!!busy}
+      className="w-full"
+      onSubmit={(reason) =>
+        run(
+          'override',
+          () => api.override(id, reason, version),
+          `${taken}, by emergency override`,
+        )
+      }
+    />
+  )
+  const mayPrint = printAllowed(handoff, can)
+
   return (
-    <Layout>
-      <Back />
-      <div className="space-y-6">
-        <ErrorMessage message={error} />
-        <ErrorMessage message={handoffResource.error} quiet />
-
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-white p-6 shadow">
-          <PageHeading className="text-2xl font-bold">
-            {handoff.patient_name ?? 'Patient handoff'}
-          </PageHeading>
-          <p>
-            Status:{' '}
-            <span className={STATUS_BADGES[handoff.status]}>{STATUS_LABELS[handoff.status]}</span>
-          </p>
+    <Layout
+      title="Handoff"
+      back={BACK}
+      banner={
+        <div className={mayPrint ? '' : 'print:hidden'}>
+          <PatientLine handoff={handoff} />
         </div>
+      }
+      actionBar={
+        (mainButton || overrideButton) && (
+          <div className="flex flex-col gap-2 min-[26rem]:flex-row-reverse">
+            {mainButton}
+            {overrideButton}
+          </div>
+        )
+      }
+    >
+      {!mayPrint && (
+        <p className="hidden print:block">Printing is possible after you have accepted this handoff.</p>
+      )}
+      <div className={`space-y-5 ${mayPrint ? '' : 'print:hidden'}`}>
+        <PrintedBy email={user.email} />
+        <ErrorMessage message={error} />
+        <ErrorMessage message={loadError} quiet />
 
+        <CustodyBar handoff={handoff} user={user} />
         <HandoffNotices handoff={handoff} />
 
-        {can.edit && (
-          <Button
-            variant="secondary"
-            disabled={!!busy}
-            onClick={() => navigate(`/handoffs/${id}/edit`)}
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] print:block">
+          <HandoffContent
+            handoff={handoff}
+            items={items ?? []}
+            tasks={
+              <section
+                aria-labelledby="tasks-title"
+                className="border-t border-line py-5 last:pb-0 print:py-2"
+              >
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h2 id="tasks-title" className="text-lg">
+                    Tasks
+                  </h2>
+                  {can.addItem && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="print:hidden"
+                      disabled={!!busy}
+                      onClick={() => setDialog('item')}
+                    >
+                      Add task
+                    </Button>
+                  )}
+                </div>
+                <ErrorMessage message={itemsError} quiet />
+                {items?.length === 0 && <p className="text-muted">No tasks</p>}
+                <ul className="-mx-4 divide-y divide-line sm:-mx-1">
+                  {items?.map((item) => (
+                    <TaskCard
+                      key={item.id}
+                      handoffId={id}
+                      status={handoff.status}
+                      item={item}
+                      user={user}
+                      nameOf={(userId) => names.get(userId) ?? null}
+                      disabled={!!busy}
+                      run={run}
+                    />
+                  ))}
+                </ul>
+              </section>
+            }
+          />
+
+          <aside
+            aria-labelledby="side-title"
+            className="panel space-y-5 lg:sticky lg:top-24 print:hidden"
           >
-            Edit draft
-          </Button>
-        )}
-
-        {(can.sender || can.admin || handoff.override) && <SafetyRecord handoff={handoff} />}
-
-        <HandoffContent handoff={handoff} items={items ?? []} />
-
-        <section aria-labelledby="tasks-title" className="space-y-3 rounded-lg bg-white p-6 shadow">
-          <div className="flex items-center justify-between gap-2">
-            <h2 id="tasks-title" className="text-xl font-bold">
-              Tasks {items && `(${items.length})`}
+            <h2 id="side-title" className="text-lg">
+              {can.review ? 'Accept this handoff' : 'This handoff'}
             </h2>
-            {can.addItem && (
-              <Button size="sm" disabled={!!busy} onClick={() => setDialog('item')}>
-                Add task
+            {!can.review && <Status value={handoff.status} />}
+
+            {can.review && items && (
+              <ReceiverSteps
+                handoff={handoff}
+                offered={offered.length}
+                undecided={undecided.length}
+              />
+            )}
+            {!can.review && handoff.status === 'PENDING_REVIEW' && (
+              <p className="break-words">
+                Waiting for {shortName(handoff.assigned_to_email)} to accept it. Last changed{' '}
+                {formatDateTime(handoff.updated_at)}.
+              </p>
+            )}
+            {(can.sender || can.admin) && !can.review && <CheckRecord handoff={handoff} />}
+
+            {main && (
+              <div className="space-y-2">
+                <div className="hidden lg:block">{mainButton}</div>
+                {main.blocked && (
+                  <p id="main-blocked" className="text-sm">
+                    {main.blocked}
+                  </p>
+                )}
+              </div>
+            )}
+            {mayPrint && (
+              <Button variant="secondary" className="w-full" onClick={() => window.print()}>
+                <Printer size={20} aria-hidden="true" /> Print
               </Button>
             )}
-          </div>
-          <ErrorMessage message={itemsResource.error} quiet />
-          {!items && itemsResource.isLoading && <p>Loading tasks...</p>}
-          {items?.length === 0 && <p className="text-gray-600">No tasks yet</p>}
-          <ul className="space-y-3">
-            {items?.map((item) => (
-              <TaskCard
-                key={item.id}
-                handoffId={id}
-                status={handoff.status}
-                item={item}
-                user={user}
-                nameOf={(userId) => names.get(userId) ?? null}
-                disabled={!!busy}
-                run={run}
-                onEdit={can.edit ? () => setEditing(item) : undefined}
-              />
-            ))}
-          </ul>
-        </section>
+            {/* Apart from the main button, so that it is not pressed by mistake. */}
+            {overrideButton && <div className="hidden pt-4 lg:block">{overrideButton}</div>}
 
-        {can.edit && items && (
-          <SubmitPanel
-            handoff={handoff}
-            items={items}
-            disabled={!!busy}
-            onSubmit={(acknowledgements, at) =>
-              run('submit', () => api.submit(id, acknowledgements, at), 'Submitted for review')
-            }
-          />
-        )}
-
-        {can.review && items && (
-          <ReceiverPanel
-            handoff={handoff}
-            items={items}
-            user={user}
-            disabled={!!busy}
-            onStartCheck={() => void startCheck()}
-            onAccept={() => void act('accept', () => api.accept(id, version), 'Handoff accepted')}
-          />
-        )}
-
-        {can.returnToSender && (
-          <section aria-labelledby="return-title" className="rounded-lg bg-white p-6 shadow">
-            <h2 id="return-title" className="mb-2 text-lg font-bold">
-              Return to sender
-            </h2>
-            <p className="mb-3">
-              Sends the handoff back to a draft so that the sender can change it. Recorded
-              decisions and any check are discarded.
-            </p>
-            <NoteForm
-              label="Reason for returning"
-              submitLabel="Return to sender"
-              variant="secondary"
-              maxLength={255}
-              disabled={!!busy}
-              onSubmit={(reason) =>
-                run('return', () => api.returnToSender(id, reason), 'Handoff returned')
-              }
-            />
-          </section>
-        )}
-
-        {can.reassign && (
-          <ReassignForm
-            label="Reassign responsibility and that person's open tasks (admin)"
-            disabled={!!busy}
-            onSubmit={(to, reason) =>
-              run('reassign', () => api.reassignHandoff(id, to, reason), 'Handoff reassigned')
-            }
-          />
-        )}
-
-        {can.override && (
-          <OverrideForm
-            disabled={!!busy}
-            onSubmit={(reason) =>
-              run('override', () => api.override(id, reason, version), 'Accepted by override')
-            }
-          />
-        )}
-
-        <div className="flex flex-wrap gap-3">
-          {can.complete && (
-            <Button
-              variant="success"
-              isLoading={busy === 'complete'}
-              disabled={!!busy}
-              onClick={() => act('complete', () => api.complete(id, version), 'Handoff completed')}
-            >
-              Complete handoff
-            </Button>
-          )}
-          {can.resolve && (
-            <Button disabled={!!busy} onClick={() => setDialog('resolve')}>
-              Resolve escalation
-            </Button>
-          )}
-          {can.escalate && (
-            <Button variant="danger" disabled={!!busy} onClick={() => setDialog('escalate')}>
-              Escalate
-            </Button>
-          )}
+            {(can.returnToSender || can.escalate || can.reassign) && (
+              <details>
+                <summary className="flex min-h-11 items-center font-semibold text-accent">
+                  Other actions
+                </summary>
+                <div className="space-y-2 pt-1">
+                  {can.returnToSender && (
+                    <Button
+                      variant="secondary"
+                      className="w-full"
+                      disabled={!!busy}
+                      onClick={() => setDialog('return')}
+                    >
+                      Return to sender
+                    </Button>
+                  )}
+                  {can.escalate && (
+                    <Button
+                      variant="secondary"
+                      className="w-full"
+                      disabled={!!busy}
+                      onClick={() => setDialog('escalate')}
+                    >
+                      Escalate
+                    </Button>
+                  )}
+                  {can.reassign && (
+                    <ReassignForm
+                      label="Reassign to someone else (admin)"
+                      disabled={!!busy}
+                      onSubmit={(to, reason) =>
+                        run(
+                          'reassign',
+                          () => api.reassignHandoff(id, to, reason),
+                          'Responsibility and open tasks reassigned',
+                        )
+                      }
+                    />
+                  )}
+                </div>
+              </details>
+            )}
+          </aside>
         </div>
+        <p className="hidden text-sm print:block">Synthetic data. Research prototype, not for clinical use.</p>
       </div>
 
-      <Modal isOpen={dialog === 'item'} onClose={close} title="Add Task">
+      <Modal isOpen={dialog === 'item'} onClose={close} title="Add task">
         <ItemForm
           onCancel={close}
           onAdd={(item) => runInDialog('item', () => api.addItem(id, item), 'Task added')}
         />
       </Modal>
 
-      <Modal isOpen={!!editing} onClose={close} title="Edit Task">
-        {editing && (
-          <ItemForm
-            item={editing}
-            onCancel={close}
-            onSave={(changes) =>
-              runInDialog(
-                'edit',
-                () => api.editItem(id, editing.id, changes, editing.version),
-                'Task corrected',
-              )
-            }
-          />
-        )}
+      <Modal isOpen={dialog === 'return'} onClose={close} title="Return to sender">
+        <ReasonForm
+          label="Reason for returning"
+          intro="The handoff becomes a draft again, so that the sender can change it. Recorded decisions and any check are discarded."
+          submitLabel="Return to sender"
+          onCancel={close}
+          onSubmit={(reason) =>
+            runInDialog('return', () => api.returnToSender(id, reason), 'Handoff returned')
+          }
+        />
       </Modal>
 
-      <Modal isOpen={dialog === 'escalate'} onClose={close} title="Escalate Handoff">
+      <Modal isOpen={dialog === 'escalate'} onClose={close} title="Escalate handoff">
         <ReasonForm
           label="Reason"
           submitLabel="Escalate"
-          variant="danger"
           onCancel={close}
           onSubmit={(reason) =>
             runInDialog('escalate', () => api.escalate(id, reason, version), 'Handoff escalated')
@@ -304,11 +380,10 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
         />
       </Modal>
 
-      <Modal isOpen={dialog === 'resolve'} onClose={close} title="Resolve Escalation">
+      <Modal isOpen={dialog === 'resolve'} onClose={close} title="Resolve escalation">
         <ReasonForm
           label="Action taken"
           submitLabel="Resolve"
-          variant="primary"
           onCancel={close}
           onSubmit={(action) =>
             runInDialog(
@@ -322,3 +397,28 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
     </Layout>
   )
 }
+
+/** The receiver may print only what they have accepted: paper would defeat the check. */
+const printAllowed = (handoff: Handoff, can: HandoffPermissions) =>
+  can.receiver ? !!handoff.accepted_at : can.sender || can.admin || can.responsible
+
+const PrintedBy: React.FC<{ email: string }> = ({ email }) => {
+  const now = useNow()
+  return (
+    <p className="hidden text-sm print:block">
+      Printed {formatDateTime(new Date(now).toISOString())} by {email}
+    </p>
+  )
+}
+
+/** For the sender: checks that failed or were closed. */
+const CheckRecord: React.FC<{ handoff: Handoff }> = ({ handoff: { check } }) => (
+  <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1">
+    <dt>Failed checks</dt>
+    <dd className="font-semibold">{check.failed_count}</dd>
+    <dt>Checks closed before the end</dt>
+    <dd className="font-semibold">{check.void_count}</dd>
+    <dt>Passed for the current content</dt>
+    <dd className="font-semibold">{check.passed ? 'Yes' : 'No'}</dd>
+  </dl>
+)

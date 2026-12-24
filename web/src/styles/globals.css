@@ -184,8 +184,12 @@
     margin: 14mm;
   }
 
+  :root,
+  :root[data-text='large'] {
+    font-size: 10pt;
+  }
+
   body {
     background: none;
-    font-size: 11pt;
   }
 }

@@ -1,121 +1,198 @@
 import React from 'react'
+import { useNow } from '../../hooks/useNow'
 import type { Fact, Handoff, HandoffItem } from '../../types'
 import { fieldLabel } from '../../utils/findings'
 import {
+  ACTION_LABELS,
+  ALLERGY_SEVERITY_LABELS,
   ALLERGY_STATUS_LABELS,
   formatDateTime,
+  NOT_RECORDED,
   PRIORITY_LABELS,
   SEVERITY_LABELS,
 } from '../../utils/format'
+import { historyOf } from '../../utils/history'
+import { Due } from '../common/Tags'
 
-const join = (parts: (string | undefined)[]) => parts.filter(Boolean).join(', ')
+// The receiver check asks about this page. Labels and dates are written the way the
+// check writes them, and what the sender typed is shown unchanged.
 
-function factLine(fact: Fact): string {
-  switch (fact.kind) {
-    case 'MEDICATION': {
-      const { drug, action, dose, route, frequency, reason } = fact.payload
-      const what = join([`${action} ${drug}`, dose, route, frequency])
-      return reason ? `${what}. Reason: ${reason}` : what
-    }
-    case 'ALLERGY': {
-      const { substance, reaction, severity } = fact.payload
-      return join([
-        substance,
-        reaction && `reaction: ${reaction}`,
-        severity && `severity: ${severity.toLowerCase()}`,
-      ])
-    }
-    case 'CONTINGENCY':
-      return `If ${fact.payload.condition}: ${fact.payload.action}`
-  }
-}
-
-const Facts: React.FC<{ title: string; facts: Fact[]; empty: string }> = ({
+const Section: React.FC<{ id: string; title: string; children: React.ReactNode }> = ({
+  id,
   title,
-  facts,
-  empty,
+  children,
 }) => (
-  <div>
-    <h3 className="mb-1 font-semibold">{title}</h3>
-    {facts.length === 0 ? (
-      <p className="text-gray-600">{empty}</p>
-    ) : (
-      <ul className="list-disc space-y-1 pl-5">
-        {facts.map((fact) => (
-          <li key={fact.id}>{factLine(fact)}</li>
-        ))}
-      </ul>
-    )}
-  </div>
+  <section
+    id={id}
+    aria-labelledby={`${id}-title`}
+    className="border-line py-5 not-first:border-t first:pt-0 last:pb-0 print:py-2"
+  >
+    <h2 id={`${id}-title`} className="mb-2 text-lg">
+      {title}
+    </h2>
+    {children}
+  </section>
 )
 
-export const HandoffContent: React.FC<{ handoff: Handoff; items: HandoffItem[] }> = ({
-  handoff,
-  items,
-}) => {
-  const of = (kind: Fact['kind']) => handoff.facts.filter((f) => f.kind === kind)
-  const details = [
-    [
-      'Illness severity',
-      handoff.illness_severity ? SEVERITY_LABELS[handoff.illness_severity] : 'Not set',
-    ],
-    ['Allergy status', ALLERGY_STATUS_LABELS[handoff.allergy_status]],
-    ['Priority', PRIORITY_LABELS[handoff.priority]],
-    ['Follow-up due', formatDateTime(handoff.follow_up_deadline)],
-    ['From', handoff.created_by_email ?? 'Unknown'],
-    ['To', handoff.assigned_to_email ?? 'Unknown'],
-    ['Responsible now', handoff.responsible_email ?? 'Unknown'],
-    ['Accepted', formatDateTime(handoff.accepted_at)],
-    ['Completed', formatDateTime(handoff.completed_at)],
-  ]
+const None = () => <p className="text-muted">None listed</p>
+
+type Of<K extends Fact['kind']> = Extract<Fact, { kind: K }>
+
+const Allergy: React.FC<{ fact: Of<'ALLERGY'> }> = ({ fact: { payload } }) => (
+  <li>
+    <strong>{payload.substance}</strong>
+    {payload.reaction && `, reaction: ${payload.reaction}`}, severity:{' '}
+    {payload.severity ? ALLERGY_SEVERITY_LABELS[payload.severity] : NOT_RECORDED}
+  </li>
+)
+
+const Medication: React.FC<{ fact: Of<'MEDICATION'> }> = ({ fact: { payload } }) => (
+  <li className="grid gap-x-4 py-2 first:pt-0 last:pb-0 sm:grid-cols-[8rem_minmax(0,3fr)_minmax(0,2fr)]">
+    <strong>{ACTION_LABELS[payload.action]}</strong>
+    <span className="break-words">
+      <strong>{payload.drug}</strong>
+      {[payload.dose, payload.route, payload.frequency].filter(Boolean).map((part) => `, ${part}`)}
+    </span>
+    {payload.reason && <span className="break-words text-muted">Reason: {payload.reason}</span>}
+  </li>
+)
+
+const Contingency: React.FC<{ fact: Of<'CONTINGENCY'> }> = ({ fact: { payload } }) => (
+  <li className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-2 break-words first:pt-0 last:pb-0">
+    <strong>If</strong>
+    <span>{payload.condition}</span>
+    <strong>Then</strong>
+    <span>{payload.action}</span>
+  </li>
+)
+
+interface HandoffContentProps {
+  handoff: Handoff
+  items: HandoffItem[]
+  /** The tasks, shown between the plan and the notes. */
+  tasks: React.ReactNode
+}
+
+export const HandoffContent: React.FC<HandoffContentProps> = ({ handoff, items, tasks }) => {
+  const now = useNow()
+  const of = <K extends Fact['kind']>(kind: K) =>
+    handoff.facts.filter((f): f is Of<K> => f.kind === kind)
+  const allergies = of('ALLERGY')
+  const medications = of('MEDICATION')
+  const plans = of('CONTINGENCY')
   const notes = [
     ['Notes on pending tests', handoff.pending_tests],
     ['Notes on medication changes', handoff.medication_changes],
     ['Additional notes', handoff.additional_notes],
-  ]
+  ].filter(([, text]) => text)
+  const active = handoff.status !== 'COMPLETED'
 
   return (
-    <section aria-labelledby="content-title" className="space-y-4 rounded-lg bg-white p-6 shadow">
-      <h2 id="content-title" className="text-xl font-bold">
-        Handoff
-      </h2>
-      <dl className="grid gap-3 text-sm sm:grid-cols-2">
-        {details.map(([term, value]) => (
-          <div key={term}>
-            <dt className="text-gray-600">{term}</dt>
-            <dd className="font-semibold break-words">{value}</dd>
+    <div className="panel print:border-0 print:p-0">
+      <Section id="summary" title="Summary">
+        <p className="break-words whitespace-pre-line">{handoff.diagnosis_summary}</p>
+        <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3">
+          <div>
+            <dt className="text-sm text-muted">Follow-up deadline</dt>
+            <dd className="font-semibold">
+              {handoff.follow_up_deadline
+                ? formatDateTime(handoff.follow_up_deadline)
+                : NOT_RECORDED}
+            </dd>
+            {active && handoff.follow_up_deadline && (
+              <dd className="text-sm print:hidden">
+                <Due value={handoff.follow_up_deadline} now={now} />
+              </dd>
+            )}
           </div>
-        ))}
-      </dl>
-      <div>
-        <h3 className="mb-1 font-semibold">Diagnosis summary</h3>
-        <p className="whitespace-pre-line">{handoff.diagnosis_summary}</p>
-      </div>
-      <Facts title="Allergies" facts={of('ALLERGY')} empty="None listed" />
-      <Facts title="Medication changes" facts={of('MEDICATION')} empty="None listed" />
-      <Facts title="Contingency plans" facts={of('CONTINGENCY')} empty="None listed" />
-      {notes.map(
-        ([title, text]) =>
-          text && (
-            <div key={title}>
-              <h3 className="mb-1 font-semibold">{title}</h3>
-              <p className="whitespace-pre-line">{text}</p>
-            </div>
-          ),
+          <div>
+            <dt className="text-sm text-muted">Illness severity</dt>
+            <dd className="font-semibold">
+              {handoff.illness_severity ? SEVERITY_LABELS[handoff.illness_severity] : NOT_RECORDED}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-sm text-muted">Priority</dt>
+            <dd className="font-semibold">{PRIORITY_LABELS[handoff.priority]}</dd>
+          </div>
+        </dl>
+      </Section>
+
+      <Section id="allergies" title="Allergies">
+        <p>{ALLERGY_STATUS_LABELS[handoff.allergy_status]}</p>
+        {allergies.length > 0 && (
+          <ul className="mt-2 space-y-1 break-words">
+            {allergies.map((fact) => (
+              <Allergy key={fact.id} fact={fact} />
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section id="medications" title="Medication changes">
+        {medications.length === 0 ? (
+          <None />
+        ) : (
+          <ul className="divide-y divide-line">
+            {medications.map((fact) => (
+              <Medication key={fact.id} fact={fact} />
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section id="contingency" title="Contingency plan">
+        {plans.length === 0 ? (
+          <None />
+        ) : (
+          <ul className="divide-y divide-line">
+            {plans.map((fact) => (
+              <Contingency key={fact.id} fact={fact} />
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      {tasks}
+
+      {notes.length > 0 && (
+        <Section id="notes" title="Notes">
+          <dl className="space-y-3">
+            {notes.map(([title, text]) => (
+              <div key={title}>
+                <dt className="text-sm text-muted">{title}</dt>
+                <dd className="break-words whitespace-pre-line">{text}</dd>
+              </div>
+            ))}
+          </dl>
+        </Section>
       )}
+
       {handoff.acknowledged_warnings.length > 0 && (
-        <div>
-          <h3 className="mb-1 font-semibold">Warnings the sender submitted with</h3>
-          <ul className="list-disc space-y-1 pl-5 text-sm">
+        <Section id="warnings" title="Sent with these warnings">
+          <ul className="space-y-2 break-words">
             {handoff.acknowledged_warnings.map((w) => (
               <li key={`${w.code}|${w.field}`}>
                 <strong>{fieldLabel(w.field, handoff.facts, items)}</strong>
-                {` (${w.code.replace(/_/g, ' ').toLowerCase()}): ${w.reason}`}
+                {`, ${w.code.replace(/_/g, ' ').toLowerCase()}. The sender's reason: ${w.reason}`}
               </li>
             ))}
           </ul>
-        </div>
+        </Section>
       )}
-    </section>
+
+      <Section id="history" title="History">
+        <ol className="space-y-1">
+          {historyOf(handoff).map(({ at, text }) => (
+            <li key={`${at}${text}`} className="break-words">
+              <span className="text-muted">{formatDateTime(at)}</span> {text}
+            </li>
+          ))}
+        </ol>
+        <p className="mt-2 text-sm text-muted print:hidden">
+          Only the latest return and an escalation that is still open are listed.
+        </p>
+      </Section>
+    </div>
   )
 }

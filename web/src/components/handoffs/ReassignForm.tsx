@@ -19,11 +19,11 @@ export const ReassignForm: React.FC<ReassignFormProps> = ({ label, disabled, onS
 
   return (
     <div ref={place} className="space-y-2">
-      <Button variant="secondary" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button variant="secondary" className="w-full" aria-expanded={open} onClick={() => setOpen(!open)}>
         {label}
       </Button>
       {open && (
-        <div className="space-y-2 rounded-lg border border-gray-300 p-3">
+        <div className="space-y-3 border-t border-line pt-3">
           <UserPicker label="New person" value={user} onChange={setUser} />
           <NoteForm
             label="Reason for reassigning"

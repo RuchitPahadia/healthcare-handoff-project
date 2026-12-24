@@ -5,17 +5,20 @@
 This is arithmetic made concrete, not a finding about people. The receivers are simulated.
 
 With n askable facts, b asked, miss rate p and chance g of picking the right option for a
-missed fact, the expected number of undetected misses is p(n - b) + p b g. The read-back or
-tick comparator covers all n facts and a missed one is ticked unread with probability t:
-p n t. Setting them equal gives t* = 1 - (b/n)(1 - g).
+missed fact, the expected number of undetected misses is p(n - b) + p c g. Only the c
+questions with options to choose from can be guessed: a missed typed answer (a name, a dose,
+a time, a person) is always wrong. c differs between handoffs, so the formulas take its
+mean. The read-back or tick comparator covers all n facts and a missed one is ticked unread
+with probability t: p n t. Setting them equal gives t* = 1 - (b - c g)/n.
 
-That formula, the registered one, assumes that the source line shown after a miss is always
+With c = b, four options throughout, that is the registered formula,
+t* = 1 - (b/n)(1 - g). It assumes that the source line shown after a miss is always
 taken in. EXPLORATORY, written after a review: if it is ignored with chance s, the check
-leaves p(n - b) + p b g + p b (1 - g) s and t* = 1 - (b/n)(1 - g)(1 - s). With s = t,
+leaves p(n - b) + p c g + p (b - c g) s and t* = 1 - (b - c g)(1 - s)/n. With s = t,
 read-back is never worse than the check at any setting.
 
-Every answer goes through start(), answer() and result(). Which wrong option is picked
-cannot change an outcome, so a handoff is replayed once for each pattern of right and wrong
+Every answer goes through start(), answer() and result(). The reader enters either a right
+answer or "not sure", so a handoff is replayed once for each pattern of right and wrong
 first answers and the outcome is reused.
 """
 
@@ -106,6 +109,7 @@ def build(seed: int, n: int, severity: str, handoffs: int) -> list:
         built.append({
             "view": view, "refs": refs, "state": state, "memo": {},
             "asked": [q.fact_ref for q in state.questions],
+            "choice": {q.fact_ref for q in state.questions if q.answer_type == rc.CHOICE},
             "miss": {r: draw.random() for r in refs},
             "guess": {r: draw.random() for r in refs},
             "tick": {r: draw.random() for r in refs},
@@ -130,10 +134,6 @@ def cached_text():
             setattr(rc, name, function)
 
 
-def _choose(question: rc.Question, right: bool) -> str:
-    return question.correct_option_id if right else question.options[-1].id  # "not sure"
-
-
 def replay(state: rc.CheckState, right: tuple) -> tuple:
     """(surfaced fact refs, questions shown, passed) for this pattern of first answers."""
     by_ref = {q.fact_ref: ok for q, ok in zip(state.questions, right)}
@@ -141,21 +141,19 @@ def replay(state: rc.CheckState, right: tuple) -> tuple:
     question = rc.next_question(state)
     while question:
         shown += 1
-        state, outcome = rc.answer(state, question.id,
-                                   _choose(question, by_ref[question.fact_ref]))
+        entry = (rc.right_entry(question) if by_ref[question.fact_ref]
+                 else rc.wrong_entry(question))
+        state, outcome = rc.answer(state, question.id, entry)
         if not question.is_follow_up and not outcome.correct:
             surfaced.add(question.fact_ref)
         question = rc.next_question(state)
     return frozenset(surfaced), shown, rc.result(state).passed
 
 
-def exact_pass(b: int, p: float, g: float) -> float:
-    """Under the real rule, when each of b asked facts is answered wrong with p(1 - g)."""
-    q = p * (1 - g)
-    total = (1 - q) ** b
-    if rc.passes(b, 1):
-        total += b * q * (1 - q) ** (b - 1)
-    return total
+def exact_pass(b: int, p: float, g: float, typed: int = 0) -> float:
+    """No first answer may be wrong. A typed one is wrong with p, one of the other
+    b - typed with p(1 - g)."""
+    return (1 - p) ** typed * (1 - p * (1 - g)) ** (b - typed)
 
 
 def cluster(p: float) -> tuple:
@@ -176,10 +174,12 @@ def setting(built: list, n: int, severity: str, p: float, g: float, clustered: b
     without, with_check, asked_counts, shown_counts = [], [], [], []
     read_back = {t: [] for t in TICK_RATES}
     missed_total = surfaced_total = unasked_total = passed_total = 0
+    choice_counts, pass_each = [], []
     for h in built:
         threshold = (rushed_rate if h["rushed"] < share else 0.0) if clustered else p
         missed = [r for r in h["refs"] if h["miss"][r] < threshold]
-        right = tuple(not (h["miss"][r] < threshold) or h["guess"][r] < g for r in h["asked"])
+        right = tuple(not (h["miss"][r] < threshold)
+                      or (r in h["choice"] and h["guess"][r] < g) for r in h["asked"])
         if right not in h["memo"]:
             h["memo"][right] = replay(h["state"], right)
         surfaced, shown, passed = h["memo"][right]
@@ -191,30 +191,35 @@ def setting(built: list, n: int, severity: str, p: float, g: float, clustered: b
         with_check.append(len(missed) - len(surfaced))
         asked_counts.append(len(h["asked"]))
         shown_counts.append(shown)
+        choice_counts.append(len(h["choice"]))
+        typed = len(h["asked"]) - len(h["choice"])
+        pass_each.append(
+            share * exact_pass(len(h["asked"]), rushed_rate, g, typed) + (1 - share) if clustered
+            else exact_pass(len(h["asked"]), p, g, typed))
         for t in TICK_RATES:
             read_back[t].append(sum(h["tick"][r] < t for r in missed))
     asked = set(asked_counts)
     if len(asked) != 1:
         raise AssertionError(f"the number asked varies: {asked}")
     b = asked.pop()
-    pass_formula = (share * exact_pass(b, rushed_rate, g) + (1 - share) if clustered
-                    else exact_pass(b, p, g))
+    c = sum(choice_counts) / len(choice_counts)
     ranked = sorted(shown_counts)
     return {
         "model": "clustered" if clustered else "independent",
         "n": n, "severity": severity, "b": b, "p": p, "g": g,
-        "undetected_with_check": {**_mean(with_check), "formula": p * (n - b) + p * b * g},
+        "undetected_with_check": {**_mean(with_check), "formula": p * (n - b) + p * c * g},
         "undetected_without_check": {**_mean(without), "formula": p * n},
         "surfaced_share": {**rate(surfaced_total, missed_total),
-                           "formula": b * (1 - g) / n},
+                           "formula": (b - c * g) / n},
         "undetected_because_not_asked": {
             **rate(unasked_total, missed_total - surfaced_total),
-            "formula": (n - b) / (n - b + b * g) if n - b + b * g else None},
+            "formula": (n - b) / (n - b + c * g) if n - b + c * g else None},
         "missed_and_never_asked": {**rate(unasked_total, missed_total),
                                    "formula": (n - b) / n},
-        "questions": {"asked": b, "shown_mean": sum(ranked) / len(ranked),
+        "questions": {"asked": b, "choice_mean": c, "shown_mean": sum(ranked) / len(ranked),
                       "shown_p95": ranked[math.ceil(0.95 * len(ranked)) - 1]},
-        "pass": {**rate(passed_total, len(built)), "formula": pass_formula},
+        "pass": {**rate(passed_total, len(built)),
+                 "formula": sum(pass_each) / len(pass_each)},
         "read_back": [{"t": t, **_mean(read_back[t]), "formula": p * n * t} for t in TICK_RATES],
     }
 
@@ -222,17 +227,23 @@ def setting(built: list, n: int, severity: str, p: float, g: float, clustered: b
 # ------------------------------------------------------------- cheating strategies
 
 def _guess(question, rng, memory):
-    return rng.choice(question.options[:-1]).id
+    """A guess among the options; nobody can guess what has to be typed."""
+    if question.answer_type == rc.CHOICE:
+        return rc.Entry(option_id=rng.choice(question.options[:-1]).id)
+    return rc.wrong_entry(question)
 
 
 def _not_sure(question, rng, memory):
-    return question.options[-1].id
+    return rc.wrong_entry(question)
 
 
 def _copy(question, rng, memory):
     lines = memory.get(question.fact_ref, ())
+    if question.answer_type != rc.CHOICE:
+        found = any(rc.contains(x, question.correct_text) for x in lines)
+        return rc.right_entry(question) if found else rc.wrong_entry(question)
     found = [o for o in question.options[:-1] if any(rc.contains(x, o.text) for x in lines)]
-    return rng.choice(found).id if found else question.options[-1].id
+    return rc.Entry(option_id=rng.choice(found).id) if found else rc.wrong_entry(question)
 
 
 STRATEGIES = {"guess": _guess, "not_sure": _not_sure, "copy_source_line": _copy}
@@ -263,8 +274,10 @@ def cheating(seed: int, built: list, n: int, severity: str) -> list:
         passed = [attempts(h["view"], h["state"], choose,
                            Random(f"{seed}:e3:cheat:{name}:{n}:{severity}:{i}"))
                   for i, h in enumerate(built)]
-        one = exact_pass(b, 1.0, 0.25) if name == "guess" else 0.0
-        three = 1 - (1 - one) ** ATTEMPTS if name != "copy_source_line" else None
+        # a later check may ask other kinds, so only the first attempt has a closed form
+        one = (sum(exact_pass(b, 1.0, 0.25, b - len(h["choice"])) for h in built) / len(built)
+               if name == "guess" else 0.0)
+        three = 0.0 if name == "not_sure" else None
         rows.append({
             "strategy": name, "n": n, "severity": severity, "b": b,
             "first_attempt": {**rate(sum(a == 1 for a in passed), len(passed)), "formula": one},
@@ -273,22 +286,23 @@ def cheating(seed: int, built: list, n: int, severity: str) -> list:
     return rows
 
 
-def t_star(n: int, b: int, g: float, s: float = 0.0) -> float:
+def t_star(n: int, b: int, g: float, s: float = 0.0, c: int = None) -> float:
     """Read-back or tick leaves fewer undetected misses when t < t*. s is the chance that a
-    source line shown after a miss is ignored; the registered formula is s = 0."""
-    return 1 - (b / n) * (1 - g) * (1 - s)
+    source line shown after a miss is ignored; c of the b questions have options to guess
+    from, all of them unless said. The registered formula is s = 0 and c = b."""
+    return 1 - (b - (b if c is None else c) * g) / n * (1 - s)
 
 
 def break_even() -> list:
-    """t* = 1 - (b/n)(1 - g) for every n and budget. Read-back is better when t < t*."""
+    """t* = 1 - (b - c g)/n for every n, budget and c. Read-back is better when t < t*."""
     rows = []
     for n in SIZES:
         for budget in (2, 3, 4):
             b = min(budget, n)
-            for g in CHANCES:
-                star = t_star(n, b, g)
+            for c, g in ((c, g) for c in range(b + 1) for g in CHANCES):
+                star = t_star(n, b, g, c=c)
                 rows.append({
-                    "n": n, "budget": budget, "b": b, "g": g, "t_star": star,
+                    "n": n, "budget": budget, "b": b, "c": c, "g": g, "t_star": star,
                     "read_back_better_at": [t for t in TICK_RATES if t < star - 1e-9],
                     "check_better_at": [t for t in TICK_RATES if t > star + 1e-9]})
     return rows
@@ -339,6 +353,10 @@ def markdown(report: dict) -> str:
     lines.extend(["The later attempts here do not get the fixed wrong options per question, "
                   "or the text already shown, that the service now passes to a new check "
                   "(`experiments/DEVIATIONS.md`, 14).", ""])
+    lines.extend(["Only a question with options can be guessed, and g is the chance for "
+                  "those alone. A typed answer is right only if the receiver read it: the "
+                  "guessing strategy leaves it unanswered, and the copying one enters it "
+                  "once a line shown after a miss holds it.", ""])
     table("Cheating strategies: pass rate", ["strategy", "n", "severity", "b",
                                              "first attempt", "within 3 attempts"],
           [[c["strategy"], c["n"], c["severity"], c["b"],
@@ -346,9 +364,11 @@ def markdown(report: dict) -> str:
                                   else f"(f {c[k]['formula']:.4f})")
               for k in ("first_attempt", "within_3_attempts"))] for c in report["cheating"]])
 
+    # a result from before typed answers has no c: every question there had options
     table("Break-even t*: read-back or tick leaves fewer undetected misses when t < t*",
-          ["n", "budget", "b", "g", "t*", "read-back better at t", "check better at t"],
-          [[r["n"], r["budget"], r["b"], r["g"], f"{r['t_star']:.3f}",
+          ["n", "budget", "b", "c (with options)", "g", "t*", "read-back better at t",
+           "check better at t"],
+          [[r["n"], r["budget"], r["b"], r.get("c", r["b"]), r["g"], f"{r['t_star']:.3f}",
             ", ".join(map(str, r["read_back_better_at"])) or "-",
             ", ".join(map(str, r["check_better_at"])) or "-"] for r in report["break_even"]])
 
@@ -359,14 +379,14 @@ def markdown(report: dict) -> str:
         "ticked unread, read-back is never worse than our check at any setting. Our "
         "advantage in the registered table exists only because it assumes that a shown "
         "correction is always taken in.**", ""])
-    table("Exploratory, written after a review: t* = 1 - (b/n)(1-g)(1-s)",
-          ["n", "budget", "b", "g", *(f"t* at s = {s}" for s in IGNORED_LINE_RATES),
+    table("Exploratory, written after a review: t* = 1 - (b - c g)(1-s)/n",
+          ["n", "budget", "b", "c", "g", *(f"t* at s = {s}" for s in IGNORED_LINE_RATES),
            "s = t"],
-          [[r["n"], r["budget"], r["b"], r["g"],
-            *(f"{t_star(r['n'], r['b'], r['g'], s):.3f}" for s in IGNORED_LINE_RATES),
+          [[r["n"], r["budget"], r["b"], r.get("c", r["b"]), r["g"],
+            *(f"{t_star(r['n'], r['b'], r['g'], s, r.get('c')):.3f}" for s in IGNORED_LINE_RATES),
             "read-back never worse"] for r in report["break_even"]])
-    lines.extend(["Why, with s = t: the check leaves p(n - b) + p b g + p b (1-g) t and "
-                  "read-back p n t. The difference is p (1-t) (n - b + b g), which is never "
+    lines.extend(["Why, with s = t: the check leaves p(n - b) + p c g + p (b - c g) t and "
+                  "read-back p n t. The difference is p (1-t) (n - b + c g), which is never "
                   "below zero. The simulation does not model a shown line being ignored; this "
                   "is algebra.", ""])
 

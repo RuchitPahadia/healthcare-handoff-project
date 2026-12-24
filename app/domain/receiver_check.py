@@ -1199,7 +1199,8 @@ def _read_time(value) -> Optional[datetime]:
 
 def _check_form(question: Question, entry: Entry) -> None:
     """Reject what cannot be marked, before and without looking at the right answer."""
-    given = {name for name, value in vars(entry).items() if name != "not_sure" and value is not None}
+    given = {name for name, value in vars(entry).items()
+             if name != "not_sure" and value is not None}
     if entry.not_sure:
         given.add("not_sure")
     if given != _FORMS[question.answer_type] and not (

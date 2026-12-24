@@ -17,6 +17,7 @@ def test_views_have_exactly_n_askable_facts(n, severity):
 
 
 def test_which_wrong_option_is_picked_changes_nothing():
+    """A typed answer has no options, and there "not sure" is the only wrong entry."""
     built = e3.build(5, 6, "UNSTABLE", 5)
     for h in built:
         state = h["state"]
@@ -25,7 +26,8 @@ def test_which_wrong_option_is_picked_changes_nothing():
             current, surfaced = state, 0
             question = rc.next_question(current)
             while question:
-                wrong = [o.id for o in question.options if o.id != question.correct_option_id]
+                wrong = [rc.Entry(option_id=o.id) for o in question.options
+                         if o.id != question.correct_option_id] or [rc.wrong_entry(question)]
                 current, _ = rc.answer(current, question.id, wrong[index])
                 surfaced += not question.is_follow_up
                 question = rc.next_question(current)
@@ -42,29 +44,43 @@ def test_simulation_agrees_with_the_formulas():
         for row in s["read_back"]:
             assert abs(row["mean"] - row["formula"]) < 4 * row["se"]
         assert s["pass"]["rate"] == pytest.approx(s["pass"]["formula"], abs=0.08)
+        # at least two questions are typed, so at most two can be guessed
+        assert 0 < s["questions"]["choice_mean"] <= s["questions"]["asked"] - 2
+        assert s["surfaced_share"]["rate"] == pytest.approx(
+            s["surfaced_share"]["formula"], abs=0.08)
 
 
 def test_exact_pass_rates_for_guessing():
     assert e3.exact_pass(2, 1.0, 0.25) == pytest.approx(1 / 16)
     assert e3.exact_pass(3, 1.0, 0.25) == pytest.approx(1 / 64)
     assert e3.exact_pass(4, 1.0, 0.25) == pytest.approx(1 / 256)
+    assert e3.exact_pass(4, 1.0, 0.25, typed=2) == 0  # nobody guesses what must be typed
+    assert e3.exact_pass(4, 0.1, 0.25, typed=2) == pytest.approx(0.9 ** 2 * 0.925 ** 2)
 
 
 def test_break_even():
-    row = next(r for r in e3.break_even() if (r["n"], r["budget"], r["g"]) == (10, 2, 0.25))
+    rows = {(r["n"], r["budget"], r["c"], r["g"]): r for r in e3.break_even()}
+    # both questions typed: what the guesser gets is nothing, whatever g is
+    assert rows[10, 2, 0, 0.25]["t_star"] == pytest.approx(0.8)
+    row = rows[10, 2, 2, 0.25]
     assert row["t_star"] == pytest.approx(0.85)
     assert row["read_back_better_at"] == [0.1, 0.25, 0.5, 0.75] and row["check_better_at"] == [0.9]
 
 
 def test_t_star_with_a_shown_line_that_may_be_ignored():
     for row in e3.break_even():
-        assert e3.t_star(row["n"], row["b"], row["g"]) == pytest.approx(row["t_star"])
+        assert e3.t_star(row["n"], row["b"], row["g"], c=row["c"]) == pytest.approx(row["t_star"])
     for n, b, g, t, p in product(e3.SIZES, (2, 3), e3.CHANCES, e3.TICK_RATES, (0.05, 0.5)):
         with_check = p * (n - b) + p * b * g + p * b * (1 - g) * t  # s = t
         assert with_check - p * n * t >= -1e-12  # read-back is never worse
         star = e3.t_star(n, b, g, 0.5)
         at_star = p * (n - b) + p * b * g + p * b * (1 - g) * 0.5
         assert p * n * star == pytest.approx(at_star)
+        for c in range(b):  # the same with only c of the questions open to a guess
+            with_check = p * (n - b) + p * c * g + p * (b - c * g) * t
+            assert with_check - p * n * t >= -1e-12
+            at_star = p * (n - b) + p * c * g + p * (b - c * g) * 0.5
+            assert p * n * e3.t_star(n, b, g, 0.5, c) == pytest.approx(at_star)
 
 
 def test_the_committed_e3_result_renders_with_the_warning_about_s():
@@ -95,13 +111,15 @@ def test_restarting_at_every_miss_under_the_old_and_present_rules(tmp_path):
     report = json.loads((tmp_path / "restart.json").read_text(encoding="utf-8"))
     rows = {(r["rules"], r["strategy"], r["n"]): r for r in report["rows"]}
     for n in e3.SIZES:
-        old, now = rows["old", "guess", n], rows["present", "guess", n]
+        # typed answers cannot be guessed, so only a memory of the lines shown gets there
+        assert rows["old", "guess", n]["passed_within"]["100"]["rate"] < 0.45
+        old, now = rows["old", "guess_and_remember", n], rows["present", "guess_and_remember", n]
         assert old["b"] == 2
         shares = [old["passed_within"][str(k)]["rate"] for k in restart.CHECKS]
         assert shares == sorted(shares) and shares[-1] > 0.9  # free restarts: nearly always
-        # present rules: three checks and no more, each passed with 1/16
+        # present rules: three checks and no more
         assert now["passed_within"]["100"] == now["passed_within"]["3"]
-        assert now["passed_within"]["100"]["rate"] < 0.45
+        assert now["passed_within"]["100"]["rate"] < shares[-1]
         assert old["failed_checks_on_record_mean"] < 0.5 < now["failed_checks_on_record_mean"]
     text = (tmp_path / "restart.md").read_text(encoding="utf-8")
     assert "not a reproduction" in text

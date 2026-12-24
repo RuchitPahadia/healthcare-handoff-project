@@ -112,7 +112,6 @@ def test_no_wrong_option_is_true_for_the_handoff(view, seed):
     for q in every(rc.build_check(view, random.Random(seed))):
         wrong = [o.text for o in q.options[:4] if o.id != q.correct_option_id]
         fact = next((f for f in view.facts if q.fact_ref == f"facts[{f.id}]"), None)
-        task = next((t for t in view.tasks if q.fact_ref == f"items[{t.id}]"), None)
         pooled = q.field in ("drug", "substance", "reaction", "condition", "title") or (
             q.field == "action" and q.kind == "CONTINGENCY")
         for text in wrong:

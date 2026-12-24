@@ -29,8 +29,9 @@ test('a doctor writes a handoff, is told what is missing, and sends it', async (
   await app.signIn(context, 'doctor1')
   await page.goto(`${app.url}/handoffs/new`)
   await page.getByLabel('Patient').selectOption({ label: 'Synthetic Patient One (MRN DEMO-001)' })
-  await page.getByLabel(/Receiver/).fill('demo.nurse')
-  await page.getByText('demo.nurse@example.com').first().click()
+  const receiver = page.getByLabel('Receiver', { exact: true })
+  const nurse = receiver.locator('option', { hasText: 'demo.nurse' })
+  await receiver.selectOption((await nurse.getAttribute('value'))!)
   await page.getByLabel('Diagnosis summary').fill('Day three after a hip fracture repair.')
   await page.getByLabel('Follow-up deadline').fill(await localInput(page, inHours(30)))
   await page.getByRole('button', { name: 'Create draft' }).click()
@@ -126,7 +127,7 @@ test('a change by someone else stops saving and keeps what was typed', async ({
   const { version } = (await app.api('doctor1', 'GET', `/handoffs/${DRAFT.id}`)) as {
     version: number
   }
-  await app.api('doctor1', 'PUT', `/handoffs/${DRAFT.id}`, {
+  await app.api('doctor1', 'PATCH', `/handoffs/${DRAFT.id}`, {
     expected_version: version,
     pending_tests: 'Written in another window',
   })

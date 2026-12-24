@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "./legacy.css";
 
 /* Colours, type and shapes: DESIGN.md in the project root says what each one is for.
    light-dark() follows the system until the user picks a theme (utils/settings.ts). */

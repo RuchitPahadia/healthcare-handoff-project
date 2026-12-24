@@ -136,7 +136,7 @@ cd web && npm ci && npm run lint && npm test && npm run build
 npm run e2e                                # in web/: the real app in the installed Edge
 ```
 
-The browser tests start the app on a database of their own, on port 8123. Set `BROWSER_CHANNEL=chrome` to use Chrome.
+The browser tests need Node 22.13 or newer. They start the app on a database of their own, on port 8123. Set `BROWSER_CHANNEL=chrome` to use Chrome.
 
 ## Documents
 

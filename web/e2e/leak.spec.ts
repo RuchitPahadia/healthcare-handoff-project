@@ -1,7 +1,7 @@
 // While a check is open, nothing on screen, in the network, on paper or behind the Back
 // button may say anything about the handoff. And every right answer of a check must be on
 // the handoff page in the same words.
-import { expect, test, type Page } from '@playwright/test'
+import { chromium, expect, test, type Page } from '@playwright/test'
 import { demoHandoffs, settled, startApp, type App } from './app'
 import { inHours, sentHandoff, type Content } from './make'
 
@@ -117,6 +117,43 @@ test('an open check hides everything, and nothing changes with the severity', as
   // The address of the handoff leads back to the check.
   await page.goto(`${app.url}/handoffs/${handoff.id}`)
   await expect(page).toHaveURL(/\/checks\//)
+})
+
+test('Back does not bring the old page out of the memory of the browser', async ({ channel }) => {
+  // Playwright turns this memory off, but real browsers have it.
+  const browser = await chromium.launch({
+    channel,
+    ignoreDefaultArgs: ['--disable-back-forward-cache'],
+  })
+  try {
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    const id = await sentHandoff(app, 'doctor1', 'intern', {
+      illness_severity: 'WATCHER',
+      facts: [{ kind: 'CONTINGENCY', payload: { condition: 'Fever', action: 'Take cultures' } }],
+    })
+    await app.signIn(context, 'intern')
+    await context.addInitScript(() =>
+      addEventListener('pageshow', (e) => {
+        if (e.persisted) sessionStorage.setItem('restored', 'yes')
+      }),
+    )
+    await page.goto(app.url)
+    await expect(page.getByText('Watcher')).toBeVisible()
+    const check = (await app.api('intern', 'POST', `/handoffs/${id}/checks`, {
+      timezone: 'Asia/Kolkata',
+    })) as { id: string }
+    await page.evaluate((path) => location.assign(path), `/checks/${check.id}`)
+    await expect(page.locator('fieldset')).toBeVisible()
+
+    await page.goBack({ waitUntil: 'commit' })
+    await expect(page.getByText('Continue your check')).toBeVisible()
+    await expect(page.getByText('Watcher')).toHaveCount(0)
+    // Without this the test would prove nothing.
+    expect(await page.evaluate(() => sessionStorage.getItem('restored'))).toBe('yes')
+  } finally {
+    await browser.close()
+  }
 })
 
 const pick = <T>(list: T[], n: number) => list[n % list.length]

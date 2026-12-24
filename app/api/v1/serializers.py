@@ -126,6 +126,13 @@ def _returns_and_escalations(db: Session, handoffs: List[Handoff]):
     return returns, {e.handoff_id: (e, by.get(e.id)) for e in events}
 
 
+def _sent_times(db: Session, handoffs: List[Handoff]) -> dict:
+    """{handoff id: when it was last submitted}; a draft has not been sent."""
+    sent = [h.id for h in handoffs if h.status != HandoffStatusEnum.DRAFT]
+    return {row.entity_id: row.created_at
+            for row in _latest_audits(db, sent, AuditActionEnum.SUBMIT)}
+
+
 def handoff_responses(db: Session, handoffs: List[Handoff]) -> List[HandoffResponse]:
     returns, escalations = _returns_and_escalations(db, handoffs)
     people = {u for h in handoffs for u in (h.created_by, h.assigned_to, h.responsible_id)}
@@ -136,6 +143,7 @@ def handoff_responses(db: Session, handoffs: List[Handoff]) -> List[HandoffRespo
     facts = _facts(db, [h.id for h in handoffs])
     names = patient_names(db, {h.patient_id for h in handoffs})
     checks = _check_summaries(db, handoffs)
+    sent = _sent_times(db, handoffs)
 
     def returned(handoff_id: str):
         row = returns.get(handoff_id)
@@ -174,6 +182,7 @@ def handoff_responses(db: Session, handoffs: List[Handoff]) -> List[HandoffRespo
             version=h.version,
             created_at=utc_iso(h.created_at),
             updated_at=utc_iso(h.updated_at),
+            sent_at=utc_iso(sent.get(h.id)),
             accepted_at=utc_iso(h.accepted_at),
             completed_at=utc_iso(h.completed_at),
             illness_severity=h.illness_severity.value if h.illness_severity else None,
@@ -217,6 +226,7 @@ def item_responses(db: Session, items: List[HandoffItem]) -> List[ItemResponse]:
             owner_email=emails.get(item.owner_id),
             owner_name=called.get(item.owner_id),
             proposed_to=item.proposed_to,
+            proposed_to_name=called.get(item.proposed_to),
             transfer_state=item.transfer_state.value,
             pending_decision=item.pending_decision.value if item.pending_decision else None,
             transfer_note=item.transfer_note,

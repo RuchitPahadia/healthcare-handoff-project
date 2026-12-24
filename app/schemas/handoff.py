@@ -214,6 +214,7 @@ class HandoffResponse(BaseModel):
     version: int
     created_at: str
     updated_at: str
+    sent_at: Optional[str] = None
     accepted_at: Optional[str]
     completed_at: Optional[str]
     illness_severity: Optional[str] = None
@@ -234,4 +235,5 @@ class HandoffList(BaseModel):
     total: int
     limit: int
     offset: int
-    items: List[Union[HandoffResponse, LockedHandoff]]
+    items: List[HandoffResponse]
+    locked: List[LockedHandoff]

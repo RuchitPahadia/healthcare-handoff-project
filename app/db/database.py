@@ -10,7 +10,13 @@ POOL_SIZE = 10
 MAX_OVERFLOW = 20
 
 
-def _enable_foreign_keys(dbapi_connection, connection_record) -> None:
+def _lower(value):
+    return value.lower() if isinstance(value, str) else value
+
+
+def _prepare_sqlite(dbapi_connection, connection_record) -> None:
+    # SQLite's own lower() leaves "É" as it is, and then a search would miss "élodie"
+    dbapi_connection.create_function("lower", 1, _lower, deterministic=True)
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
@@ -34,7 +40,7 @@ def make_engine(url: str, **kwargs) -> Engine:
 
     kwargs["connect_args"] = {"timeout": SQLITE_BUSY_TIMEOUT_SECONDS, **kwargs.get("connect_args", {})}
     sqlite_engine = create_engine(url, **kwargs)
-    event.listen(sqlite_engine, "connect", _enable_foreign_keys)
+    event.listen(sqlite_engine, "connect", _prepare_sqlite)
     return sqlite_engine
 
 

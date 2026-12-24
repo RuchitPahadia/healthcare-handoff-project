@@ -56,7 +56,10 @@ def test_lists_are_scoped_to_the_caller(world, admin, url):
         page = get(world, url, headers)
         assert (page["total"], ids(page)) == (1, [mine])
     assert set(ids(get(world, url, admin))) == {mine, theirs}
-    assert get(world, url, stranger) == {"total": 0, "limit": 50, "offset": 0, "items": []}
+    nothing = {"total": 0, "limit": 50, "offset": 0, "items": []}
+    if url == "/handoffs":
+        nothing["locked"] = []
+    assert get(world, url, stranger) == nothing
 
 
 @pytest.mark.parametrize("url", ["/handoffs", "/patients"])

@@ -10,6 +10,10 @@ from app.schemas.item import ItemResponse
 
 class MyTask(ItemResponse):
     patient_name: Optional[str] = None
+    handoff_status: str
+    handoff_assigned_to: str
+    # whether GET /handoffs/{id} would open it for the caller
+    may_open: bool
 
 
 class MyTasksResponse(BaseModel):

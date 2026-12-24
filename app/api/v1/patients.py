@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 import uuid
 
 from app import policy
+from app.api.v1.search import MAX_SEARCH, patient_matches
 from app.api.v1.serializers import patient_response
 from app.db.database import get_db
 from app.db.unit_of_work import on_duplicate, unit_of_work
@@ -61,6 +62,7 @@ def create_patient(
 
 @router.get("", response_model=PatientList)
 def list_patients(
+    q: str = Query("", max_length=MAX_SEARCH),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0, le=MAX_OFFSET),
     db: Session = Depends(get_db),
@@ -69,6 +71,9 @@ def list_patients(
     """Patients the caller may open, newest first."""
 
     query = db.query(Patient).filter(policy.visible_patients(current_user))
+    found = patient_matches(q)
+    if found is not None:
+        query = query.filter(found)
     page = query.order_by(Patient.created_at.desc(), Patient.id.desc()).offset(offset).limit(limit)
 
     return PatientList(

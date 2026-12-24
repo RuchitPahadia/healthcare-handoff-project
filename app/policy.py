@@ -104,6 +104,16 @@ def open_checks(db: Session, user_id: str, handoff_ids: list) -> dict:
     ).all())
 
 
+def own_open_check(user_id: str) -> tuple:
+    """Filter for the checks that lock their handoff against this user."""
+    return ReceiverCheck.receiver_id == user_id, ReceiverCheck.status == CheckStatusEnum.OPEN
+
+
+def not_locked(user_id: str):
+    """Filter for a handoff list: without what the user's open checks hide."""
+    return Handoff.id.notin_(select(ReceiverCheck.handoff_id).where(*own_open_check(user_id)))
+
+
 def require_no_open_check(db: Session, user_id: str, handoff_id: str) -> None:
     """While a user's check is open they may not read the handoff, admin or not."""
     check_id = open_check_id(db, user_id, handoff_id)

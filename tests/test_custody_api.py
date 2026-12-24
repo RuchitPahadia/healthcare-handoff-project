@@ -155,7 +155,8 @@ def test_an_open_check_hides_the_handoff_everywhere(world, admin):
 
     stub = {"id": world.handoff_id, "patient_name": "Synthetic Patient", "status": "PENDING_REVIEW",
             "locked": True, "check_id": check_id}
-    assert get(world, "/handoffs", world.receiver)["items"] == [stub]
+    listed = get(world, "/handoffs", world.receiver)
+    assert (listed["locked"], listed["items"], listed["total"]) == ([stub], [], 0)
     assert get(world, "/me/tasks", world.receiver) == {"owned": [], "proposed": [stub]}
     # only the person whose check is open is locked
     assert get(world, world.url, world.sender)["check"]["open_check_id"] == check_id

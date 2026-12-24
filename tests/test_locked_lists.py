@@ -1,0 +1,100 @@
+"""While a check is open, the lists say nothing about the hidden handoff, however they
+are asked: not by its place, its absence, a count or an error."""
+
+from datetime import datetime, timedelta
+from itertools import product
+
+import pytest
+
+from app.models.handoff import Handoff
+from app.models.user import RoleEnum, User
+from tests import helpers
+from tests.integration.common import Ward, ok
+
+STATUSES = ((), ("PENDING_REVIEW",), ("ESCALATED",), ("PENDING_REVIEW", "ESCALATED"),
+            ("DRAFT", "COMPLETED"))
+ROLES = (None, "receiver", "sender")
+SORTS = ("newest", "urgent")
+SEARCHES = (None, "Synthetic", "MRN-I1", "nothing at all")
+OFFSETS = (0, 1, 50)
+
+
+def scene(client, db, role: str):
+    """A receiver with an open check on one handoff, among others of every severity."""
+    ward = Ward(client, db)
+    if role == "admin":
+        db.get(User, ward.ids["receiver"]).role = RoleEnum.ADMIN
+        db.commit()
+        ward.heads["receiver"] = helpers.login(client, "receiver@example.com")
+    urls = []
+    for days, severity in ((1, "UNSTABLE"), (3, "WATCHER"), (5, "STABLE"), (2, "WATCHER")):
+        url = ward.create(
+            tasks=("Ring the family",), illness_severity=severity,
+            follow_up_deadline=helpers.future(days))
+        ward.submit(url)
+        urls.append(url)
+    hidden = urls[1]
+    check = ward.start_check(hidden)
+    return ward, hidden.rsplit("/", 1)[1], check["id"]
+
+
+def every_answer(ward):
+    """{call: JSON} of every list, however it is asked."""
+    seen = {}
+
+    def ask(path, params):
+        response = ward.client.get(path, params=params, headers=ward.heads["receiver"])
+        assert response.status_code == 200, response.text
+        seen[str(response.request.url)] = response.json()
+
+    patients = (None, ward.patient_id)
+    for statuses, role, sort, q, patient, offset in product(
+            STATUSES, ROLES, SORTS, SEARCHES, patients, OFFSETS):
+        params = {"status": list(statuses), "role": role, "sort": sort, "q": q,
+                  "patient_id": patient, "offset": offset, "limit": 2}
+        ask("/handoffs", {k: v for k, v in params.items() if v not in (None, [])})
+    for q, offset in product(SEARCHES, OFFSETS):
+        ask("/patients", {"offset": offset, **({"q": q} if q else {})})
+    ask("/me/tasks", {})
+    return seen
+
+
+@pytest.mark.parametrize("role", ["doctor", "admin"])
+def test_the_lists_do_not_change_with_the_hidden_handoff(client, db_session, role):
+    ward, hidden, check_id = scene(client, db_session, role)
+    stub = {"id": hidden, "patient_name": "Synthetic Patient", "status": "PENDING_REVIEW",
+            "locked": True, "check_id": check_id}
+
+    before = every_answer(ward)
+
+    db_session.query(Handoff).filter(Handoff.id == hidden).update({
+        "illness_severity": "UNSTABLE", "priority": "CRITICAL",
+        "follow_up_deadline": datetime.utcnow() - timedelta(days=400),
+        "diagnosis_summary": "Something else entirely.",
+    })
+    db_session.commit()
+
+    assert every_answer(ward) == before
+    lists = {url: body for url, body in before.items() if "/handoffs" in url}
+    assert len(lists) == 720
+    assert all(body["locked"] == [stub] for body in lists.values())
+    assert not any(entry["id"] == hidden
+                   for body in lists.values() for entry in body["items"])
+    # nor is it counted
+    assert ok(ward.call("receiver", "GET", "/handoffs"))["total"] == 3
+    # the calls do reach the other handoffs, so their pages could have moved
+    assert any(body["items"] and body["offset"] == 1 for body in lists.values())
+
+
+def test_locked_entries_are_ordered_by_id(client, db_session):
+    ward, first, _ = scene(client, db_session, "doctor")
+    others = [h.id for h in db_session.query(Handoff).filter(Handoff.id != first)]
+    for handoff_id in others:
+        ward.start_check(f"/handoffs/{handoff_id}")
+
+    page = ok(ward.call("receiver", "GET", "/handoffs?limit=1&offset=7&role=sender"))
+
+    assert [e["id"] for e in page["locked"]] == sorted([first, *others])
+    assert (page["total"], page["items"]) == (0, [])
+    # nobody else is locked
+    assert ok(ward.call("sender", "GET", "/handoffs"))["locked"] == []

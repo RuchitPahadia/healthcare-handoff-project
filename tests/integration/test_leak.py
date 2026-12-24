@@ -161,12 +161,19 @@ def recipes(s: Scene) -> dict:
             ("/users/nobody", {"role": "nurse"})],
         ("POST", "/patients"): plain(
             "/patients", helpers.patient_body("MRN-L2"), helpers.patient_body("MRN-I1"), {}),
-        ("GET", "/patients"): plain("/patients"),
+        ("GET", "/patients"): plain("/patients") + plain("/patients?q=MRN")
+        + plain("/patients?q=nothing&offset=1") + plain("/patients?q=" + "x" * 201),
         ("GET", "/patients/{patient_id}"): plain(f"/patients/{s.ward.patient_id}")
         + plain("/patients/nobody"),
         ("POST", "/handoffs"): plain("/handoffs", mine, {**mine, "assigned_to": me}, {}),
         ("GET", "/handoffs"): plain("/handoffs") + plain("/handoffs?status=PENDING_REVIEW")
-        + plain(f"/handoffs?patient_id={s.ward.patient_id}") + plain("/handoffs?status=no"),
+        + plain(f"/handoffs?patient_id={s.ward.patient_id}") + plain("/handoffs?status=no")
+        + plain("/handoffs?status=PENDING_REVIEW&status=ESCALATED&role=receiver&sort=urgent")
+        + plain("/handoffs?role=sender&sort=newest") + plain("/handoffs?q=Synthetic&limit=1")
+        + plain("/handoffs?q=MRN-I1&sort=urgent&offset=1") + plain("/handoffs?q=%25")
+        # a search for the hidden words themselves finds nothing and repeats nothing
+        + plain("/handoffs?q=Axolotl") + plain("/handoffs?role=nobody")
+        + plain("/handoffs?sort=no") + plain("/handoffs?q=" + "x" * 201),
         ("GET", "/handoffs/{handoff_id}"): plain(h) + plain("/handoffs/nothing"),
         ("PATCH", "/handoffs/{handoff_id}"): plain(
             h, {}, {"priority": "LOW"}, {**stale, "priority": "LOW"}, {"facts": None}),

@@ -80,7 +80,7 @@ def test_a_receiver_with_an_open_check_sees_neither(world):
     post(world, "return", world.receiver, {"reason": "Not for the receiver to see later"})
     world.submit()
     helpers.add_check(world.client, world.handoff_id, CheckStatusEnum.OPEN.value)
-    listed = world.client.get("/handoffs", headers=world.receiver).json()["items"][0]
+    listed = world.client.get("/handoffs", headers=world.receiver).json()["locked"][0]
     assert listed["locked"] is True
     assert "returned" not in listed and "escalation" not in listed
 

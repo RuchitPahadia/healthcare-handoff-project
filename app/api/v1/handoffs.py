@@ -1,11 +1,14 @@
 """Handoff API endpoints."""
 
 from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy import case, select
 from sqlalchemy.orm import Session
-from app.models.handoff import Handoff, HandoffStatusEnum
+from app.models.handoff import Handoff, HandoffStatusEnum, IllnessSeverityEnum
+from app.models.patient import Patient
 
-from app.api.check_lock import ensure_not_locked, locked_stub
-from app.api.v1.serializers import handoff_response, handoff_responses, patient_names
+from app.api.check_lock import ensure_not_locked, locked_entries
+from app.api.v1.search import MAX_SEARCH, patient_matches
+from app.api.v1.serializers import handoff_response, handoff_responses
 from app import policy
 from app.db.database import get_db
 from app.db.unit_of_work import unit_of_work
@@ -29,11 +32,24 @@ from app.schemas.fact import stored_payload
 from app.services.handoff_service import HandoffService
 from app.services.escalation_service import EscalationService
 from app.exceptions import ResourceNotFound, VersionConflict
-from typing import Optional
+from typing import List, Literal, Optional
 from datetime import datetime
 from app.times import utc_iso
 
 ESCALATE_ATTEMPTS = 5
+
+NEWEST = (Handoff.created_at.desc(), Handoff.id.desc())
+# The same order as sickestFirst in web/src/utils/worklist.ts
+URGENT = (
+    case((Handoff.status == HandoffStatusEnum.COMPLETED, 1), else_=0),
+    case((Handoff.illness_severity == IllnessSeverityEnum.UNSTABLE, 0),
+         (Handoff.illness_severity == IllnessSeverityEnum.WATCHER, 1),
+         (Handoff.illness_severity == IllnessSeverityEnum.STABLE, 2),
+         else_=3),
+    Handoff.follow_up_deadline.is_(None),
+    Handoff.follow_up_deadline,
+    Handoff.id,
+)
 
 router = APIRouter(prefix="/handoffs", tags=["handoffs"])
 
@@ -80,33 +96,48 @@ def create_handoff(
 
 @router.get("", response_model=HandoffList)
 def list_handoffs(
-    status_filter: Optional[HandoffStatusEnum] = Query(None, alias="status"),
+    status_filter: Optional[List[HandoffStatusEnum]] = Query(None, alias="status"),
+    role: Optional[Literal["receiver", "sender"]] = None,
+    sort: Literal["newest", "urgent"] = "newest",
+    q: str = Query("", max_length=MAX_SEARCH),
     patient_id: Optional[str] = None,
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0, le=MAX_OFFSET),
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ):
-    """Handoffs the caller sent, received or has a task in, newest first."""
+    """Handoffs the caller sent, received or has a task in.
 
-    query = db.query(Handoff).filter(policy.visible_handoffs(current_user))
+    Those hidden by the caller's open check are in `locked` only. They leave the query
+    before anything filters, counts or orders, so nothing else can depend on them.
+    """
+    me = current_user.user_id
+    query = db.query(Handoff).filter(
+        policy.visible_handoffs(current_user), policy.not_locked(me))
     if status_filter:
-        query = query.filter(Handoff.status == status_filter)
+        query = query.filter(Handoff.status.in_(status_filter))
+    if role:
+        query = query.filter(
+            (Handoff.assigned_to if role == "receiver" else Handoff.created_by) == me)
     if patient_id:
         query = query.filter(Handoff.patient_id == patient_id)
-    page = query.order_by(Handoff.created_at.desc(), Handoff.id.desc()).offset(offset).limit(limit)
+    found = patient_matches(q)
+    if found is not None:
+        query = query.filter(Handoff.patient_id.in_(select(Patient.id).where(found)))
+    order = URGENT if sort == "urgent" else NEWEST
 
-    rows = page.all()
-    locks = policy.open_checks(db, current_user.user_id, [h.id for h in rows])
-    full = iter(handoff_responses(db, [h for h in rows if h.id not in locks]))
-    names = patient_names(db, {h.patient_id for h in rows})
+    rows = query.order_by(*order).offset(offset).limit(limit).all()
+    total = query.count()
+    locked = locked_entries(db, current_user)
+    # a check started since the rows were read still hides its handoff
+    hidden = {entry.id for entry in locked}
 
     return HandoffList(
-        total=query.count(),
+        total=total,
         limit=limit,
         offset=offset,
-        items=[next(full) if h.id not in locks
-               else locked_stub(h, names.get(h.patient_id), locks[h.id]) for h in rows],
+        items=handoff_responses(db, [h for h in rows if h.id not in hidden]),
+        locked=locked,
     )
 
 

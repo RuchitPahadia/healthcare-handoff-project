@@ -14,6 +14,7 @@ import os
 from app.config import settings
 from app.exceptions import BaseAPIException
 from app.limits import LimitInFlight
+from app.log_privacy import keep_queries_out_of_logs
 from app.middleware import BodyLimit
 from app.auth.routes import router as auth_router
 from app.api.v1.patients import router as patients_router
@@ -29,6 +30,8 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
+# at import, so that it holds for "python main.py" and for "uvicorn app.main:app"
+keep_queries_out_of_logs()
 
 
 def create_app() -> FastAPI:

@@ -46,7 +46,7 @@ Patient: `{id, mrn, name, date_of_birth, created_by, created_at, updated_at}`; `
 
 | Call | Who |
 |---|---|
-| `GET /patients` | list, scoped |
+| `GET /patients?q=` | list, scoped; see Searching, filtering and order |
 | `POST /patients` `{mrn, name, date_of_birth?}` | doctor, admin |
 | `GET /patients/{id}` | scoped, else 403 |
 
@@ -55,7 +55,7 @@ Scope: admin sees all. Others see patients they created, or that appear in a han
 ## Handoffs
 | Call | Who |
 |---|---|
-| `GET /handoffs?status=&patient_id=` | list, scoped: sender, receiver, task owner, admin |
+| `GET /handoffs?status=&role=&sort=&q=&patient_id=` | list, scoped: sender, receiver, task owner, admin; see Searching, filtering and order |
 | `POST /handoffs` | doctor, admin; must have access to the patient; the receiver must be an active user and not the sender |
 | `GET /handoffs/{id}` | sender, receiver, admin |
 | `PATCH /handoffs/{id}` | sender, DRAFT only, partial body: a field left out is kept, null clears `pending_tests`, `medication_changes` or `additional_notes` and is 422 for the other fields; `patient_id` cannot be changed |
@@ -78,7 +78,8 @@ Replacing the receiver of a draft moves the old receiver's tasks to the new one 
 
 submit, accept, resolve-escalation, complete and PATCH return the handoff; escalate returns `{escalation_event, handoff_status}`.
 
-Handoff: `id, patient_id, patient_name, created_by, created_by_email, assigned_to, assigned_to_email, status, priority, is_ready, diagnosis_summary, pending_tests, medication_changes, follow_up_deadline, additional_notes, version, created_at, updated_at, accepted_at, completed_at`.
+Handoff: `id, patient_id, patient_name, created_by, created_by_email, assigned_to, assigned_to_email, status, priority, is_ready, diagnosis_summary, pending_tests, medication_changes, follow_up_deadline, additional_notes, version, created_at, updated_at, sent_at, accepted_at, completed_at`.
+`sent_at` is the time of the latest submit (from the audit log), null while the status is DRAFT.
 `status`: DRAFT, PENDING_REVIEW, ACCEPTED, COMPLETED, ESCALATED. `priority`: LOW, MEDIUM, HIGH, CRITICAL.
 
 ## Items (tasks)
@@ -156,7 +157,31 @@ An escalation ends an open check (VOID). An accept with an override ends it as F
 ### Times in a check
 `timezone` is an IANA name such as `Asia/Kolkata`; the default is `UTC` and an unknown name is 422. Every time and date in that check's prompts, options and source lines is in that zone. A time is written `25 Dec 2026, 10:41 UTC+05:30` (`UTC` alone when the offset is zero), with the offset in force at that instant; a date is written `25 Dec 2026`, and a question about a date names the zone. The web app writes every time in exactly this form, in the browser's zone, and sends that zone, so that someone who read the page can recognise the answer word for word. A check that is already open or passed is returned as it was built, in its own zone.
 
-While a check is OPEN, that user gets 423 `CHECK_IN_PROGRESS` with `details: {check_id}` from `GET /handoffs/{id}`, its items and readiness check. In lists and `/me/tasks` the entry holds only `id, patient_name, status, locked: true, check_id`; in `/me/tasks` such entries come first. No other response or error detail may show content of that handoff.
+While a check is OPEN, that user gets 423 `CHECK_IN_PROGRESS` with `details: {check_id}` from `GET /handoffs/{id}`, its items and readiness check. In lists and `/me/tasks` the entry holds only `id, patient_name, status, locked: true, check_id`. `GET /handoffs` gives these in `locked`, never in `items`; in `/me/tasks` they come first. No other response or error detail may show content of that handoff.
+
+## Searching, filtering and order
+
+`GET /handoffs` takes, besides `limit` and `offset`:
+
+| Parameter | Meaning |
+|---|---|
+| `status` | may be given more than once (`status=PENDING_REVIEW&status=ESCALATED`): any of them |
+| `role` | `receiver`: assigned to the caller. `sender`: created by the caller. Anything else is 422 |
+| `sort` | `newest` (default): by `created_at`, then id, both descending. `urgent`: completed ones last; then UNSTABLE, WATCHER, STABLE, not set; then the nearest `follow_up_deadline`, missing ones last; then id. The order of `sickestFirst` in `web/src/utils/worklist.ts` |
+| `q` | at most 200 characters: part of the patient's name or MRN, ignoring case; `%` and `_` mean themselves. Spaces around it are ignored, blank means no search |
+| `patient_id` | that patient's handoffs |
+
+The answer is `{total, limit, offset, items, locked}`. `locked` holds the reduced entry of **every** handoff the caller may see and has an open check on, ordered by id, the same on every page and for every combination of parameters. Those handoffs are taken out before anything is filtered, ordered, paged or counted: they are never in `items` or `total`.
+
+`GET /patients` takes `q` with the same meaning.
+
+The clients send a repeated parameter as `status=A&status=B`, not `status[]=A`, which the server ignores.
+
+## Tasks in lists
+Every task has `proposed_to_name` (see Names). Entries of `GET /me/tasks` also have `handoff_status`, `handoff_assigned_to` and `may_open`: true if the caller is its sender, receiver, responsible person or an admin, so that `GET /handoffs/{id}` opens it.
+
+## Logs
+Search words are patient names. The server's own log lines show addresses without their query string. A proxy in front of it has to do the same.
 
 ## Users
 `PATCH /users/{id}` deactivating someone who owns open tasks or is responsible for an unfinished handoff: 409 `OWNS_OPEN_WORK`.

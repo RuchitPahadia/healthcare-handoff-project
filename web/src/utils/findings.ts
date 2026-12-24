@@ -2,6 +2,15 @@ import type { Fact, Finding, HandoffItem } from '../types'
 
 export const findingKey = (f: { code: string; field: string }) => `${f.code}|${f.field}`
 
+/** findingKey with a fact's row in place of its id, which is new on every save. */
+export function reasonKey(f: { code: string; field: string }, rowKeys: Map<string, number>) {
+  const field = f.field.replace(
+    /^facts\[(.+?)\]/,
+    (whole, id: string) => (rowKeys.has(id) ? `facts[${rowKeys.get(id)}]` : whole),
+  )
+  return findingKey({ code: f.code, field })
+}
+
 const words = (name: string) => name.replace(/_/g, ' ')
 
 // Where each field of a finding is on the draft page: its control and its section.

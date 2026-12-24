@@ -128,7 +128,9 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
       // The version to send is the one the findings are about.
       const handoff = await api.getHandoff(id)
       adopt(handoff)
-      setFindings({ ...result, version: handoff.version, facts: handoff.facts })
+      const { version, facts } = handoff
+      // Taken now: by the time of a click the facts may have new ids.
+      setFindings({ ...result, version, facts, rowKeys: rowKeys(facts, savedRef.current.rows) })
       setCheckError('')
     } catch (error) {
       setCheckError(errorMessage(error))
@@ -324,7 +326,6 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
   const plan = planSave(committed, saved, now)
   const live = planSave(values, saved, now)
   const unsaved = isUnsaved(live)
-  const keys = rowKeys(saved.handoff.facts, saved.rows)
 
   useEffect(() => {
     if (!unsaved) return
@@ -470,7 +471,7 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
         )}
         <FindingsSummary
           findings={findings}
-          rowKeys={keys}
+          items={items ?? []}
           error={draft.checkError}
           onRetry={draft.scheduleCheck}
         />
@@ -679,7 +680,6 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
             <Section id="send">
               <SubmitPanel
                 findings={findings}
-                rowKeys={keys}
                 items={items ?? []}
                 blocked={blocked}
                 sending={sending}

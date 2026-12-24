@@ -11,7 +11,7 @@ export const AS_TYPED = {
 
 /** The same words for every question of a type, so that they say nothing about the answer. */
 export const HINTS = {
-  NAME: 'Type the name as you read it. Capital letters do not matter, and neither does one wrong letter in a longer name.',
+  NAME: 'Type one name as you read it. If more than one fits, any of them counts. Capital letters do not matter, and neither does one wrong letter in a longer name.',
   DOSE: 'Type the number and choose its unit.',
   TIME: 'Within 30 minutes counts as right.',
   PERSON: 'Search, then choose one person.',

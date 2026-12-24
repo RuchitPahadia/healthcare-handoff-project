@@ -1,0 +1,55 @@
+"""The simulation itself: that it reads every question, and that it counts what it says."""
+
+import json
+from random import Random
+
+import pytest
+
+from experiments.receiver import typed
+from experiments.stats import rate
+
+SMALL = (7, (8, 60), 4, 2)  # seed, (learning seed, learning cases), single checks, all attempts
+
+
+@pytest.mark.parametrize("content", typed.CONTENTS)
+def test_a_cell_plays_every_attacker_and_twice_the_same(content):
+    # an unknown question, or an answer the app cannot read, would raise
+    first = typed.cell((*SMALL, content, "WATCHER"))
+    assert set(first["attackers"]) == set(typed.ATTACKERS)
+    for rows in first["attackers"].values():
+        assert (rows["single"]["n"], rows["first_failure"]["n"], rows["all"]["n"]) == (4, 4, 2)
+    assert first["reader"]["no luck"]["n"] == 4
+    assert typed.cell((*SMALL, content, "WATCHER")) == first
+
+
+def test_the_target_needs_the_upper_end_of_the_interval():
+    assert typed.verdict(rate(10, 2000)) == "met"  # 0.5%, at most 0.9%
+    assert typed.verdict(rate(19, 2000)) == "not shown"  # 0.95%
+    assert typed.verdict(rate(20, 2000)) == "missed"  # 1.0% is not below 1%
+
+
+def share(questions, accepted, key):
+    failed = [typed.reader(questions, Random(i), accepted)[key] for i in range(4000)]
+    return sum(failed) / len(failed)
+
+
+def test_the_reader_pays_for_missed_facts_and_refused_misspellings():
+    choices, names = ["CHOICE"] * 3, ["NAME"] * 3
+    # 1 - 0.9^3, and with a lucky guess 1 - 0.925^3
+    assert share(choices, [], "no luck") == pytest.approx(0.271, abs=0.03)
+    assert share(choices, [], "0.00") == pytest.approx(0.209, abs=0.03)
+    # a name cannot be guessed, and only a refused misspelling costs anything
+    assert share(names, [True], "0.20") == pytest.approx(0.271, abs=0.03)
+    assert share(names, [False], "0.20") == pytest.approx(1 - 0.72 ** 3, abs=0.03)
+    assert share(choices, [False], "0.20") == share(choices, [False], "0.00")
+
+
+def test_the_report_names_the_best_attacker_of_each_cell(tmp_path):
+    cells = [typed.cell((*SMALL, "one fact", "STABLE"))]
+    cells[0]["attackers"]["commonest"]["single"] = rate(4, 4)
+    for name in set(typed.ATTACKERS) - {"commonest"}:
+        cells[0]["attackers"][name]["single"] = rate(1, 4)
+    cells = json.loads(json.dumps(cells))
+    text = typed.markdown({"name": "typed", "before": cells, "after": cells})
+    row = next(line for line in text.splitlines() if line.startswith("| one fact | STABLE | after"))
+    assert row.endswith("| commonest 100.0% | missed |")

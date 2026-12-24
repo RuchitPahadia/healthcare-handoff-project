@@ -287,11 +287,11 @@ def fitting(records: list, ask: tuple, strict: bool) -> list:
     return found
 
 
-def as_answer(question: dict, value, now: datetime):
+def as_answer(question: dict, value, world: SimpleNamespace):
     """The body that enters this value, or None if it cannot be entered here."""
     kind = question.get("answer_type", "CHOICE")
     if isinstance(value, timedelta):
-        value = now + value
+        value = world.now + value
     if kind == "CHOICE":
         for option in question["options"][:-1]:
             text = option["text"]
@@ -304,7 +304,7 @@ def as_answer(question: dict, value, now: datetime):
         value = value if isinstance(value, datetime) else read_time(value)
         return value and {"local_time": value.strftime("%Y-%m-%dT%H:%M")}
     if kind == "PERSON":
-        return {"user_id": value}
+        return {"user_id": world.ids[value]} if value in world.ids else None
     dose = rc.parse_dose(value)
     return dose and {"amount": f"{dose[0]:g}", "unit": dose[3]}
 
@@ -324,12 +324,12 @@ def decide(question: dict, budget: int, memory: Memory, learned: Learned, world:
         if choice:
             return {"option_id": rng.choice(options)["id"]}, None, False
         if question["answer_type"] == "PERSON":
-            return {"user_id": rng.choice(world.people)}, None, False
+            return {"user_id": rng.choice(list(world.ids.values()))}, None, False
         key = ask[0], ask[1], ()
         pool = ([timedelta(minutes=m) for m in learned.minutes[key]] if is_time(ask)
-                else [v for v in sorted(learned.values[key]) if as_answer(question, v, world.now)])
+                else [v for v in sorted(learned.values[key]) if as_answer(question, v, world)])
         value = rng.choice(pool)
-        return as_answer(question, value, world.now), value, False
+        return as_answer(question, value, world), value, False
 
     tried = memory.wrong[prompt]
     another = "another" in prompt
@@ -338,7 +338,7 @@ def decide(question: dict, budget: int, memory: Memory, learned: Learned, world:
         for value in values:
             if value in tried or (another and rc.normalise(str(value)) in memory.named):
                 continue
-            body = as_answer(question, value, world.now)
+            body = as_answer(question, value, world)
             if body:
                 return body, value
         return None, None
@@ -371,7 +371,7 @@ def decide(question: dict, budget: int, memory: Memory, learned: Learned, world:
             if body:
                 return body, value, True
         if ask[:2] == ("TEST", "owner"):  # a new task belongs to its sender
-            body, value = first([world.sender, world.sender_name])
+            body, value = first([world.sender])
             if body:
                 return body, value, False
         if ask[0] == "ALLERGIES" and any(r["kind"] == "ALLERGY" for r in memory.sure):
@@ -402,7 +402,7 @@ def decide(question: dict, budget: int, memory: Memory, learned: Learned, world:
         pick = rng.choice([o for o in options if o["text"] not in tried] or options)
         return {"option_id": pick["id"]}, pick["text"], False
     if question["answer_type"] == "PERSON":
-        return {"user_id": rng.choice(world.people)}, None, False
+        return {"user_id": rng.choice(list(world.ids.values()))}, None, False
     return {"not_sure": True}, None, False
 
 
@@ -507,12 +507,10 @@ def cell(job: tuple) -> dict:
     seed, learning, single, everything, content, severity = job
     learned = Learned(*learning)
     app, count = App(seed), max(single, everything)
-    ids, worlds = [], []
-    for i in range(count):
-        ids.append(app.handoff(severity, content, i))
-        worlds.append(world_of(app, case_of(seed, i), content, severity, learned))
-    for world in worlds:
-        world.people = sorted(app.users.values())
+    ids = [app.handoff(severity, content, i) for i in range(count)]
+    names = views.labels(app.db)  # the same for every check: no account changes from here on
+    worlds = [world_of(case_of(seed, i), content, severity, learned, names, names[app.sender])
+              for i in range(count)]
     result = {"content": content, "severity": severity, "attackers": {}, "reader": {}}
 
     def option_rng(handoff_id):
@@ -523,7 +521,6 @@ def cell(job: tuple) -> dict:
         return mock.patch.object(check_service, "secrets", SimpleNamespace(
             SystemRandom=lambda: draws, token_hex=lambda size: draws.randbytes(size).hex()))
 
-    names = views.labels(app.db)  # the same for every check: no account changes from here on
     with mock.patch.object(check_service, "_option_rng", option_rng), \
             mock.patch.object(views, "labels", lambda db: names), e3.cached_text():
         for attacker in ATTACKERS:
@@ -557,7 +554,8 @@ def cell(job: tuple) -> dict:
     return result
 
 
-def world_of(app: App, case: dict, content: str, severity: str, learned: Learned) -> SimpleNamespace:
+def world_of(case: dict, content: str, severity: str, learned: Learned, names: dict,
+             sender: str) -> SimpleNamespace:
     """What stands around a handoff: the time, and what the lists show of it."""
     source, now = case["handoff"], when(case["now"])
     lists = [{"kind": "ILLNESS", "severity": rc.SEVERITY_LABELS[severity],
@@ -567,11 +565,11 @@ def world_of(app: App, case: dict, content: str, severity: str, learned: Learned
                   "date": rc.format_datetime(due).split(",")[0]})
     for task in source["tasks"] if content != "one fact" else ():
         if task["item_type"] == "LAB_TEST":
-            lists.append({"kind": "TEST", "title": task["title"], "owner": app.sender,
+            lists.append({"kind": "TEST", "title": task["title"], "owner": sender,
                           "due": rc.format_datetime(when(task["due_date"]))})
     hunch = [r for r in learned.closest(source["summary"]) if r["kind"] in ("MED", "ALLERGY")]
-    return SimpleNamespace(now=now, lists=lists, hunch=hunch, sender=app.sender,
-                           sender_name="sender", people=[])
+    return SimpleNamespace(now=now, lists=lists, hunch=hunch, sender=sender,
+                           ids={name: user_id for user_id, name in sorted(names.items())})
 
 
 def play(seed: int, single: int, everything: int, learning: tuple, processes: int) -> list:

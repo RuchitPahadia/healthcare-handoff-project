@@ -1,11 +1,16 @@
 import json
 from itertools import product
+from random import Random
+from types import SimpleNamespace
+from unittest import mock
 
 import pytest
 
 from app.domain import receiver_check as rc
+from app.models.receiver_check import ReceiverCheck
+from app.services import check_service
 from experiments import run_all
-from experiments.receiver import e3, restart, unread
+from experiments.receiver import e3, restart, typed, unread
 from experiments.stats import ROOT
 
 
@@ -242,15 +247,37 @@ def test_a_job_that_hangs_is_stopped(tmp_path, monkeypatch):
 
 
 def test_passing_without_reading_is_repeatable_and_counts_attempts():
-    job = (5, 3, "one fact", "UNSTABLE")
-    rows = unread.group(job)
-    assert rows == unread.group(job)
-    assert {(r["rule"], r["strategy"]) for r in rows} == {
-        (rule, strategy) for rule in unread.RULES for strategy in unread.STRATEGIES}
-    # 3 failed checks, plus the 2 free restarts for the strategy that uses them
-    assert all(r["checks_started_mean"] <= (5 if r["strategy"] == "remember_restart" else 3)
-               for r in rows)
-    report = {"rows": rows, "handoffs_per_setting": 3, "honest": []}
+    """Against typed answers: the attacker of typed.py, which plays the real service."""
+    learned = typed.Learned(6, 40)
+
+    def play():
+        app, seen = unread.App(5), []
+        ids = [app.handoff("UNSTABLE", "one fact", i) for i in range(3)]
+        draws = Random(5)
+        seeded = SimpleNamespace(SystemRandom=lambda: draws,
+                                 token_hex=lambda size: draws.randbytes(size).hex())
+        with mock.patch.object(check_service, "secrets", seeded):
+            for attacker in ("random", "commonest"):
+                for i, handoff_id in enumerate(ids):
+                    world = typed.world_of(app, typed.case_of(5, i), "one fact", "UNSTABLE",
+                                           learned)
+                    world.people = sorted(app.users.values())
+                    won = typed.attack(app, handoff_id, world, learned, attacker, "all",
+                                       Random(f"{attacker}:{i}"))
+                    checks = app.db.query(ReceiverCheck).filter_by(handoff_id=handoff_id).all()
+                    seen.append((won, sorted(check.status.value for check in checks)))
+                app.forget_checks()
+        return seen
+
+    first = play()
+    assert first == play()
+    # nothing typed can be guessed here, so every attacker uses up the 3 checks
+    assert first == [(False, ["FAILED"] * 3)] * 6
+
+
+def test_the_earlier_attack_on_four_options_is_still_reported_as_it_was_run():
+    report = json.loads((ROOT / "experiments" / "results" / "unread.json").read_text(
+        encoding="utf-8"))
     assert "does not prove" in unread.markdown(report)
 
 

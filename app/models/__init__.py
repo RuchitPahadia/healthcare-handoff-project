@@ -8,6 +8,7 @@ from app.models.escalation_event import EscalationEvent
 from app.models.audit_log import AuditLog
 from app.models.handoff_fact import HandoffFact
 from app.models.receiver_check import ReceiverCheck, ReceiverCheckQuestion
+from app.models.handoff_question import HandoffQuestion
 
 __all__ = [
     "User",
@@ -19,4 +20,5 @@ __all__ = [
     "HandoffFact",
     "ReceiverCheck",
     "ReceiverCheckQuestion",
+    "HandoffQuestion",
 ]

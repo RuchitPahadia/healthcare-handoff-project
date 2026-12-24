@@ -41,6 +41,8 @@ TASKS = ("Chase the Wombat culture", "Telephone the Ibex household")
 DESCRIPTION = "Speak to the marmoset desk"
 ACK_REASON = "Checked with the dugong registrar"
 NOTE = "Which civet number?"
+# to the sender: one answered, one not
+ASKED, ANSWER, WAITING = "Is the gerbil count right?", "Yes, see the marmot chart", "Which ferret?"
 
 # another handoff of the same patient, in words that the checked one does not have
 SIBLING_FACTS = [
@@ -63,6 +65,7 @@ MARKERS = (
     "dugong", "civet",
     "xerumab", "619 mg", "yapokwise", "every 13 hours", "zorilla", "numbat", "okapi",
     "kinkajou", "binturong", "aardvark", "echidna",
+    "gerbil", "marmot", "ferret", "capybara",
 )
 # Content that is also a word of the API, so the schema documentation names it too
 ENUM_VALUES = ("watcher", "has_allergies", "severe")
@@ -108,7 +111,14 @@ class Scene:
                      {"to": ward.ids["receiver"], "reason": "Cover"}))
         if part:
             self.other, self.other_item = self.second_handoff(part)
+        fact = ward.handoff(self.url)["facts"][0]["id"]
+        first = self.ask(self.url, "receiver", {"text": ASKED, "fact_id": fact})
+        ok(ward.call("sender", "POST", f"{self.url}/questions/{first}/answer", {"text": ANSWER}))
+        self.question_id = self.ask(self.url, "receiver", {"text": WAITING})
         self.check = ward.start_check(self.url)
+
+    def ask(self, url: str, who: str, body: dict) -> str:
+        return ok(self.ward.call(who, "POST", f"{url}/questions", body), 201)["id"]
 
     def second_handoff(self, part: str):
         """(url, task id). `part` is receiver, sender, owner (of a task) or none."""
@@ -121,6 +131,7 @@ class Scene:
         task = {**SIBLING_TASK, "due_date": helpers.future(3)}
         item_id = ok(ward.call(sender, "POST", f"{url}/items", task), 201)["id"]
         ok(helpers.submit(self.client, url, ward.heads[sender]))
+        self.other_question = self.ask(url, receiver, {"text": "What about the capybara?"})
         if part == "owner":
             ok(ward.call("admin", "POST", f"{url}/items/{item_id}/reassign",
                          {"to": ward.ids["receiver"], "reason": "Cover"}))
@@ -247,6 +258,13 @@ def recipes(s: Scene) -> dict:
         ("POST", "/handoffs/{handoff_id}/items/{item_id}/propose"): plain(f"{i}/propose"),
         ("POST", "/handoffs/{handoff_id}/items/{item_id}/reassign"): plain(
             f"{i}/reassign", {"to": other, "reason": "Cover"}),
+        ("POST", "/handoffs/{handoff_id}/questions"): plain(
+            f"{h}/questions", {"text": "Why?"}, {"text": "Why?", "fact_id": "nothing"}, {}),
+        ("GET", "/handoffs/{handoff_id}/questions"): plain(f"{h}/questions")
+        + plain("/handoffs/nothing/questions"),
+        ("POST", "/handoffs/{handoff_id}/questions/{question_id}/answer"): plain(
+            f"{h}/questions/{s.question_id}/answer", {"text": "Yes"},
+            {"text": "Yes", "changes_content": True}, {}),
         ("GET", "/me/tasks"): plain("/me/tasks"),
         ("GET", "/me/missed-facts"): plain("/me/missed-facts"),
         ("POST", "/handoffs/{handoff_id}/checks"): plain(f"{h}/checks")
@@ -300,13 +318,15 @@ def test_the_other_handoffs_of_the_patient_are_hidden_too(client, db_session, ro
     assert all(set(e) == {"id", "patient_name", "status", "locked", "check_id"}
                and e["check_id"] == s.check["id"] for e in lists["locked"])
     mine = ok(s.call("GET", "/me/tasks"))
+    assert mine["questions"] == []
     stubs = [e for e in mine["owned"] + mine["proposed"] if e["id"] == other_id]
     assert len(stubs) == (1 if part in ("receiver", "sender", "owner") else 0)
 
     locked = 0
     for (method, path), calls in recipes(s).items():
         for url, body in calls:
-            url = url.replace(s.url, s.other).replace(s.item_id, s.other_item)
+            url = url.replace(s.url, s.other).replace(s.item_id, s.other_item).replace(
+                s.question_id, s.other_question)
             response = s.call(method, url, body)
             s.scan(response)
             assert s.other_item not in response.text, (method, url, response.text)
@@ -325,6 +345,8 @@ def test_the_other_handoffs_of_the_patient_are_hidden_too(client, db_session, ro
     s.ward.submit(free)
     assert s.call("GET", free).status_code == 200
     assert ok(s.call("GET", "/handoffs"))["total"] == 1
+    s.ask(free, "receiver", {"text": "Which ward?"})
+    assert len(ok(s.call("GET", f"{free}/questions"))["items"]) == 1
 
 
 @pytest.mark.parametrize("right", [False, True], ids=["missed", "right"])

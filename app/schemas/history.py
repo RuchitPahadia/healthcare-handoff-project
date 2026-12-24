@@ -5,7 +5,7 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel
 
 HistoryEvent = Literal[
-    "CREATED", "SENT", "RETURNED", "CHECK_FAILED", "CHECK_PASSED", "ACCEPTED",
+    "CREATED", "SENT", "QUESTION_ASKED", "QUESTION_ANSWERED", "RETURNED", "CHECK_FAILED", "CHECK_PASSED", "ACCEPTED",
     "ACCEPTED_BY_OVERRIDE", "ESCALATED", "ESCALATION_RESOLVED", "REASSIGNED", "COMPLETED",
 ]
 

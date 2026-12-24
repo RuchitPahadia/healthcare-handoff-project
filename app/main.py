@@ -25,6 +25,7 @@ from app.api.v1.users import router as users_router
 from app.api.v1.checks import router as checks_router
 from app.api.v1.me import router as me_router
 from app.api.v1.my_tasks import router as my_tasks_router
+from app.api.v1.questions import router as questions_router
 
 logging.basicConfig(
     level=settings.log_level,
@@ -157,6 +158,7 @@ def create_app() -> FastAPI:
     app.include_router(checks_router)
     app.include_router(me_router)
     app.include_router(my_tasks_router)
+    app.include_router(questions_router)
 
     @app.on_event("startup")
     async def startup_event():

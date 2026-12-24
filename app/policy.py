@@ -78,6 +78,19 @@ def require_receiver(user: "CurrentUser", handoff: Handoff) -> None:
         raise Forbidden("Only the receiver can accept this handoff")
 
 
+def require_questioner(user: "CurrentUser", handoff: Handoff) -> None:
+    """The receiver or the responsible person, unless they sent it themselves."""
+    if (user.user_id == handoff.created_by
+            or user.user_id not in (handoff.assigned_to, handoff.responsible_id)):
+        raise Forbidden("Only the person taking over can ask the sender")
+
+
+def require_answerer(user: "CurrentUser", handoff: Handoff) -> None:
+    """The sender alone, as for the handoff itself."""
+    if user.user_id != handoff.created_by:
+        raise Forbidden("Only the sender can answer a question")
+
+
 def require_item_access(user: "CurrentUser", handoff: Handoff, item: HandoffItem) -> None:
     """Sender, receiver, admin or the person the task is assigned to."""
     if item.assigned_to != user.user_id and not _is_participant(user, handoff):

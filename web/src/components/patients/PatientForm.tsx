@@ -28,7 +28,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSuccess, onCancel })
 
     try {
       await api.createPatient({ mrn, name, date_of_birth: dateOfBirth || undefined })
-      addToast('Patient created successfully', 'success')
+      addToast('Patient created', 'success')
       onSuccess()
     } catch (err) {
       setError(errorMessage(err))
@@ -40,7 +40,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSuccess, onCancel })
     <form onSubmit={handleSubmit} className="space-y-4">
       <ErrorMessage message={error} />
 
-      <Field label="MRN (Medical Record Number) *">
+      <Field label="MRN (medical record number) *">
         {(props) => (
           <input
             {...props}
@@ -53,7 +53,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSuccess, onCancel })
         )}
       </Field>
 
-      <Field label="Full Name *">
+      <Field label="Full name *">
         {(props) => (
           <input
             {...props}
@@ -66,7 +66,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSuccess, onCancel })
         )}
       </Field>
 
-      <Field label="Date of Birth">
+      <Field label="Date of birth">
         {(props) => (
           <input
             {...props}
@@ -80,7 +80,7 @@ export const PatientForm: React.FC<PatientFormProps> = ({ onSuccess, onCancel })
 
       <div className="flex gap-2">
         <Button type="submit" isLoading={isLoading} className="flex-1">
-          Create Patient
+          Create patient
         </Button>
         <Button variant="secondary" onClick={onCancel} disabled={isLoading}>
           Cancel

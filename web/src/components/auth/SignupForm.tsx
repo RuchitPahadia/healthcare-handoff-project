@@ -31,7 +31,7 @@ export const SignupForm: React.FC = () => {
 
     try {
       await api.signup(formData)
-      addToast('Signup successful! Please login.', 'success')
+      addToast('Account created. Log in to continue.', 'success')
       navigate('/login')
     } catch (err) {
       setError(errorMessage(err))
@@ -91,7 +91,7 @@ export const SignupForm: React.FC = () => {
       </Field>
 
       <Button type="submit" isLoading={isLoading} className="w-full">
-        Sign Up
+        Create account
       </Button>
     </form>
   )

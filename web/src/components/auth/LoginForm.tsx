@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '../../api/client'
 import { errorMessage } from '../../api/errors'
 import { useAuth } from '../../hooks/useAuth'
-import { useToast } from '../../hooks/useToast'
 import { Button } from '../common/Button'
 import { ErrorMessage } from '../common/ErrorMessage'
 import { Field } from '../common/Field'
@@ -14,7 +13,6 @@ export const LoginForm: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const { login } = useAuth()
-  const { addToast } = useToast()
   const navigate = useNavigate()
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -25,7 +23,6 @@ export const LoginForm: React.FC = () => {
     try {
       const response = await api.login({ email, password })
       login(response.access_token, response.user)
-      addToast('Login successful!', 'success')
       navigate('/')
     } catch (err) {
       setError(errorMessage(err))
@@ -66,7 +63,7 @@ export const LoginForm: React.FC = () => {
       </Field>
 
       <Button type="submit" isLoading={isLoading} className="w-full">
-        Login
+        Log in
       </Button>
     </form>
   )

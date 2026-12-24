@@ -6,74 +6,174 @@ import { api } from '../api/client'
 import { errorMessage } from '../api/errors'
 import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
-import { Layout } from '../components/common/Layout'
-import { OverrideForm } from '../components/handoffs/OverrideForm'
+import { Footer } from '../components/common/Layout'
+import { OverrideButton } from '../components/handoffs/OverrideButton'
 import { useResource } from '../hooks/useResource'
 import { useToast } from '../hooks/useToast'
 import type { Check, CheckQuestion } from '../types'
+import { buttonClass } from '../utils/ui'
 
 export const CheckPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
   return <CheckView key={id} id={id!} />
 }
 
+/** No navigation and nothing of the handoff: only the name of the step and the override. */
+const CheckFrame: React.FC<{ action?: React.ReactNode; children: React.ReactNode }> = ({
+  action,
+  children,
+}) => {
+  useEffect(() => {
+    document.title = 'Receiver check'
+  }, [])
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      {/* Not "on-shell": the override's dialog is inside, and its focus ring must not be white. */}
+      <header className="flex min-h-16 flex-wrap items-center justify-between gap-3 bg-shell px-4 py-2 text-on-shell sm:px-8 print:hidden">
+        <h1 className="text-lg">Receiver check</h1>
+        {action}
+      </header>
+      <main className="flex-1">
+        <p className="hidden p-4 print:block">Printing is off during the receiver check.</p>
+        <div className="mx-auto w-full max-w-170 px-4 py-6 sm:px-6 sm:py-10 print:hidden">
+          {children}
+        </div>
+      </main>
+      <Footer />
+    </div>
+  )
+}
+
 /** A heading that takes focus when it appears, so a screen reader reads the new step. */
-const StepHeading: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const StepHeading: React.FC<{
+  id?: string
+  describedBy?: string
+  children: React.ReactNode
+}> = ({ id, describedBy, children }) => {
   const ref = useRef<HTMLHeadingElement>(null)
   useEffect(() => ref.current?.focus(), [])
   return (
-    <h2 ref={ref} tabIndex={-1} className="text-xl font-bold">
+    <h2
+      ref={ref}
+      id={id}
+      tabIndex={-1}
+      aria-describedby={describedBy}
+      className="text-2xl break-words sm:text-question"
+    >
       {children}
     </h2>
   )
 }
 
+interface AnswerProps {
+  question: CheckQuestion
+  value: string
+  onChange: (value: string) => void
+}
+
+/** The options. Keys 1 to 5 choose one; only Enter or the button sends it. */
+const ChoiceList: React.FC<AnswerProps> = ({ question, value, onChange }) => {
+  const name = useId()
+  const list = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const press = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || !/^[1-5]$/.test(event.key)) return
+      const target = event.target as HTMLElement
+      if (target.closest('input:not([type=radio]), textarea, select, [contenteditable]')) return
+      if (document.querySelector('dialog[open]')) return
+      const radio = list.current?.querySelectorAll('input')[Number(event.key) - 1]
+      if (!radio) return
+      event.preventDefault()
+      // With the focus on the radio, Enter submits the form.
+      radio.focus()
+      radio.click()
+    }
+    document.addEventListener('keydown', press)
+    return () => document.removeEventListener('keydown', press)
+  }, [])
+
+  return (
+    <div ref={list} className="space-y-2.5">
+      {question.options.map((option, index) => (
+        <label
+          key={option.id}
+          className="flex min-h-14 cursor-pointer items-center gap-3.5 rounded-control border border-control bg-surface px-4 py-3 text-lg has-checked:border-accent has-checked:ring-1 has-checked:ring-accent has-checked:ring-inset"
+        >
+          <span aria-hidden="true" className="text-muted">
+            {index + 1}
+          </span>
+          <input
+            type="radio"
+            name={name}
+            className="size-5 shrink-0 accent-accent"
+            checked={value === option.id}
+            onChange={() => onChange(option.id)}
+          />
+          <span className="min-w-0 break-words">{option.text}</span>
+        </label>
+      ))}
+    </div>
+  )
+}
+
+// Chosen by the type of question. Today every question is a choice list.
+const AnswerInput: React.FC<AnswerProps> = (props) => <ChoiceList {...props} />
+
 const QuestionForm: React.FC<{
   question: CheckQuestion
   /** Its place among the questions; follow-ups are not counted. */
   number: number
+  budget: number
   disabled: boolean
   onAnswer: (optionId: string) => void
-}> = ({ question, number, disabled, onAnswer }) => {
-  const name = useId()
+  /** Puts the submit button in the page's row of actions. */
+  actions: (submit: React.ReactNode) => React.ReactNode
+}> = ({ question, number, budget, disabled, onAnswer, actions }) => {
+  const headingId = useId()
+  const progressId = useId()
   const [selected, setSelected] = useState('')
   const [missing, setMissing] = useState(false)
 
   return (
     <form
       noValidate
-      className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault()
         if (selected) onAnswer(selected)
         else setMissing(true)
       }}
     >
-      <StepHeading>
-        {question.is_follow_up ? 'Follow-up question (it does not count)' : `Question ${number}`}
-      </StepHeading>
-      <fieldset className="space-y-2">
-        <legend className="mb-2 text-lg font-medium">{question.prompt}</legend>
-        {question.options.map((option) => (
-          <label key={option.id} className="flex items-start gap-3 rounded-lg border p-3">
-            <input
-              type="radio"
-              name={name}
-              className="mt-1"
-              checked={selected === option.id}
-              onChange={() => {
-                setSelected(option.id)
-                setMissing(false)
-              }}
-            />
-            {option.text}
-          </label>
+      <p id={progressId}>
+        {question.is_follow_up
+          ? 'Follow-up question (it does not count)'
+          : `Question ${number} of ${budget}`}
+      </p>
+      <div aria-hidden="true" className="mt-2.5 mb-7 grid auto-cols-fr grid-flow-col gap-1.5">
+        {Array.from({ length: budget }, (_, i) => (
+          <i key={i} className={`h-1.5 rounded-[3px] ${i < number ? 'bg-accent' : 'bg-line'}`} />
         ))}
+      </div>
+      <StepHeading id={headingId} describedBy={progressId}>
+        {question.prompt}
+      </StepHeading>
+      <fieldset aria-labelledby={headingId} className="mt-5 mb-3">
+        <AnswerInput
+          question={question}
+          value={selected}
+          onChange={(value) => {
+            setSelected(value)
+            setMissing(false)
+          }}
+        />
       </fieldset>
       <ErrorMessage message={missing ? 'Choose one answer.' : ''} />
-      <Button type="submit" disabled={disabled}>
-        Submit answer
-      </Button>
+      {actions(
+        <Button type="submit" disabled={disabled}>
+          Submit answer
+        </Button>,
+      )}
     </form>
   )
 }
@@ -206,75 +306,54 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
 
   if (!check) {
     return (
-      <Layout>
+      <CheckFrame>
         {resource.isLoading ? <p>Loading the check...</p> : null}
         <ErrorMessage message={resource.error} />
         <p className="mt-4">
-          <Link to="/handoffs" className="text-blue-700 underline">
+          <Link to="/handoffs" className="link inline-flex min-h-11 items-center">
             Back to handoffs
           </Link>
         </p>
-      </Layout>
+      </CheckFrame>
     )
   }
 
   const open = check.status === 'OPEN'
 
-  return (
-    <Layout>
-      <div className="space-y-6">
-        <h1 className="text-2xl font-bold">Receiver check</h1>
-        <p role="status" className="sr-only">
-          {announce}
-        </p>
-        <ErrorMessage message={error} />
-
-        <div className="space-y-4 rounded-lg bg-white p-6 shadow">
-          {open && (
-            <p className="text-sm text-gray-700">
-              The handoff is hidden while this check is open. It covers {check.budget} points.
-            </p>
-          )}
-          {missed ? (
-            <>
-              <StepHeading>Not correct</StepHeading>
-              <p>The handoff says:</p>
-              <blockquote className="border-l-4 border-gray-400 pl-4 font-medium">
-                {missed.sourceLine ?? 'No source line was given.'}
-              </blockquote>
-              <Button onClick={() => setMissed(null)}>Continue</Button>
-            </>
-          ) : open && check.question ? (
-            <QuestionForm
-              key={check.question.id}
-              question={check.question}
-              number={check.asked}
-              disabled={busy}
-              onAnswer={(optionId) => void answer(check.question!.id, optionId)}
-            />
-          ) : (
-            <Outcome check={check} />
-          )}
-        </div>
-
+  /** The step's own button first, then the way back to the handoff. */
+  const actions = (primary?: React.ReactNode) => (
+    <div className="mt-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+        {primary}
         {open ? (
-          <div>
-            <Button variant="secondary" disabled={busy} onClick={() => void readAgain()}>
-              Read the handoff again
-            </Button>
-            <p className="mt-1 text-sm text-gray-700">
-              This closes the check. It counts as a failed attempt if you have already missed a
-              question, or have already closed two checks this way.
-            </p>
-          </div>
+          <Button variant="secondary" disabled={busy} onClick={() => void readAgain()}>
+            Read the handoff again
+          </Button>
         ) : (
-          <Link to={handoffPage} replace className="btn-secondary inline-block">
+          <Link
+            to={handoffPage}
+            replace
+            className={buttonClass(missed ? 'secondary' : 'primary')}
+          >
             {check.status === 'PASSED' ? 'Go to the handoff to accept' : 'Read the handoff again'}
           </Link>
         )}
+      </div>
+      {open && (
+        <p className="mt-2 text-sm text-muted">
+          This closes the check. It counts as a failed attempt if you have already missed a
+          question, or have already closed two checks this way.
+        </p>
+      )}
+    </div>
+  )
 
-        {check.status !== 'CONSUMED' && (
-          <OverrideForm
+  return (
+    <CheckFrame
+      action={
+        check.status !== 'CONSUMED' && (
+          <OverrideButton
+            className="border-on-shell! bg-transparent! text-on-shell! hover:bg-shell-current! focus-visible:outline-on-shell"
             disabled={busy}
             onSubmit={(reason) =>
               write(async () => {
@@ -284,8 +363,45 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
               })
             }
           />
+        )
+      }
+    >
+      <p role="status" className="sr-only">
+        {announce}
+      </p>
+      <div className="space-y-6">
+        <ErrorMessage message={error} />
+        {open && (
+          <p className="text-sm text-muted">
+            The handoff is hidden while this check is open. It covers {check.budget} points.
+          </p>
+        )}
+        {missed ? (
+          <div className="space-y-3">
+            <StepHeading>Not correct</StepHeading>
+            <p>The handoff says:</p>
+            <blockquote className="rounded-control border border-control bg-surface px-4 py-3 text-lg font-semibold break-words">
+              {missed.sourceLine ?? 'No source line was given.'}
+            </blockquote>
+            {actions(<Button onClick={() => setMissed(null)}>Continue</Button>)}
+          </div>
+        ) : open && check.question ? (
+          <QuestionForm
+            key={check.question.id}
+            question={check.question}
+            number={check.asked}
+            budget={check.budget}
+            disabled={busy}
+            onAnswer={(optionId) => void answer(check.question!.id, optionId)}
+            actions={actions}
+          />
+        ) : (
+          <div className="space-y-3">
+            <Outcome check={check} />
+            {actions()}
+          </div>
         )}
       </div>
-    </Layout>
+    </CheckFrame>
   )
 }

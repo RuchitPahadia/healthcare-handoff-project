@@ -17,10 +17,10 @@ const share = (row: Row) => (row.asked ? row.missed / row.asked : 0)
 
 const KindRow: React.FC<{ row: Row }> = ({ row }) => (
   <tr className="border-t border-line align-top">
-    <th scope="row" className="py-3 pr-3 font-semibold">
+    <th scope="row" className="py-3 pr-2 sm:pr-3 font-semibold">
       {words(row.kind)}
     </th>
-    <td className="py-3 pr-3">{words(row.field)}</td>
+    <td className="py-3 pr-2 sm:pr-3">{words(row.field)}</td>
     <td className="py-3">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
         <div aria-hidden="true" className="mt-2 h-2 w-full bg-line sm:mt-0 sm:flex-1">
@@ -51,19 +51,19 @@ export const MissedFactsPage: React.FC = () => {
         {data && data.by_kind.length > 0 && (
           <div className="panel">
             {/* Fixed columns: on a phone the words wrap instead of scrolling sideways. */}
-            <table className="w-full table-fixed text-left break-words">
+            <table className="w-full table-fixed text-left text-sm break-words sm:text-base">
               <caption className="mb-2 text-left">Checks taken: {data.total_checks}</caption>
               <colgroup>
-                <col className="w-[30%]" />
+                <col className="w-[36%]" />
                 <col className="w-[30%]" />
                 <col />
               </colgroup>
               <thead className="align-bottom text-sm text-muted">
                 <tr>
-                  <th scope="col" className="py-2 pr-3 font-semibold">
+                  <th scope="col" className="py-2 pr-2 sm:pr-3 font-semibold">
                     Kind of fact
                   </th>
-                  <th scope="col" className="py-2 pr-3 font-semibold">
+                  <th scope="col" className="py-2 pr-2 sm:pr-3 font-semibold">
                     Part asked about
                   </th>
                   <th scope="col" className="py-2 font-semibold">

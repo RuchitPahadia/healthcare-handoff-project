@@ -334,12 +334,13 @@ def main(argv=None) -> None:
     parser.add_argument("--seed", type=int)
     parser.add_argument("--n-per-fault", type=int, default=200)
     parser.add_argument("--n-clean", type=int, default=600)
+    parser.add_argument("--name", default="e1", help="of the two files written")
     args = parser.parse_args(argv)
     report = e1(args.dev, args.seed, args.n_per_fault, args.n_clean)
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "e1.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
-    (args.out / "e1.md").write_text(markdown(report), encoding="utf-8")
-    print(f"E1: {report['cases']} cases -> {args.out / 'e1.json'}")
+    (args.out / f"{args.name}.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    (args.out / f"{args.name}.md").write_text(markdown(report), encoding="utf-8")
+    print(f"E1: {report['cases']} cases -> {args.out / args.name}.json")
 
 
 if __name__ == "__main__":

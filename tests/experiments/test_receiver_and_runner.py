@@ -1,4 +1,5 @@
 import json
+import subprocess
 from itertools import product
 
 import pytest
@@ -135,6 +136,36 @@ def test_results_keep_sections_that_were_not_rerun(tmp_path):
     text = run_all.write_results(tmp_path).read_text(encoding="utf-8")
     assert "Commit abc" in text and "| 2 | yes | 5 | 40 | 9 | none found | 1.5 |" in text
     assert "Not run." in text
+
+
+def test_every_section_has_a_job_or_is_kept_and_no_job_writes_over_a_kept_result():
+    names = {name for name, _ in run_all.SECTIONS}
+    assert names == set(run_all.WEIGHTS) | set(run_all.KEPT)
+    assert not set(run_all.WEIGHTS) & set(run_all.KEPT)
+    assert set(run_all.WRITERS) | set(run_all.SCRIPTS) | {"model"} == set(run_all.WEIGHTS)
+
+
+def test_a_job_writes_under_its_own_name(tmp_path, monkeypatch):
+    calls = {}
+
+    def command(module, *args):
+        calls[module] = args
+        return subprocess.CompletedProcess(module, 0, "", "")
+
+    monkeypatch.setattr(run_all, "command", command)
+    for name in run_all.WRITERS:
+        assert "ok" in run_all.run_job(name, tmp_path, False)
+    for name, module in run_all.WRITERS.items():
+        if module in run_all.KEPT.values() or name == "typed":
+            assert calls[module] == ("--out", str(tmp_path), "--name", name)
+        else:
+            assert calls[module] == ("--out", str(tmp_path))
+
+
+@pytest.mark.parametrize("script, kept", [(e3, "e3"), (restart, "restart")])
+def test_the_name_option_is_the_name_of_the_files(tmp_path, script, kept):
+    script.main(["--out", str(tmp_path), "--handoffs", "3", "--name", f"{kept}_typed"])
+    assert sorted(p.name for p in tmp_path.iterdir()) == [f"{kept}_typed.json", f"{kept}_typed.md"]
 
 
 def test_the_committed_custody_results_are_shown_as_tables():

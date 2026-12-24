@@ -399,12 +399,13 @@ def main(argv=None) -> None:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=MASTER_SEED)
     parser.add_argument("--handoffs", type=int, default=2000)
+    parser.add_argument("--name", default="e3", help="of the two files written")
     args = parser.parse_args(argv)
     report = e3(args.seed, args.handoffs)
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "e3.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
-    (args.out / "e3.md").write_text(markdown(report), encoding="utf-8")
-    print(f"E3: {len(report['settings'])} settings -> {args.out / 'e3.json'}")
+    (args.out / f"{args.name}.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    (args.out / f"{args.name}.md").write_text(markdown(report), encoding="utf-8")
+    print(f"E3: {len(report['settings'])} settings -> {args.out / args.name}.json")
 
 
 if __name__ == "__main__":

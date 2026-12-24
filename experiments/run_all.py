@@ -1,8 +1,12 @@
 """Run every experiment and collect the results.
 
-    python -m experiments.run_all [--only e1,e1_ablation,e1_revised,e3,restart,unread,model,builds,races] [--dev] [--out DIR]
+    python -m experiments.run_all [--only typed,marking,e1_typed,...] [--dev] [--out DIR]
 
 WARNING: without --dev or --only, this runs E1 on the benchmark: the official run.
+
+e1, e3, restart and unread were measured on the check with four options for every question.
+Their files are kept and shown, and never written again: e1_typed, e3_typed, restart_typed
+and typed are the same measurements on the check as it is now.
 
 At most 3 working processes at a time; a parent that only waits for its child is not
 counted. Each job writes <name>.json to the results folder, and
@@ -19,6 +23,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from importlib import import_module
 from pathlib import Path
 
 from experiments.custody.tables import TABLES
@@ -32,18 +37,26 @@ SECTIONS = (
     ("e3", "E3. Receiver check"),
     ("restart", "Exploratory: guess and restart at every miss"),
     ("unread", "Exploratory: passing without opening the handoff"),
+    ("typed", "Amendment 2: passing without opening the handoff, before and after typed answers"),
+    ("marking", "Amendment 2: marking of typed answers"),
+    ("e1_typed", "Amendment 2: E1 again, for its arm with the check"),
+    ("e3_typed", "Amendment 2: E3 again, with typed answers"),
+    ("restart_typed", "Amendment 2: guess and restart again, with typed answers"),
     ("model", "E2. Model exploration of app/domain/custody.py"),
     ("builds", "E2. The same harness on three builds"),
     ("races", "E2. Simultaneous requests and crashes"))
 # working processes of each job: E1 has the original-rules worker; races runs two servers and
 # the worker that calls them; builds is given the whole limit because it is heavy
-WEIGHTS = {"e1": 2, "e1_ablation": 2, "e1_revised": 2, "e3": 1, "restart": 1, "unread": 3,
-           "model": 1, "builds": 3, "races": 3}
-WRITERS = {"e1": "experiments.benchmark.score", "e3": "experiments.receiver.e3",
-           "e1_ablation": "experiments.benchmark.ablation",
+WEIGHTS = {"e1_ablation": 2, "e1_revised": 2, "typed": 3, "marking": 1, "e1_typed": 2,
+           "e3_typed": 1, "restart_typed": 1, "model": 1, "builds": 3, "races": 3}
+WRITERS = {"e1_ablation": "experiments.benchmark.ablation",
            "e1_revised": "experiments.benchmark.revised",
-           "restart": "experiments.receiver.restart",
-           "unread": "experiments.receiver.unread"}  # these write <name>.json themselves
+           "typed": "experiments.receiver.typed", "marking": "experiments.receiver.marking",
+           "e1_typed": "experiments.benchmark.score", "e3_typed": "experiments.receiver.e3",
+           "restart_typed": "experiments.receiver.restart"}  # these write <name>.json themselves
+# measured on commit 37ec195, or earlier, and kept as they are
+KEPT = {"e1": "experiments.benchmark.score", "e3": "experiments.receiver.e3",
+        "restart": "experiments.receiver.restart", "unread": "experiments.receiver.unread"}
 SCRIPTS = {"builds": "experiments.custody.compare_builds", "races": "experiments.custody.races"}
 FILES = {"builds": "custody_builds", "races": "custody_races"}  # other jobs: <name>.json
 # The limits of the official searches: build, task bounds, states, seconds per bound.
@@ -55,11 +68,15 @@ TRIALS = 200  # per pair of simultaneous requests
 DEPENDS_ON = {
     "e1_revised": ("app/domain/gate.py", "app/domain/types.py"),
     "e3": ("app/domain",), "restart": ("app/domain",), "unread": ("app",),
+    "typed": ("app/domain", "app/services", "experiments/receiver/typed.py"),
+    "marking": ("app/domain/answers.py", "app/domain/known_names.py"),
+    "e1_typed": ("app/domain/receiver_check.py", "app/domain/answers.py"),
+    "e3_typed": ("app/domain",), "restart_typed": ("app/domain",),
     "model": ("app/domain/custody.py", "app/domain/text.py", "app/domain/types.py"),
     "builds": ("app",), "races": ("app",)}
 TIMEOUT = 900
 # one call of compare_builds searches one SEARCHES entry, at most 2 x 900 s plus extraction
-TIMEOUTS = {"experiments.receiver.unread": 3600,
+TIMEOUTS = {"experiments.receiver.typed": 7200,
             "experiments.custody.explore_model": 3600,  # 2 tasks runs without a time limit
             "experiments.custody.compare_builds": 2400, "experiments.custody.races": 3600}
 
@@ -159,11 +176,12 @@ def not_run(report) -> list:
 def run_job(name: str, out: Path, dev: bool) -> str:
     began = time.perf_counter()
     target = out / f"{FILES.get(name, name)}.json"
-    if name in ("e1_ablation", "e1_revised") and dev:
-        return f"{name}: skipped, it runs the real rules on the benchmark"
+    if dev and name in ("e1_ablation", "e1_revised", "typed", "marking"):
+        return f"{name}: skipped, it runs the real rules on the test cases"
     if name in WRITERS:
         module = WRITERS[name]
-        args = ["--out", str(out)] + (["--dev"] if dev and name == "e1" else [])
+        args = ["--out", str(out)] + (["--name", name] if name.endswith("typed") else [])
+        args += ["--dev"] if dev and name == "e1_typed" else []
         done = command(module, *args)
         if done.returncode:  # no stale result may pass for this run's
             target.write_text(json.dumps({"meta": meta(MASTER_SEED), **parsed(done)}, indent=1),
@@ -250,23 +268,8 @@ def section(name: str, out: Path) -> str:
                  f"{', '.join(changed)}.**")
     if data.get("returncode"):
         body = "**FAILED.**\n\n```\n" + "\n".join(data.get("errors", [])) + "\n```"
-    elif name == "e1":
-        from experiments.benchmark.score import markdown
-        body = markdown(data).split("\n", 2)[2]
-    elif name == "e1_ablation":
-        from experiments.benchmark.ablation import markdown
-        body = markdown(data).split("\n", 2)[2]
-    elif name == "e1_revised":
-        from experiments.benchmark.revised import markdown
-        body = markdown(data).split("\n", 2)[2]
-    elif name == "e3":
-        from experiments.receiver.e3 import markdown
-        body = markdown(data).split("\n", 2)[2]
-    elif name == "restart":
-        from experiments.receiver.restart import markdown
-        body = markdown(data).split("\n", 2)[2]
-    elif name == "unread":
-        from experiments.receiver.unread import markdown
+    elif name in {**WRITERS, **KEPT}:
+        markdown = import_module({**WRITERS, **KEPT}[name]).markdown
         body = markdown(data).split("\n", 2)[2]
     else:
         report = data.get("report", {})

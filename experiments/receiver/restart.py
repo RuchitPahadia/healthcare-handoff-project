@@ -134,12 +134,13 @@ def main(argv=None) -> None:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=MASTER_SEED)
     parser.add_argument("--handoffs", type=int, default=500)
+    parser.add_argument("--name", default="restart", help="of the two files written")
     args = parser.parse_args(argv)
     report = restart(args.seed, args.handoffs)
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "restart.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
-    (args.out / "restart.md").write_text(markdown(report), encoding="utf-8")
-    print(f"restart: {len(report['rows'])} rows -> {args.out / 'restart.json'}")
+    (args.out / f"{args.name}.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    (args.out / f"{args.name}.md").write_text(markdown(report), encoding="utf-8")
+    print(f"restart: {len(report['rows'])} rows -> {args.out / args.name}.json")
 
 
 if __name__ == "__main__":

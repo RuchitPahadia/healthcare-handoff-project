@@ -25,6 +25,6 @@ Step 10, checked on 24 December 2026 in Edge:
 - [x] Sending a draft, answering the check and overriding it with the keyboard alone (`web/e2e/flow.spec.ts`)
 - [x] Main script 130 kB gzipped (limit 150 kB)
 - [x] Review by a separate reviewer; its 11 findings were checked, and what was not fixed is in `docs/KNOWN_ISSUES.md`
-- [x] Backend suite: 1,757 passed. The server code is unchanged, apart from one line in `main.py` that named a deleted file
-- [ ] Load test: **not run**. The script is part of the postponed server patch
+- [x] Backend suite after steps 0 and 3: 1,959 passed. Web unit tests: 45 passed. Browser tests: 50 passed
+- [x] Load test (`python -m experiments.load_test`, limits unchanged, SQLite on one Windows laptop): passed. Home page for 40 people at once: 1.3 s for the slowest. Login and list: 2.7 s for 40 people, 6.7 s for 100. 400 lists at once: 3.5 s. Longest wait for others during 30 logins: 87 ms
 - [ ] Screen readers, printing on real paper, browsers other than Edge: **not verified**

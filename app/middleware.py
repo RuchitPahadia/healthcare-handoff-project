@@ -1,6 +1,31 @@
-"""Refuse a request body that is larger than any real request."""
+"""Middleware of the API: no stored copies of answers, and a limit on the body."""
 
+from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
+
+# Answers hold patient data: no browser or proxy may keep one, on a shared computer least of all.
+NO_STORE = {"Cache-Control": "no-store"}
+
+
+class NoStore:
+    """ASGI middleware. Puts Cache-Control: no-store on every answer under `prefix`."""
+
+    def __init__(self, app, prefix: str = ""):
+        self.app = app
+        self.prefix = prefix
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope["type"] != "http" or not (
+                not self.prefix or path == self.prefix or path.startswith(self.prefix + "/")):
+            return await self.app(scope, receive, send)
+
+        async def marked(message):
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message).update(NO_STORE)
+            await send(message)
+
+        await self.app(scope, receive, marked)
 
 
 class BodyLimit:

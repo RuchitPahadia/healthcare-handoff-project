@@ -336,6 +336,38 @@ export interface MissedFacts {
   by_kind: { kind: string; field: string; asked: number; missed: number }[]
 }
 
+export type HistoryEvent =
+  | 'CREATED'
+  | 'SENT'
+  | 'RETURNED'
+  | 'CHECK_FAILED'
+  | 'CHECK_PASSED'
+  | 'ACCEPTED'
+  | 'ACCEPTED_BY_OVERRIDE'
+  | 'ESCALATED'
+  | 'ESCALATION_RESOLVED'
+  | 'REASSIGNED'
+  | 'COMPLETED'
+
+export interface HistoryEntry {
+  at: string
+  event: HistoryEvent
+  by_name: string | null
+  /** Who got the handoff, for a reassignment only. */
+  to_name: string | null
+}
+
+export interface History {
+  items: HistoryEntry[]
+}
+
+/** A demo account that can be signed in to without its password. */
+export interface DemoPerson {
+  email: string
+  name: string
+  role: Role
+}
+
 export interface Toast {
   id: string
   type: 'success' | 'error' | 'warning' | 'info'

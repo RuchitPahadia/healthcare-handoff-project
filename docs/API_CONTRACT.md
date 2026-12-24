@@ -8,6 +8,7 @@ Shared by the backend and web lanes. Change it here first, then in code.
 - The web client always calls `/api/...`. In development Vite proxies `/api` to port 8000 and strips the prefix.
 
 ## Conventions
+- Every answer of the API, refusals and errors included, has `Cache-Control: no-store`. The files of the web app keep their own caching.
 - Times: stored as naive UTC. Requests may send any ISO 8601 offset; the server converts to UTC. A value with no offset is read as UTC. **Every datetime in a response ends in `Z`.** The web app converts `datetime-local` values with `new Date(v).toISOString()`.
 - Errors: `{"error": CODE, "message": text, "details"?: object}`.
   401 = not signed in, invalid token, or inactive user. 403 = signed in but not allowed. 404 = not found. 409 = state or version conflict. 422 = invalid body. 413 `REQUEST_TOO_LARGE` = a body over 1,000,000 bytes (`MAX_BODY_BYTES`).
@@ -27,6 +28,15 @@ Shared by the backend and web lanes. Change it here first, then in code.
 | `PATCH /users/{id}` `{role?, is_active?}` | admin | returns the `user` object; audited; the last active admin cannot be demoted or deactivated (409 `LAST_ADMIN`) |
 
 A login password over 72 bytes is refused like a wrong one (401), and over 1024 characters is 422. `q` is at most 255 characters. An admin who is demoted or deactivated while their `PATCH` is running gets 403.
+
+### Demo sign-in
+Only when the app was started as `python main.py --demo` and listens on `127.0.0.1`, `::1` or `localhost`. Otherwise, and in `app.main:app`, these addresses do not exist. No environment variable or setting turns them on.
+| Call | Answer |
+|---|---|
+| `GET /demo/people` | `{"items": [{email, name, role}]}`: the demo accounts of `app/seed.py` that exist and are active |
+| `POST /demo/sign-in` `{email}` | the same body as `POST /auth/login`, without a password |
+
+Both answer 404 `NOT_FOUND`, like an unknown address, to a client that is not on this computer and to a `Host` header other than `localhost`, `127.0.0.1` or `[::1]` (with or without a port). `sign-in` answers that same 404 for any address that is not an active demo account, whether or not an account has it; case is ignored. Every sign-in is written to the server log with the email.
 
 The role and active flag are read from the database on every request, never trusted from the token.
 
@@ -128,6 +138,12 @@ Finding: `{code, level: BLOCK|WARN, field, message, fix}`. `field` looks like `s
 | `POST /handoffs/{id}/accept` `{expected_version?, override?: bool, reason?}` | receiver. Normal: PENDING_REVIEW, all tasks decided, passed check. 409 `CHECK_REQUIRED` or `UNDECIDED_TASKS` (`details.item_ids`). Override: PENDING_REVIEW or ESCALATED, `reason` at least 10 visible characters |
 | `POST /handoffs/{id}/escalate` `{reason}` | sender, receiver, responsible, admin; PENDING_REVIEW or ACCEPTED only |
 | `POST /handoffs/{id}/reassign` `{to, reason}` | admin; moves responsibility and that person's open tasks |
+| `GET /handoffs/{id}/history` | sender, receiver, responsible, admin; 423 while the caller's own check is open; see History |
+
+## History
+`GET /handoffs/{id}/history` -> `{"items": [{at, event, by_name, to_name}]}`, oldest first, from the audit log. An unknown id is 404.
+`event`: CREATED, SENT, RETURNED, CHECK_FAILED, CHECK_PASSED, ACCEPTED, ACCEPTED_BY_OVERRIDE, ESCALATED, ESCALATION_RESOLVED, REASSIGNED, COMPLETED. Nothing else is listed: no edits, no tasks, no check starts and no voided checks. Entries written at the same moment come in the order of this list.
+`by_name` is null if the system did it or nobody is recorded. `to_name` is the new responsible person for REASSIGNED and null otherwise. No reason, note or value of any record is in the answer.
 
 ## Tasks
 Item: `assigned_to` and `assigned_to_email` are replaced by `owner_id, owner_email, proposed_to, transfer_state (NONE|PROPOSED|ACCEPTED|DECLINED|QUERIED), pending_decision (ACCEPT|DECLINE|QUERY|null), transfer_note, reply_note`. `POST .../items` no longer takes an assignee: the creator owns the task, and in a draft it is proposed to the receiver. The receiver cannot add tasks to a draft (403): a replaced receiver must not keep access through a task of their own.

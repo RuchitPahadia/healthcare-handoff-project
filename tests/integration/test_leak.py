@@ -175,6 +175,8 @@ def recipes(s: Scene) -> dict:
         + plain("/handoffs?q=Axolotl") + plain("/handoffs?role=nobody")
         + plain("/handoffs?sort=no") + plain("/handoffs?q=" + "x" * 201),
         ("GET", "/handoffs/{handoff_id}"): plain(h) + plain("/handoffs/nothing"),
+        ("GET", "/handoffs/{handoff_id}/history"): plain(f"{h}/history")
+        + plain("/handoffs/nothing/history"),
         ("PATCH", "/handoffs/{handoff_id}"): plain(
             h, {}, {"priority": "LOW"}, {**stale, "priority": "LOW"}, {"facts": None}),
         ("POST", "/handoffs/{handoff_id}/readiness-check"): plain(f"{h}/readiness-check"),

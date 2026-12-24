@@ -11,8 +11,8 @@ import {
   PRIORITY_LABELS,
   SEVERITY_LABELS,
 } from '../../utils/format'
-import { historyOf } from '../../utils/history'
 import { Due } from '../common/Tags'
+import { HistoryList } from './HistoryList'
 
 // The receiver check asks about this page. Labels and dates are written the way the
 // check writes them, and what the sender typed is shown unchanged.
@@ -182,16 +182,7 @@ export const HandoffContent: React.FC<HandoffContentProps> = ({ handoff, items, 
       )}
 
       <Section id="history" title="History">
-        <ol className="space-y-1">
-          {historyOf(handoff).map(({ at, text }) => (
-            <li key={`${at}${text}`} className="break-words">
-              <span className="text-muted">{formatDateTime(at)}</span> {text}
-            </li>
-          ))}
-        </ol>
-        <p className="mt-2 text-sm text-muted print:hidden">
-          Only the latest return and an escalation that is still open are listed.
-        </p>
+        <HistoryList handoff={handoff} />
       </Section>
     </div>
   )

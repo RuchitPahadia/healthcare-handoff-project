@@ -9,10 +9,12 @@ import type {
   CreateHandoffRequest,
   CreateItemRequest,
   CreatePatientRequest,
+  DemoPerson,
   Handoff,
   HandoffItem,
   HandoffList,
   HandoffQuery,
+  History,
   ItemCollection,
   ItemStatus,
   LoginRequest,
@@ -81,6 +83,9 @@ export const api = {
   login: (data: LoginRequest) => post<LoginResponse>('/auth/login', data),
   signup: (data: SignupRequest) => post<User>('/auth/signup', data),
   me: () => get<User>('/auth/me'),
+  // Both exist only in the demo on this computer; anywhere else they answer 404.
+  demoPeople: () => get<{ items: DemoPerson[] }>('/demo/people'),
+  demoSignIn: (email: string) => post<LoginResponse>('/demo/sign-in', { email }),
   listUsers: (params: Paging & { q?: string }) => get<Page<UserSummary>>('/users', params),
 
   listPatients: (params: Paging & { q?: string }) => get<Page<Patient>>('/patients', params),
@@ -89,6 +94,7 @@ export const api = {
 
   listHandoffs: (params: HandoffQuery) => get<HandoffList>('/handoffs', params),
   getHandoff: (id: string) => get<Handoff>(`/handoffs/${id}`),
+  getHistory: (id: string) => get<History>(`/handoffs/${id}/history`),
   createHandoff: (data: CreateHandoffRequest) => post<Handoff>('/handoffs', data),
   updateHandoff: (id: string, data: UpdateHandoffRequest) =>
     patch<Handoff>(`/handoffs/${id}`, data),

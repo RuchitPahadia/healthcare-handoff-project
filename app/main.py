@@ -15,10 +15,11 @@ from app.config import settings
 from app.exceptions import BaseAPIException
 from app.limits import LimitInFlight
 from app.log_privacy import keep_queries_out_of_logs
-from app.middleware import BodyLimit
+from app.middleware import NO_STORE, BodyLimit, NoStore
 from app.auth.routes import router as auth_router
 from app.api.v1.patients import router as patients_router
 from app.api.v1.handoffs import router as handoffs_router
+from app.api.v1.history import router as history_router
 from app.api.v1.items import router as items_router
 from app.api.v1.users import router as users_router
 from app.api.v1.checks import router as checks_router
@@ -62,6 +63,9 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # added last, so outermost: refusals by the others are marked too
+    app.add_middleware(NoStore)
 
     @app.exception_handler(BaseAPIException)
     async def api_exception_handler(request, exc: BaseAPIException):
@@ -126,6 +130,8 @@ def create_app() -> FastAPI:
                 "error": "INTERNAL_SERVER_ERROR",
                 "message": "An unexpected error occurred",
             },
+            # this answer is sent from outside all the middleware
+            headers=NO_STORE,
         )
 
     @app.exception_handler(OperationalError)
@@ -145,6 +151,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router)
     app.include_router(patients_router)
     app.include_router(handoffs_router)
+    app.include_router(history_router)
     app.include_router(items_router)
     app.include_router(users_router)
     app.include_router(checks_router)

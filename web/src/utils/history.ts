@@ -1,35 +1,23 @@
-import type { Handoff } from '../types'
-import { acceptedByOverride } from './custody.ts'
+import type { HistoryEntry, HistoryEvent } from '../types'
 import { personName } from './people.ts'
 
-export interface Event {
-  at: string
-  text: string
+const SENTENCES: Record<HistoryEvent, (by: string, to: string) => string> = {
+  CREATED: (by) => `Draft created by ${by}`,
+  SENT: (by) => `Sent by ${by}`,
+  RETURNED: (by) => `Returned to the sender by ${by}`,
+  CHECK_FAILED: (by) => `Check not passed by ${by}`,
+  CHECK_PASSED: (by) => `Check passed by ${by}`,
+  ACCEPTED: (by) => `Accepted by ${by} after passing the check`,
+  ACCEPTED_BY_OVERRIDE: (by) => `Accepted by ${by} with the emergency override`,
+  ESCALATED: (by) => `Escalated by ${by}`,
+  ESCALATION_RESOLVED: (by) => `Escalation resolved by ${by}`,
+  REASSIGNED: (by, to) => `Responsibility moved to ${to} by ${by}`,
+  COMPLETED: (by) => `Completed by ${by}`,
 }
 
-/** What the server tells about the past of a handoff, oldest first. */
-export function historyOf(handoff: Handoff): Event[] {
-  const { returned, escalation, override } = handoff
-  const receiver = personName(handoff.assigned_to_name)
-  const events: (Event | null | undefined | false)[] = [
-    { at: handoff.created_at, text: `Draft created by ${personName(handoff.created_by_name)}` },
-    returned && { at: returned.at, text: `Returned to the sender by ${personName(returned.by_name)}` },
-    escalation && {
-      at: escalation.at,
-      text: escalation.by_name
-        ? `Escalated by ${personName(escalation.by_name)}`
-        : 'Escalated automatically',
-    },
-    override && {
-      at: override.at,
-      text: `Accepted by ${receiver} with the emergency override`,
-    },
-    !!handoff.accepted_at &&
-      !acceptedByOverride(handoff) && {
-        at: handoff.accepted_at,
-        text: `Accepted by ${receiver} after passing the check`,
-      },
-    !!handoff.completed_at && { at: handoff.completed_at, text: 'Completed' },
-  ]
-  return events.filter((e): e is Event => !!e).sort((a, b) => a.at.localeCompare(b.at))
+/** One line of the history, as the server tells it. */
+export function historyText({ event, by_name: by, to_name: to }: HistoryEntry): string {
+  // Only the system escalates without a person.
+  if (event === 'ESCALATED' && !by) return 'Escalated automatically'
+  return SENTENCES[event](personName(by), personName(to))
 }

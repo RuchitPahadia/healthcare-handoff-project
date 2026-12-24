@@ -1,5 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
+import { DemoSignIn } from '../components/auth/DemoSignIn'
 import { LoginForm } from '../components/auth/LoginForm'
 import { PageHeading } from '../components/common/PageHeading'
 import { PublicPage } from '../components/common/PublicPage'
@@ -14,5 +15,6 @@ export const LoginPage: React.FC = () => (
         Create an account
       </Link>
     </p>
+    <DemoSignIn />
   </PublicPage>
 )

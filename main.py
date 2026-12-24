@@ -207,10 +207,26 @@ def resolve_static(dist: Path, url_path: str) -> Optional[Path]:
     return None
 
 
+# the demo sign-in needs no password, so it exists only where this computer alone can ask
+LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
+
+
+def demo_api():
+    """An API of its own with the demo sign-in, so that ``app.main:app`` never has it."""
+    from app.auth import demo
+    from app.main import create_app
+
+    api_app = create_app()
+    demo.add_to(api_app)
+    return api_app
+
+
 def create_server(api_app=None, dist_dir: Optional[Path] = None, serve_web: bool = True):
     """Wrap the API app: mount it at /api and serve the built web app at /."""
     from fastapi import FastAPI
     from fastapi.responses import FileResponse, JSONResponse
+
+    from app.middleware import NoStore
 
     if api_app is None:
         from app.main import app as api_app
@@ -243,6 +259,9 @@ def create_server(api_app=None, dist_dir: Optional[Path] = None, serve_web: bool
         return not_found("No such API path")
 
     wrapper.mount("/api", api_app)
+
+    # the wrapper's own answers under /api; the web files keep their caching
+    wrapper.add_middleware(NoStore, prefix="/api")
 
     if serve_web:
         @wrapper.api_route("/{url_path:path}", methods=["GET", "HEAD"])
@@ -301,7 +320,13 @@ def main(argv=None) -> None:
     if not args.no_web:
         build_web(WEB_DIR, rebuild=args.rebuild)
 
-    uvicorn.run(create_server(serve_web=not args.no_web), host=args.host, port=args.port)
+    api_app = None
+    if args.demo and args.host in LOOPBACK_HOSTS:
+        api_app = demo_api()
+        print("Demo sign-in is on: the login page has a button for each demo account.", flush=True)
+
+    server = create_server(api_app=api_app, serve_web=not args.no_web)
+    uvicorn.run(server, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

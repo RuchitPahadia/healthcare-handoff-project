@@ -68,7 +68,7 @@ export const ItemForm: React.FC<ItemFormProps> = (props) => {
     <form onSubmit={handleSubmit} className="space-y-4">
       <ErrorMessage message={error} />
 
-      <Field label="Title *">
+      <Field label="Title">
         {(props) => (
           <input
             {...props}
@@ -95,7 +95,7 @@ export const ItemForm: React.FC<ItemFormProps> = (props) => {
         )}
       </Field>
 
-      <Field label="Type *">
+      <Field label="Type">
         {(props) => (
           <select
             {...props}
@@ -114,7 +114,7 @@ export const ItemForm: React.FC<ItemFormProps> = (props) => {
       </Field>
 
       <Field
-        label={itemType === 'LAB_TEST' ? 'Due Date *' : 'Due Date'}
+        label={itemType === 'LAB_TEST' ? 'Due date (required)' : 'Due date'}
         hint="Your local time. A task can be corrected while the handoff is a draft, but not removed."
       >
         {(props) => (
@@ -130,9 +130,9 @@ export const ItemForm: React.FC<ItemFormProps> = (props) => {
         )}
       </Field>
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button type="submit" isLoading={isLoading} className="flex-1">
-          {original ? 'Save task' : 'Add Task'}
+          {original ? 'Save task' : 'Add task'}
         </Button>
         <Button variant="secondary" onClick={onCancel} disabled={isLoading}>
           Cancel

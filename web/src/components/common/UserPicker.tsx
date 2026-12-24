@@ -21,7 +21,8 @@ export const UserPicker: React.FC<UserPickerProps> = ({ label, value, onChange, 
 
   const found = (data?.items ?? []).filter((user) => user.id !== excludeId)
   // Keep the current choice listed even when the search no longer matches it.
-  const options: PickedUser[] = value && !found.some((u) => u.id === value.id) ? [value, ...found] : found
+  const options: PickedUser[] =
+    value && !found.some((u) => u.id === value.id) ? [value, ...found] : found
 
   return (
     <div className="space-y-2">
@@ -42,7 +43,7 @@ export const UserPicker: React.FC<UserPickerProps> = ({ label, value, onChange, 
         )}
       </Field>
       <Field
-        label={`${label} *`}
+        label={label}
         hint={
           error ||
           (data && data.total > data.items.length

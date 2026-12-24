@@ -1,5 +1,5 @@
 import React, { Fragment } from 'react'
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
 import { ToastContainer } from './components/common/Toast'
@@ -9,7 +9,7 @@ import { useToast } from './hooks/useToast'
 import { LoginPage } from './pages/LoginPage'
 import { SignupPage } from './pages/SignupPage'
 import { CheckPage } from './pages/CheckPage'
-import { DashboardPage } from './pages/DashboardPage'
+import { HomePage } from './pages/HomePage'
 import { PatientsPage } from './pages/PatientsPage'
 import { HandoffsPage } from './pages/HandoffsPage'
 import { HandoffDetailPage } from './pages/HandoffDetailPage'
@@ -26,13 +26,16 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   return user ? <Fragment key={user.id}>{children}</Fragment> : <Navigate to="/login" replace />
 }
 
+/** A draft is written on the handoff's own page; old addresses still lead there. */
+const EditRedirect: React.FC = () => <Navigate to={`/handoffs/${useParams().id}`} replace />
+
 /** Pages for a signed-in user. */
 const PAGES: Record<string, React.FC> = {
-  '/': DashboardPage,
+  '/': HomePage,
   '/handoffs': HandoffsPage,
   '/handoffs/new': HandoffEditorPage,
   '/handoffs/:id': HandoffDetailPage,
-  '/handoffs/:id/edit': HandoffEditorPage,
+  '/handoffs/:id/edit': EditRedirect,
   '/checks/:id': CheckPage,
   '/patients': PatientsPage,
   '/tasks': MyTasksPage,
@@ -64,7 +67,6 @@ const AppContent: React.FC = () => {
 
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
-
 
       <ToastContainer toasts={toasts} removeToast={removeToast} />
     </>

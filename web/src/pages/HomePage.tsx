@@ -185,7 +185,7 @@ export const HomePage: React.FC = () => {
               key={handoff.id}
               handoff={handoff}
               now={now}
-              action={{ to: `/handoffs/${handoff.id}/edit`, label: 'Edit draft' }}
+              action={{ to: `/handoffs/${handoff.id}`, label: 'Edit draft' }}
             />
           ))}
         </Section>
@@ -219,7 +219,7 @@ export const HomePage: React.FC = () => {
               key={handoff.id}
               handoff={handoff}
               now={now}
-              action={{ to: `/handoffs/${handoff.id}/edit`, label: 'Edit draft' }}
+              action={{ to: `/handoffs/${handoff.id}`, label: 'Edit draft' }}
             />
           ))}
         </Section>

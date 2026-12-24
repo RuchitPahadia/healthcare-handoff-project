@@ -3,14 +3,25 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
-import { errorMessage } from '../api/errors'
+import { errorMessage, errorStatus } from '../api/errors'
 import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
+import { Field } from '../components/common/Field'
 import { Footer } from '../components/common/Layout'
+import { UserPicker, type PickedUser } from '../components/common/UserPicker'
 import { OverrideButton } from '../components/handoffs/OverrideButton'
 import { useResource } from '../hooks/useResource'
 import { useToast } from '../hooks/useToast'
-import type { Check, CheckQuestion } from '../types'
+import type { AnswerBody, Check, CheckQuestion } from '../types'
+import {
+  answerBody,
+  answerProblem,
+  AS_TYPED,
+  EMPTY_ANSWER,
+  HINTS,
+  type AnswerDraft,
+} from '../utils/answers'
+import { MAX_LOCAL_INPUT } from '../utils/format'
 import { buttonClass } from '../utils/ui'
 
 export const CheckPage: React.FC = () => {
@@ -45,14 +56,20 @@ const CheckFrame: React.FC<{ action?: React.ReactNode; children: React.ReactNode
   )
 }
 
-/** A heading that takes focus when it appears, so a screen reader reads the new step. */
+/**
+ * A heading that takes focus when it appears, so a screen reader reads the new step.
+ * Not where an input takes it instead.
+ */
 const StepHeading: React.FC<{
   id?: string
   describedBy?: string
+  focus?: boolean
   children: React.ReactNode
-}> = ({ id, describedBy, children }) => {
+}> = ({ id, describedBy, focus = true, children }) => {
   const ref = useRef<HTMLHeadingElement>(null)
-  useEffect(() => ref.current?.focus(), [])
+  useEffect(() => {
+    if (focus) ref.current?.focus()
+  }, [focus])
   return (
     <h2
       ref={ref}
@@ -66,14 +83,12 @@ const StepHeading: React.FC<{
   )
 }
 
-interface AnswerProps {
+/** The options. Keys 1 to 5 choose one; only Enter or the button sends it. */
+const ChoiceList: React.FC<{
   question: CheckQuestion
   value: string
   onChange: (value: string) => void
-}
-
-/** The options. Keys 1 to 5 choose one; only Enter or the button sends it. */
-const ChoiceList: React.FC<AnswerProps> = ({ question, value, onChange }) => {
+}> = ({ question, value, onChange }) => {
   const name = useId()
   const list = useRef<HTMLDivElement>(null)
 
@@ -107,6 +122,7 @@ const ChoiceList: React.FC<AnswerProps> = ({ question, value, onChange }) => {
           <input
             type="radio"
             name={name}
+            autoComplete="off"
             className="size-5 shrink-0 accent-accent"
             checked={value === option.id}
             onChange={() => onChange(option.id)}
@@ -118,8 +134,142 @@ const ChoiceList: React.FC<AnswerProps> = ({ question, value, onChange }) => {
   )
 }
 
-// Chosen by the type of question. Today every question is a choice list.
-const AnswerInput: React.FC<AnswerProps> = (props) => <ChoiceList {...props} />
+interface AnswerProps {
+  question: CheckQuestion
+  draft: AnswerDraft
+  onChange: (changes: Partial<AnswerDraft>) => void
+  /** What is wrong with the answer, shown at its field. */
+  error: string
+  /** Ids of the question and its place, read with the field. */
+  describedBy: string
+}
+
+const NameInput: React.FC<AnswerProps> = ({ draft, onChange, error, describedBy }) => (
+  <Field label="Name" hint={HINTS.NAME} error={error} describedBy={describedBy}>
+    {(props) => (
+      <input
+        {...props}
+        {...AS_TYPED}
+        type="text"
+        maxLength={200}
+        className="input-base text-lg"
+        value={draft.text}
+        onChange={(e) => onChange({ text: e.target.value })}
+      />
+    )}
+  </Field>
+)
+
+const DoseInput: React.FC<AnswerProps> = ({ question, draft, onChange, error, describedBy }) => {
+  const name = useId()
+  const errorId = useId()
+  const unitMissing = !!error && !!draft.amount.trim() && !draft.unit
+
+  return (
+    <div className="space-y-4">
+      {/* Text, not type="number": that would empty what it cannot read, and hide it. */}
+      <Field
+        label="Amount"
+        hint={HINTS.DOSE}
+        describedBy={[describedBy, error && errorId].filter(Boolean).join(' ')}
+      >
+        {(props) => (
+          <input
+            {...props}
+            {...AS_TYPED}
+            type="text"
+            inputMode="decimal"
+            maxLength={20}
+            aria-invalid={error && !unitMissing ? true : undefined}
+            className="input-base text-lg"
+            value={draft.amount}
+            onChange={(e) => onChange({ amount: e.target.value })}
+          />
+        )}
+      </Field>
+      <fieldset aria-describedby={error ? errorId : undefined}>
+        <legend className="mb-1 font-semibold">Unit</legend>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {question.units.map((unit, index) => (
+            <label
+              key={unit}
+              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control border border-control bg-surface px-3 py-2 has-checked:border-accent has-checked:ring-1 has-checked:ring-accent has-checked:ring-inset"
+            >
+              <input
+                type="radio"
+                name={name}
+                autoComplete="off"
+                className="size-5 shrink-0 accent-accent"
+                data-wanted={(unitMissing && !index) || undefined}
+                checked={draft.unit === unit}
+                onChange={() => onChange({ unit })}
+              />
+              <span className="min-w-0 break-words">{unit}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {error && (
+        <p id={errorId} role="alert" className="font-semibold text-unstable">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+const TimeInput: React.FC<AnswerProps> = ({ question, draft, onChange, error, describedBy }) => {
+  const zoneId = useId()
+  return (
+    <div>
+      <Field
+        label="Date and time"
+        hint={HINTS.TIME}
+        error={error}
+        describedBy={`${describedBy} ${zoneId}`}
+      >
+        {(props) => (
+          <input
+            {...props}
+            {...AS_TYPED}
+            type="datetime-local"
+            max={MAX_LOCAL_INPUT}
+            className="input-base text-lg"
+            value={draft.time}
+            onChange={(e) => onChange({ time: e.target.value })}
+          />
+        )}
+      </Field>
+      <p id={zoneId} className="mt-1 break-words">
+        Time zone: {question.timezone}
+      </p>
+    </div>
+  )
+}
+
+const PersonInput: React.FC<AnswerProps> = ({ draft, onChange, error, describedBy }) => {
+  const [person, setPerson] = useState<PickedUser | null>(null)
+  const hintId = useId()
+  return (
+    <div className="space-y-2">
+      <p id={hintId} className="text-sm text-muted">
+        {HINTS.PERSON}
+      </p>
+      <UserPicker
+        label="Person"
+        value={draft.userId ? person : null}
+        error={error}
+        describedBy={`${describedBy} ${hintId}`}
+        onChange={(next) => {
+          setPerson(next)
+          onChange({ userId: next?.id ?? '' })
+        }}
+      />
+    </div>
+  )
+}
+
+const TYPED = { NAME: NameInput, DOSE: DoseInput, TIME: TimeInput, PERSON: PersonInput }
 
 const QuestionForm: React.FC<{
   question: CheckQuestion
@@ -127,22 +277,61 @@ const QuestionForm: React.FC<{
   number: number
   budget: number
   disabled: boolean
-  onAnswer: (optionId: string) => void
-  /** Puts the submit button in the page's row of actions. */
-  actions: (submit: React.ReactNode) => React.ReactNode
+  /** Resolves to why the answer was refused as it stands, or ''. */
+  onAnswer: (answer: AnswerBody) => Promise<string>
+  /** Puts the buttons in the page's row of actions. */
+  actions: (buttons: React.ReactNode) => React.ReactNode
 }> = ({ question, number, budget, disabled, onAnswer, actions }) => {
   const headingId = useId()
   const progressId = useId()
-  const [selected, setSelected] = useState('')
-  const [missing, setMissing] = useState(false)
+  const [draft, setDraft] = useState(EMPTY_ANSWER)
+  const [problem, setProblem] = useState('')
+  const [refusals, setRefusals] = useState(0)
+  const inputs = useRef<HTMLFieldSetElement>(null)
+  const type = question.answer_type
+  const Typed = type === 'CHOICE' ? null : TYPED[type]
+
+  // The input that is wrong or missing, else the first one.
+  const focusInput = () => {
+    const box = inputs.current
+    const wrong = box?.querySelector<HTMLElement>('[data-wanted], [aria-invalid="true"]')
+    ;(wrong ?? box?.querySelector<HTMLElement>('input, select'))?.focus()
+  }
+
+  // A typed question starts in its field. A list of options starts at the question.
+  useEffect(() => {
+    if (type !== 'CHOICE') focusInput()
+  }, [type])
+
+  // After a refusal, back to what has to be changed.
+  useEffect(() => {
+    if (refusals && type !== 'CHOICE') focusInput()
+  }, [refusals, type])
+
+  const change = (changes: Partial<AnswerDraft>) => {
+    setDraft((old) => ({ ...old, ...changes }))
+    setProblem('')
+  }
+
+  const refuse = (message: string) => {
+    setProblem(message)
+    if (message) setRefusals((n) => n + 1)
+  }
+
+  const send = async (answer: AnswerBody) => {
+    setProblem('')
+    refuse(await onAnswer(answer))
+  }
 
   return (
     <form
       noValidate
+      autoComplete="off"
       onSubmit={(e) => {
         e.preventDefault()
-        if (selected) onAnswer(selected)
-        else setMissing(true)
+        const answer = answerBody(type, draft)
+        if (answer) void send(answer)
+        else refuse(answerProblem(type, draft))
       }}
     >
       <p id={progressId}>
@@ -155,24 +344,42 @@ const QuestionForm: React.FC<{
           <i key={i} className={`h-1.5 rounded-[3px] ${i < number ? 'bg-accent' : 'bg-line'}`} />
         ))}
       </div>
-      <StepHeading id={headingId} describedBy={progressId}>
+      <StepHeading id={headingId} describedBy={progressId} focus={!Typed}>
         {question.prompt}
       </StepHeading>
-      <fieldset aria-labelledby={headingId} className="mt-5 mb-3">
-        <AnswerInput
-          question={question}
-          value={selected}
-          onChange={(value) => {
-            setSelected(value)
-            setMissing(false)
-          }}
-        />
+      <fieldset ref={inputs} aria-labelledby={headingId} className="mt-5 mb-3 min-w-0">
+        {Typed ? (
+          <Typed
+            question={question}
+            draft={draft}
+            onChange={change}
+            error={problem}
+            describedBy={`${headingId} ${progressId}`}
+          />
+        ) : (
+          <ChoiceList
+            question={question}
+            value={draft.option}
+            onChange={(option) => change({ option })}
+          />
+        )}
       </fieldset>
-      <ErrorMessage message={missing ? 'Choose one answer.' : ''} />
+      {!Typed && <ErrorMessage message={problem} />}
       {actions(
-        <Button type="submit" disabled={disabled}>
-          Submit answer
-        </Button>,
+        <>
+          <Button type="submit" disabled={disabled}>
+            Submit answer
+          </Button>
+          {Typed && (
+            <Button
+              variant="secondary"
+              disabled={disabled}
+              onClick={() => void send({ not_sure: true })}
+            >
+              I am not sure
+            </Button>
+          )}
+        </>,
       )}
     </form>
   )
@@ -275,21 +482,33 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
     return failure
   }
 
-  const answer = async (questionId: string, optionId: string) => {
+  // The check may have moved on in another tab. What is on screen stays if this fails,
+  // and what was typed with it.
+  const catchUp = () => api.getCheck(id).then(setAnswered, () => {})
+
+  const answer = async (questionId: string, given: AnswerBody) => {
+    // A second press while the first is on its way sends nothing and says nothing.
+    if (running.current) return ''
     // Emptied first: the same word twice would not be announced again.
     setAnnounce('')
+    let refused = ''
     const failure = await write(async () => {
-      const result = await api.answerCheck(id, questionId, optionId)
-      setAnswered(result.check)
-      setAnnounce(result.correct ? 'Correct.' : 'Not correct.')
-      if (!result.correct) setMissed({ sourceLine: result.source_line })
+      try {
+        const result = await api.answerCheck(id, questionId, given)
+        setAnswered(result.check)
+        setAnnounce(result.correct ? 'Correct.' : 'Not correct.')
+        if (!result.correct) setMissed({ sourceLine: result.source_line })
+      } catch (err) {
+        // Nothing was recorded: the question stays, to be answered again.
+        if (errorStatus(err) !== 422) throw err
+        refused = errorMessage(err)
+      }
     })
     if (failure) {
       setError(failure)
-      // The check may have moved on in another tab.
-      setAnswered(null)
-      void resource.reload()
+      void catchUp()
     }
+    return refused
   }
 
   const handoffPage = check ? `/handoffs/${check.handoff_id}` : '/handoffs'
@@ -301,8 +520,7 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
     })
     if (failure) {
       setError(failure)
-      setAnswered(null)
-      void resource.reload()
+      void catchUp()
     }
   }
 
@@ -394,7 +612,7 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
             number={check.asked}
             budget={check.budget}
             disabled={busy}
-            onAnswer={(optionId) => void answer(check.question!.id, optionId)}
+            onAnswer={(given) => answer(check.question!.id, given)}
             actions={actions}
           />
         ) : (

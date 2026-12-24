@@ -56,6 +56,10 @@ export function errorMessage(error: unknown, items: { id: string; title: string 
   return lines.join('\n') || `Request failed (${error.response.status}).`
 }
 
+export function errorStatus(error: unknown): number | null {
+  return isAxiosError(error) ? (error.response?.status ?? null) : null
+}
+
 /** The server's name for what was refused, else null. */
 export function errorCode(error: unknown): string | null {
   return isAxiosError<ErrorBody>(error) ? (error.response?.data?.error ?? null) : null
@@ -66,6 +70,16 @@ export function lockedCheckId(error: unknown): string | null {
   if (!isAxiosError<ErrorBody>(error) || error.response?.status !== 423) return null
   const id = error.response.data?.details?.check_id
   return typeof id === 'string' ? id : null
+}
+
+/**
+ * What to say in a toast when an answer to a question was given already, else ''. The
+ * reload takes the form away, and with it the message under it.
+ */
+export function answeredElsewhere(error: unknown): string {
+  return errorCode(error) === 'ALREADY_ANSWERED'
+    ? 'This question was already answered. Your answer was not sent.'
+    : ''
 }
 
 export function isVersionConflict(error: unknown): boolean {

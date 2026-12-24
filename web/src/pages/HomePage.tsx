@@ -7,6 +7,7 @@ import { Layout } from '../components/common/Layout'
 import { PageHeading } from '../components/common/PageHeading'
 import { Due } from '../components/common/Tags'
 import { HandoffRow, LockedRow } from '../components/handoffs/HandoffRow'
+import { InboxRow } from '../components/handoffs/Questions'
 import { useAuth } from '../hooks/useAuth'
 import { useNow } from '../hooks/useNow'
 import { useResource } from '../hooks/useResource'
@@ -145,7 +146,15 @@ export const HomePage: React.FC = () => {
       {view && view.locked.length > 0 && (
         <Section title="Continue your check">
           {view.locked.map((entry) => (
-            <LockedRow key={entry.id} entry={entry} />
+            <LockedRow key={entry.check_id} entry={entry} />
+          ))}
+        </Section>
+      )}
+
+      {view && view.questions.length > 0 && (
+        <Section title="Questions for you">
+          {view.questions.map((question) => (
+            <InboxRow key={question.id} question={question} now={now} />
           ))}
         </Section>
       )}

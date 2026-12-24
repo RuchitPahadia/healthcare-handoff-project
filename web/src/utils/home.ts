@@ -15,8 +15,19 @@ export interface HomeData {
   tasks: MyTasks
 }
 
-/** One row for each locked handoff, however many lists named it. */
-const once = (locked: LockedHandoff[]) => [...new Map(locked.map((e) => [e.id, e])).values()]
+/** A row for one open check, which may hide several handoffs of the patient. */
+export type LockedCheck = LockedHandoff & { handoffs: number }
+
+/** One row for each check, however many lists named each of its handoffs. */
+export function lockedChecks(locked: LockedHandoff[]): LockedCheck[] {
+  const rows = new Map<string, LockedCheck>()
+  for (const entry of new Map(locked.map((e) => [e.id, e])).values()) {
+    const row = rows.get(entry.check_id)
+    if (row) row.handoffs++
+    else rows.set(entry.check_id, { ...entry, handoffs: 1 })
+  }
+  return [...rows.values()]
+}
 
 function splitTasks(entries: (MyTask | LockedHandoff)[]) {
   const locked: LockedHandoff[] = []
@@ -43,7 +54,7 @@ export function homeView(data: HomeData, user: Pick<User, 'id' | 'role'>, now: n
   const drafts = mine.items.filter((h) => h.status === 'DRAFT')
 
   return {
-    locked: once(
+    locked: lockedChecks(
       [waiting, escalated, mine, owned, proposed].flatMap((list) => list.locked),
     ),
     waiting: waiting.items.toSorted(sickestFirst),
@@ -61,6 +72,8 @@ export function homeView(data: HomeData, user: Pick<User, 'id' | 'role'>, now: n
     returned: drafts.filter((h) => h.returned).sort(sickestFirst),
     sent: mine.items.filter((h) => h.status === 'PENDING_REVIEW').sort(sickestFirst),
     drafts: drafts.filter((h) => !h.returned).sort(newestFirst),
+    // Those about a locked handoff are left out by the server.
+    questions: data.tasks.questions,
     more: { waiting: cutOff(waiting), escalated: cutOff(escalated), mine: cutOff(mine) },
   }
 }
@@ -79,7 +92,13 @@ const counted = (n: number, one: string, many: string, atLeast = false) =>
  * left out: a number that moved with them would say something about the patient.
  * Where not every handoff came, it says "at least" or takes the server's total.
  */
-export function homeSummary({ waiting, escalated, tasks, more }: Omit<HomeView, 'locked'>): string {
+export function homeSummary({
+  waiting,
+  escalated,
+  tasks,
+  questions,
+  more,
+}: Omit<HomeView, 'locked'>): string {
   const parts: string[] = []
   const unstable = waiting.filter((h) => h.illness_severity === 'UNSTABLE').length
   if (unstable) {
@@ -91,6 +110,9 @@ export function homeSummary({ waiting, escalated, tasks, more }: Omit<HomeView, 
   } else if (waiting.length) {
     const all = more.waiting || waiting.length
     parts.push(`${counted(all, 'handoff', 'handoffs')} waiting for you`)
+  }
+  if (questions.length) {
+    parts.push(`${counted(questions.length, 'question', 'questions')} waiting for your answer`)
   }
   if (escalated.length) {
     parts.push(`${counted(escalated.length, 'handoff', 'handoffs', !!more.escalated)} escalated`)
@@ -122,7 +144,7 @@ export function groupTasks(tasks: MyTasks, now: number) {
   }
 
   return {
-    locked: once([...proposed.locked, ...owned.locked]),
+    locked: lockedChecks([...proposed.locked, ...owned.locked]),
     offered: proposed.open,
     overdue,
     today: dueToday,

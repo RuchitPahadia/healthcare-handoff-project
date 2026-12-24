@@ -285,6 +285,32 @@ export interface MyTask extends HandoffItem {
 export interface MyTasks {
   owned: (MyTask | LockedHandoff)[]
   proposed: (MyTask | LockedHandoff)[]
+  /** Unanswered questions on handoffs the user sent, oldest first. */
+  questions: InboxQuestion[]
+}
+
+/** A question to the sender of a handoff. */
+export interface Question {
+  id: string
+  fact_id: string | null
+  /** The fact's line as it read when the question was asked. */
+  about: string | null
+  text: string
+  asked_by_name: string | null
+  asked_at: string
+  answer: string | null
+  answered_by_name: string | null
+  answered_at: string | null
+}
+
+export interface InboxQuestion {
+  id: string
+  handoff_id: string
+  patient_name: string | null
+  about: string | null
+  text: string
+  asked_by_name: string | null
+  asked_at: string
 }
 
 export interface Finding {
@@ -309,12 +335,30 @@ export interface Acknowledgement {
   reason: string
 }
 
+export type AnswerType = 'CHOICE' | 'NAME' | 'DOSE' | 'TIME' | 'PERSON'
+
 export interface CheckQuestion {
   id: string
   prompt: string
   is_follow_up: boolean
+  /** What the receiver enters. */
+  answer_type: AnswerType
+  /** For CHOICE, else empty. */
   options: { id: string; text: string }[]
+  /** For DOSE, else empty. */
+  units: string[]
+  /** For TIME, the zone the time is read in; else null. */
+  timezone: string | null
 }
+
+/** One answer, without the question it is for. */
+export type AnswerBody =
+  | { option_id: string }
+  | { text: string }
+  | { amount: string; unit: string }
+  | { local_time: string }
+  | { user_id: string }
+  | { not_sure: true }
 
 export interface Check {
   id: string
@@ -334,11 +378,15 @@ export interface CheckAnswer {
 export interface MissedFacts {
   total_checks: number
   by_kind: { kind: string; field: string; asked: number; missed: number }[]
+  /** Checks answered to the end, and the median of their times. */
+  time: { checks: number; median_seconds: number | null }
 }
 
 export type HistoryEvent =
   | 'CREATED'
   | 'SENT'
+  | 'QUESTION_ASKED'
+  | 'QUESTION_ANSWERED'
   | 'RETURNED'
   | 'CHECK_FAILED'
   | 'CHECK_PASSED'
@@ -355,6 +403,8 @@ export interface HistoryEntry {
   by_name: string | null
   /** Who got the handoff, for a reassignment only. */
   to_name: string | null
+  /** How long a finished check took; null for every other entry. */
+  seconds: number | null
 }
 
 export interface History {

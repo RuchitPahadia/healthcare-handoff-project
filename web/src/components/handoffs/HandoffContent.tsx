@@ -38,15 +38,24 @@ const None = () => <p className="text-muted">None listed</p>
 
 type Of<K extends Fact['kind']> = Extract<Fact, { kind: K }>
 
-const Allergy: React.FC<{ fact: Of<'ALLERGY'> }> = ({ fact: { payload } }) => (
+type Ask = (fact: Fact, name: string) => React.ReactNode
+
+const Allergy: React.FC<{ fact: Of<'ALLERGY'>; ask?: React.ReactNode }> = ({
+  fact: { payload },
+  ask,
+}) => (
   <li>
     <strong>{payload.substance}</strong>
     {payload.reaction && `, reaction: ${payload.reaction}`}, severity:{' '}
     {payload.severity ? ALLERGY_SEVERITY_LABELS[payload.severity] : NOT_RECORDED}
+    {ask}
   </li>
 )
 
-const Medication: React.FC<{ fact: Of<'MEDICATION'> }> = ({ fact: { payload } }) => (
+const Medication: React.FC<{ fact: Of<'MEDICATION'>; ask?: React.ReactNode }> = ({
+  fact: { payload },
+  ask,
+}) => (
   <li className="grid gap-x-4 py-2 first:pt-0 last:pb-0 sm:grid-cols-[8rem_minmax(0,3fr)_minmax(0,2fr)]">
     <strong>{ACTION_LABELS[payload.action]}</strong>
     <span className="break-words">
@@ -54,15 +63,20 @@ const Medication: React.FC<{ fact: Of<'MEDICATION'> }> = ({ fact: { payload } })
       {[payload.dose, payload.route, payload.frequency].filter(Boolean).map((part) => `, ${part}`)}
     </span>
     {payload.reason && <span className="break-words text-muted">Reason: {payload.reason}</span>}
+    {ask && <div className="sm:col-span-3">{ask}</div>}
   </li>
 )
 
-const Contingency: React.FC<{ fact: Of<'CONTINGENCY'> }> = ({ fact: { payload } }) => (
+const Contingency: React.FC<{ fact: Of<'CONTINGENCY'>; ask?: React.ReactNode }> = ({
+  fact: { payload },
+  ask,
+}) => (
   <li className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-2 break-words first:pt-0 last:pb-0">
     <strong>If</strong>
     <span>{payload.condition}</span>
     <strong>Then</strong>
     <span>{payload.action}</span>
+    {ask && <div className="col-span-2">{ask}</div>}
   </li>
 )
 
@@ -71,9 +85,11 @@ interface HandoffContentProps {
   items: HandoffItem[]
   /** The tasks, shown between the plan and the notes. */
   tasks: React.ReactNode
+  /** The way to ask the sender about one fact, for those who may. */
+  ask?: Ask
 }
 
-export const HandoffContent: React.FC<HandoffContentProps> = ({ handoff, items, tasks }) => {
+export const HandoffContent: React.FC<HandoffContentProps> = ({ handoff, items, tasks, ask }) => {
   const now = useNow()
   const of = <K extends Fact['kind']>(kind: K) =>
     handoff.facts.filter((f): f is Of<K> => f.kind === kind)
@@ -123,7 +139,7 @@ export const HandoffContent: React.FC<HandoffContentProps> = ({ handoff, items, 
         {allergies.length > 0 && (
           <ul className="mt-2 space-y-1 break-words">
             {allergies.map((fact) => (
-              <Allergy key={fact.id} fact={fact} />
+              <Allergy key={fact.id} fact={fact} ask={ask?.(fact, fact.payload.substance)} />
             ))}
           </ul>
         )}
@@ -135,7 +151,7 @@ export const HandoffContent: React.FC<HandoffContentProps> = ({ handoff, items, 
         ) : (
           <ul className="divide-y divide-line">
             {medications.map((fact) => (
-              <Medication key={fact.id} fact={fact} />
+              <Medication key={fact.id} fact={fact} ask={ask?.(fact, fact.payload.drug)} />
             ))}
           </ul>
         )}
@@ -147,7 +163,7 @@ export const HandoffContent: React.FC<HandoffContentProps> = ({ handoff, items, 
         ) : (
           <ul className="divide-y divide-line">
             {plans.map((fact) => (
-              <Contingency key={fact.id} fact={fact} />
+              <Contingency key={fact.id} fact={fact} ask={ask?.(fact, fact.payload.condition)} />
             ))}
           </ul>
         )}

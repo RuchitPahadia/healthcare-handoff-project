@@ -74,7 +74,7 @@ test('an override from before an escalation is not the present acceptance', () =
 
 test('each event of the history has its own words', () => {
   const entry = (event: HistoryEvent, by: string | null = 'a', to: string | null = null) =>
-    historyText({ at: '2026-12-24T08:00:00Z', event, by_name: by, to_name: to })
+    historyText({ at: '2026-12-24T08:00:00Z', event, by_name: by, to_name: to, seconds: null })
 
   assert.deepEqual(
     (
@@ -89,6 +89,8 @@ test('each event of the history has its own words', () => {
         'ESCALATED',
         'ESCALATION_RESOLVED',
         'COMPLETED',
+        'QUESTION_ASKED',
+        'QUESTION_ANSWERED',
       ] as const
     ).map((event) => entry(event)),
     [
@@ -102,6 +104,8 @@ test('each event of the history has its own words', () => {
       'Escalated by a',
       'Escalation resolved by a',
       'Completed by a',
+      'Question to the sender from a',
+      'Question answered by a',
     ],
   )
   assert.equal(entry('REASSIGNED', 'a', 'b'), 'Responsibility moved to b by a')

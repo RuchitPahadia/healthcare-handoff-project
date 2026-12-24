@@ -35,9 +35,9 @@ export const ShortcutHelp: React.FC = () => {
         <dt className="font-semibold">?</dt>
         <dd>Show this list</dd>
         <dt className="font-semibold">1 to 5</dt>
-        <dd>Choose an answer in the receiver check</dd>
+        <dd>Choose an option, on a receiver check question that lists options</dd>
         <dt className="font-semibold">Enter</dt>
-        <dd>Submit the chosen answer</dd>
+        <dd>Submit your answer in the receiver check</dd>
       </dl>
     </Modal>
   )

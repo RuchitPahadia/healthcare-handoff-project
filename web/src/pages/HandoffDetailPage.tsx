@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react'
 import { Printer } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 import { api, leaveForCheck } from '../api/client'
-import { errorMessage } from '../api/errors'
+import { answeredElsewhere, errorMessage } from '../api/errors'
 import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Layout } from '../components/common/Layout'
@@ -14,6 +14,7 @@ import { HandoffNotices } from '../components/handoffs/HandoffNotices'
 import { ItemForm } from '../components/handoffs/ItemForm'
 import { OverrideButton } from '../components/handoffs/OverrideButton'
 import { PatientLine } from '../components/handoffs/PatientLine'
+import { AskSender, Questions } from '../components/handoffs/Questions'
 import { ReasonForm } from '../components/handoffs/ReasonForm'
 import { ReassignForm } from '../components/handoffs/ReassignForm'
 import { ReceiverSteps } from '../components/handoffs/ReceiverSteps'
@@ -21,6 +22,7 @@ import { TaskCard } from '../components/handoffs/TaskCard'
 import { useAuth } from '../hooks/useAuth'
 import { useNow } from '../hooks/useNow'
 import { useResource } from '../hooks/useResource'
+import { useToast } from '../hooks/useToast'
 import { useRun } from '../hooks/useRun'
 import type { Handoff, User } from '../types'
 import { formatDateTime } from '../utils/format'
@@ -49,14 +51,20 @@ interface MainAction {
 }
 
 const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
-  // The handoff first: its tasks are asked for only once it is known that it may be opened.
+  // The handoff first: the rest is asked for only once it is known that it may be opened.
   const load = useCallback(async () => {
     const handoff = await api.getHandoff(id)
-    try {
-      return { handoff, items: (await api.listItems(id)).items, itemsError: '' }
-    } catch (failure) {
-      return { handoff, items: undefined, itemsError: errorMessage(failure) }
-    }
+    const [tasks, asked] = await Promise.all([
+      api.listItems(id).then(
+        ({ items }) => ({ items, itemsError: '' }),
+        (failure) => ({ items: undefined, itemsError: errorMessage(failure) }),
+      ),
+      api.listQuestions(id).then(
+        ({ items }) => ({ questions: items, questionsError: '' }),
+        (failure) => ({ questions: undefined, questionsError: errorMessage(failure) }),
+      ),
+    ])
+    return { handoff, ...tasks, ...asked }
   }, [id])
   const { data, error: loadError, isLoading, reload } = useResource(load)
   const [dialog, setDialog] = useState<Dialog>(null)
@@ -70,6 +78,13 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
   }
   const { run: write, busy: writing } = useRun(reload, explain)
   const busy = starting ? 'check' : writing
+  // On its own: asking or answering never holds up the check, a decision or accepting.
+  const { addToast } = useToast()
+  const { run: converse, busy: conversing } = useRun(reload, (failure) => {
+    const gone = answeredElsewhere(failure)
+    if (gone) addToast(gone, 'warning')
+    return gone || errorMessage(failure)
+  })
 
   const run = (name: string, request: () => Promise<unknown>, success: string) => {
     setError('')
@@ -101,7 +116,7 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
     )
   }
 
-  const { handoff, items, itemsError } = data
+  const { handoff, items, itemsError, questions, questionsError } = data
   const can = handoffPermissions(handoff, user)
   if (can.edit) {
     return (
@@ -109,6 +124,8 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
         handoff={handoff}
         items={items}
         itemsError={itemsError}
+        questions={questions}
+        questionsError={questionsError}
         user={user}
         reload={reload}
       />
@@ -182,6 +199,95 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
   )
   const mayPrint = printAllowed(handoff, can)
 
+  const ask = (text: string, factId?: string) =>
+    converse('ask', () => api.askQuestion(id, text, factId), 'Question sent')
+
+  // Above the content while something waits for an answer. Keyed, so that moving it
+  // keeps what is being typed.
+  const conversation = (!!questionsError || !!questions?.length || can.ask) && (
+    <Questions
+      key="questions"
+      questions={questions}
+      error={questionsError}
+      onRetry={() => void reload()}
+      disabled={!!conversing}
+      onAsk={can.ask ? (text) => ask(text) : undefined}
+      onAnswer={
+        can.sender
+          ? (questionId, text, changesContent) =>
+              converse(
+                'answer',
+                () =>
+                  api.answerQuestion(id, questionId, {
+                    text,
+                    changes_content: changesContent,
+                  }),
+                'Answer sent',
+              )
+          : undefined
+      }
+      offerChange={handoff.status === 'PENDING_REVIEW'}
+    />
+  )
+  const waiting = !!questions?.some((question) => question.answer === null)
+  const content = (
+    <HandoffContent
+      key="content"
+      handoff={handoff}
+      ask={
+        can.ask
+          ? (fact, name) => (
+              <AskSender
+                button="Ask about this"
+                about={name}
+                disabled={!!conversing}
+                onAsk={(text) => ask(text, fact.id)}
+              />
+            )
+          : undefined
+      }
+      items={items ?? []}
+      tasks={
+        <section
+          aria-labelledby="tasks-title"
+          className="border-t border-line py-5 last:pb-0 print:py-2"
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h2 id="tasks-title" className="text-lg">
+              Tasks
+            </h2>
+            {can.addItem && (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="print:hidden"
+                disabled={!!busy}
+                onClick={() => setDialog('item')}
+              >
+                Add task
+              </Button>
+            )}
+          </div>
+          <ErrorMessage message={itemsError} quiet />
+          {items?.length === 0 && <p className="text-muted">No tasks</p>}
+          <ul className="-mx-4 divide-y divide-line sm:-mx-1">
+            {items?.map((item) => (
+              <TaskCard
+                key={item.id}
+                handoffId={id}
+                handoff={handoff}
+                item={item}
+                user={user}
+                disabled={!!busy}
+                run={run}
+              />
+            ))}
+          </ul>
+        </section>
+      }
+    />
+  )
+
   return (
     <Layout
       title="Handoff"
@@ -212,48 +318,9 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
         <HandoffNotices handoff={handoff} />
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] print:block">
-          <HandoffContent
-            handoff={handoff}
-            items={items ?? []}
-            tasks={
-              <section
-                aria-labelledby="tasks-title"
-                className="border-t border-line py-5 last:pb-0 print:py-2"
-              >
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <h2 id="tasks-title" className="text-lg">
-                    Tasks
-                  </h2>
-                  {can.addItem && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      className="print:hidden"
-                      disabled={!!busy}
-                      onClick={() => setDialog('item')}
-                    >
-                      Add task
-                    </Button>
-                  )}
-                </div>
-                <ErrorMessage message={itemsError} quiet />
-                {items?.length === 0 && <p className="text-muted">No tasks</p>}
-                <ul className="-mx-4 divide-y divide-line sm:-mx-1">
-                  {items?.map((item) => (
-                    <TaskCard
-                      key={item.id}
-                      handoffId={id}
-                      handoff={handoff}
-                      item={item}
-                      user={user}
-                      disabled={!!busy}
-                      run={run}
-                    />
-                  ))}
-                </ul>
-              </section>
-            }
-          />
+          <div className="min-w-0 space-y-5">
+            {waiting ? [conversation, content] : [content, conversation]}
+          </div>
 
           <aside
             aria-labelledby="side-title"

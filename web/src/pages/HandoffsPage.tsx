@@ -14,6 +14,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useDebounced } from '../hooks/useDebounced'
 import { useNow } from '../hooks/useNow'
 import { useResource } from '../hooks/useResource'
+import { lockedChecks } from '../utils/home'
 import {
   askedOffset,
   FILTER_QUERY,
@@ -86,7 +87,7 @@ export const HandoffsPage: React.FC = () => {
   }
 
   const mayCreate = canCreateRecords(user!)
-  const locked = data?.page.locked ?? []
+  const locked = lockedChecks(data?.page.locked ?? [])
   const found = data?.page.items ?? []
 
   return (
@@ -105,7 +106,7 @@ export const HandoffsPage: React.FC = () => {
           <h2 className="mb-2 text-lg">Continue your check</h2>
           <ul className="rows">
             {locked.map((entry) => (
-              <LockedRow key={entry.id} entry={entry} />
+              <LockedRow key={entry.check_id} entry={entry} />
             ))}
           </ul>
         </section>

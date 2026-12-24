@@ -6,6 +6,7 @@ import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Layout } from '../components/common/Layout'
 import { PageHeading } from '../components/common/PageHeading'
 import { LockedRow } from '../components/handoffs/HandoffRow'
+import { InboxRow } from '../components/handoffs/Questions'
 import { TaskCard } from '../components/handoffs/TaskCard'
 import { useAuth } from '../hooks/useAuth'
 import { useResource } from '../hooks/useResource'
@@ -45,7 +46,9 @@ export const MyTasksPage: React.FC = () => {
         ['No date', groups.noDate],
       ] as const).filter(([, tasks]) => tasks.length > 0)
     : []
-  const nothing = groups && !own.length && !groups.locked.length && !groups.offered.length
+  const questions = data?.tasks.questions ?? []
+  const nothing =
+    groups && !own.length && !groups.locked.length && !groups.offered.length && !questions.length
 
   const card = (task: MyTask) => (
     <TaskCard
@@ -86,7 +89,14 @@ export const MyTasksPage: React.FC = () => {
         {groups && groups.locked.length > 0 && (
           <Section title="Continue your check">
             {groups.locked.map((entry) => (
-              <LockedRow key={entry.id} entry={entry} />
+              <LockedRow key={entry.check_id} entry={entry} />
+            ))}
+          </Section>
+        )}
+        {data && questions.length > 0 && (
+          <Section title="Questions for you">
+            {questions.map((question) => (
+              <InboxRow key={question.id} question={question} now={data.loadedAt} />
             ))}
           </Section>
         )}

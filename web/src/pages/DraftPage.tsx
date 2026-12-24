@@ -1,8 +1,8 @@
 // One page for a draft: every field saves itself, the check shows what is left to do,
 // and the draft is sent from here. Nothing of it is kept in browser storage.
 import React, { useEffect, useRef, useState } from 'react'
-import { api } from '../api/client'
-import { errorMessage, isVersionConflict } from '../api/errors'
+import { api, draftWrites } from '../api/client'
+import { answeredElsewhere, errorMessage, isVersionConflict, lockedCheckId } from '../api/errors'
 import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Field } from '../components/common/Field'
@@ -15,11 +15,13 @@ import { UserPicker, type PickedUser } from '../components/common/UserPicker'
 import { FactRows } from '../components/handoffs/FactRows'
 import { SeverityChoice } from '../components/handoffs/HandoffEditor'
 import { ItemForm } from '../components/handoffs/ItemForm'
+import { LOCKED_SAVE, LockedNote } from '../components/handoffs/LockedNote'
+import { Questions } from '../components/handoffs/Questions'
 import { FindingsSummary, SubmitPanel, type Findings } from '../components/handoffs/SubmitPanel'
 import { useNow } from '../hooks/useNow'
 import { useRun } from '../hooks/useRun'
 import { useToast } from '../hooks/useToast'
-import type { Acknowledgement, Handoff, HandoffItem, User } from '../types'
+import type { Acknowledgement, Handoff, HandoffItem, Question, User } from '../types'
 import {
   isUnsaved,
   planSave,
@@ -45,6 +47,9 @@ interface DraftProps {
   handoff: Handoff
   items: HandoffItem[] | undefined
   itemsError: string
+  /** Asked while it was sent out; the sender may still answer them here. */
+  questions: Question[] | undefined
+  questionsError: string
   user: User
   reload: () => Promise<unknown>
 }
@@ -96,6 +101,9 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
   const [committed, committedRef, setCommitted] = useLatest(first)
   const [saved, savedRef, setSaved] = useLatest<SavedDraft>({ handoff: initial, rows: first.rows })
   const [conflict, conflictRef, setConflict] = useLatest(false)
+  // The open check that refused a write. While it is set, nothing is read: a read of a
+  // locked handoff leaves for the check, and what was typed would be gone.
+  const [lockedBy, lockedRef, setLockedBy] = useLatest<string | null>(null)
   const [failure, setFailure] = useState('')
   const [savedAt, setSavedAt] = useState(0)
   const [findings, setFindings] = useState<Findings | null>(null)
@@ -150,8 +158,25 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
     const mine = ++checks.current
     void enqueue(async () => {
       // A later request for a check covers this one.
-      if (mine === checks.current) await runCheck()
+      if (mine !== checks.current) return
+      if (lockedRef.current) setChecking(false)
+      else await runCheck()
     })
+  }
+
+  /** True if an open check is why the write was refused. */
+  const lock = (error: unknown) => {
+    const checkId = lockedCheckId(error)
+    if (checkId) setLockedBy(checkId)
+    return !!checkId
+  }
+
+  /** A write went through, so the check is over: send what has waited. */
+  const unlock = () => {
+    if (!lockedRef.current) return
+    setLockedBy(null)
+    setFailure('')
+    void enqueue(save)
   }
 
   const fail = (message: string) => {
@@ -168,6 +193,8 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
 
   const save = async () => {
     if (conflictRef.current) return
+    // Leaving the page tries once more, to say that something was not saved.
+    if (lockedRef.current && alive.current) return
     if (stale.current && !(await refresh())) return fail('Cannot reach the server.')
     const { changes, problems, incomplete } = planSave(
       committedRef.current,
@@ -185,12 +212,13 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
     let written = false
     for (const { change, rows } of changes) {
       try {
-        const handoff = await api.updateHandoff(id, {
+        const handoff = await draftWrites.updateHandoff(id, {
           expected_version: savedRef.current.handoff.version,
           ...change,
         })
         setSaved({ handoff, rows: rows ?? savedRef.current.rows })
         written = true
+        setLockedBy(null)
         // The draft's tasks move to the new receiver.
         if (change.assigned_to) await reloadRef.current()
       } catch (error) {
@@ -198,6 +226,8 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
           setConflict(true)
           return fail('Someone else changed this draft.')
         }
+        // Nothing further is sent or read: the rest would be refused too.
+        if (lock(error)) return fail(LOCKED_SAVE)
         problem = errorMessage(error)
       }
     }
@@ -208,7 +238,10 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
     }
   }
 
+  // With nothing to write, nothing is read either: a task or the sending that was
+  // refused is done again by its own button.
   const retry = () => {
+    setLockedBy(null)
     setFailure('')
     void enqueue(save)
   }
@@ -218,6 +251,7 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
 
   const commit = (field: keyof DraftValues) => {
     setCommitted({ ...committedRef.current, [field]: valuesRef.current[field] })
+    // While locked it waits for "Save again".
     void enqueue(save)
   }
 
@@ -229,25 +263,36 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
   /** A task changes the handoff's version: read it before anything else is sent. */
   const writeTask = (request: () => Promise<unknown>) =>
     enqueue(async () => {
+      let refused = false
       try {
         await request()
+        unlock()
+      } catch (error) {
+        refused = lock(error)
+        throw error
       } finally {
-        stale.current = true
-        await refresh()
+        if (!refused) {
+          stale.current = true
+          await refresh()
+        }
       }
     })
 
   const afterTask = async () => {
-    await enqueue(() => reloadRef.current())
+    await enqueue(async () => {
+      if (!lockedRef.current) await reloadRef.current()
+    })
     scheduleCheck()
   }
 
   const send = (acknowledgements: Acknowledgement[], version: number, items: HandoffItem[]) =>
     enqueue(async () => {
       try {
-        await api.submit(id, acknowledgements, version)
+        await draftWrites.submit(id, acknowledgements, version)
+        setLockedBy(null)
         return ''
       } catch (error) {
+        if (lock(error)) return LOCKED_SAVE
         if (isVersionConflict(error)) return 'Someone else changed this draft. It was not sent.'
         return errorMessage(error, items)
       }
@@ -271,11 +316,31 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  /** One of the page's own writes: refused by a check, it keeps the page. */
+  const answerQuestion = (questionId: string, text: string) =>
+    enqueue(async () => {
+      try {
+        await draftWrites.answerQuestion(id, questionId, { text })
+        unlock()
+      } catch (error) {
+        lock(error)
+        throw error
+      }
+    })
+
+  /** Reload after an answer, unless that would leave the page. */
+  const reloadAnswered = async () => {
+    if (!lockedRef.current) await reloadRef.current()
+  }
+
   return {
+    answerQuestion,
+    reloadAnswered,
     values,
     committed,
     saved,
     conflict,
+    lockedBy,
     failure,
     savedAt,
     findings,
@@ -330,15 +395,25 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
   handoff,
   items,
   itemsError,
+  questions,
+  questionsError,
   user,
   reload,
   onNewest,
 }) => {
   const draft = useAutosave(handoff, reload, !!items || !!itemsError)
-  const { values, committed, saved, conflict, failure, findings } = draft
+  const { values, committed, saved, conflict, lockedBy, failure, findings } = draft
   const { addToast } = useToast()
   const now = useNow()
-  const { run, busy } = useRun(draft.afterTask, (error) => errorMessage(error, items))
+  const { run, busy } = useRun(draft.afterTask, (error) =>
+    lockedCheckId(error) ? LOCKED_SAVE : errorMessage(error, items),
+  )
+  const answering = useRun(draft.reloadAnswered, (error) => {
+    if (lockedCheckId(error)) return LOCKED_SAVE
+    const gone = answeredElsewhere(error)
+    if (gone) addToast(gone, 'warning')
+    return gone || errorMessage(error)
+  })
   const [dialog, setDialog] = useState<{ item?: HandoffItem } | null>(null)
   const [picking, setPicking] = useState(false)
   const receiverField = useRef<HTMLDivElement>(null)
@@ -363,35 +438,39 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
     return () => window.removeEventListener('beforeunload', warn)
   }, [unsaved])
 
-  const status = failure
-    ? `Not saved: ${failure}`
-    : conflict
-      ? 'Not saved: someone else changed this draft.'
-      : plan.changes.length
-        ? 'Saving...'
-        : isUnsaved(plan)
-          ? 'Not saved: see the message beside the field.'
-          : savedText(draft.savedAt)
+  const status = lockedBy
+    ? 'Not saved: a check is open.'
+    : failure
+      ? `Not saved: ${failure}`
+      : conflict
+        ? 'Not saved: someone else changed this draft.'
+        : plan.changes.length
+          ? 'Saving...'
+          : isUnsaved(plan)
+            ? 'Not saved: see the message beside the field.'
+            : savedText(draft.savedAt)
 
   const blocked = conflict
     ? 'Someone else changed this draft. Load the newest version first.'
-    : failure
-      ? 'A change is not saved.'
-      : unsaved
-        ? plan.changes.length
-          ? 'Waiting for the changes to be saved.'
-          : 'Something typed is not saved. It is saved when you leave the field, if it is complete.'
-        : draft.checkError
-          ? 'The draft could not be checked.'
-          : draft.checking || findings?.version !== saved.handoff.version
-            ? 'Checking the draft...'
-            : !items
-              ? 'The tasks could not be loaded.'
-              : findings.blocks.length
-                ? 'Fix the problems listed at the top first.'
-                : busy
-                  ? 'Waiting for the task to be saved.'
-                  : ''
+    : lockedBy
+      ? 'You have a check open for this patient. Finish it, then save again.'
+      : failure
+        ? 'A change is not saved.'
+        : unsaved
+          ? plan.changes.length
+            ? 'Waiting for the changes to be saved.'
+            : 'Something typed is not saved. It is saved when you leave the field, if it is complete.'
+          : draft.checkError
+            ? 'The draft could not be checked.'
+            : draft.checking || findings?.version !== saved.handoff.version
+              ? 'Checking the draft...'
+              : !items
+                ? 'The tasks could not be loaded.'
+                : findings.blocks.length
+                  ? 'Fix the problems listed at the top first.'
+                  : busy
+                    ? 'Waiting for the task to be saved.'
+                    : ''
 
   const loadNewest = async () => {
     try {
@@ -459,6 +538,253 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
   const { returned } = saved.handoff
   const allergyListed = values.rows.ALLERGY.some((row) => row.values.substance?.trim())
 
+  // Above the fields while something waits for an answer. Keyed, so that moving keeps
+  // what is being typed.
+  const waiting = !!questions?.some((question) => question.answer === null)
+  const conversation = (!!questionsError || !!questions?.length) && (
+    <Questions
+      key="questions"
+      questions={questions}
+      error={questionsError}
+      onRetry={() => void draft.reloadAnswered()}
+      disabled={!!answering.busy}
+      // Already a draft, so there is nothing to send back.
+      onAnswer={(questionId, text) =>
+        answering.run('answer', () => draft.answerQuestion(questionId, text), 'Answer sent')
+      }
+    />
+  )
+
+  const fields = (
+    <div key="fields" className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_12rem] lg:items-start">
+      <fieldset disabled={sending} className="min-w-0 space-y-5">
+        <Section id="patient">
+          <p>
+            Patient: <strong>{handoff.patient_name ?? 'Unknown'}</strong>
+          </p>
+          <div ref={receiverField} data-field="assigned_to" className="space-y-2">
+            {picking ? (
+              <UserPicker
+                label="Receiver"
+                value={values.assigned_to ? receiver : null}
+                excludeId={user.id}
+                onChange={(next) => {
+                  setPicked(next)
+                  draft.choose('assigned_to', next?.id ?? '')
+                }}
+              />
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p>
+                  Receiver: <strong title={receiver.email}>{receiver.name}</strong>
+                </p>
+                <Button variant="secondary" size="sm" onClick={() => setPicking(true)}>
+                  Change receiver
+                </Button>
+              </div>
+            )}
+            {problem('assigned_to') && (
+              <p className="text-sm font-semibold text-unstable">{problem('assigned_to')}</p>
+            )}
+          </div>
+        </Section>
+
+        <Section id="summary">
+          <div data-field="illness_severity">
+            <SeverityChoice
+              value={values.illness_severity}
+              onChange={(value) => draft.choose('illness_severity', value)}
+            />
+          </div>
+          <div data-field="diagnosis_summary">
+            <Field
+              label="Diagnosis summary"
+              hint={problem('diagnosis_summary') ?? `${values.diagnosis_summary.length}/500`}
+            >
+              {(props) => (
+                <textarea
+                  {...props}
+                  {...text('diagnosis_summary')}
+                  rows={3}
+                  maxLength={500}
+                  required
+                />
+              )}
+            </Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Priority">
+              {(props) => (
+                <select
+                  {...props}
+                  className="input-base"
+                  value={values.priority}
+                  onChange={(e) => draft.choose('priority', e.target.value)}
+                >
+                  {Object.entries(PRIORITY_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <div data-field="follow_up_deadline">
+              <Field
+                label="Follow-up deadline"
+                hint={problem('follow_up_deadline') ?? 'Your local time.'}
+              >
+                {(props) => (
+                  <input
+                    {...props}
+                    {...text('follow_up_deadline')}
+                    type="datetime-local"
+                    max={MAX_LOCAL_INPUT}
+                    required
+                  />
+                )}
+              </Field>
+            </div>
+          </div>
+        </Section>
+
+        <Section id="allergies">
+          <div ref={allergyField} data-field="allergy_status">
+            <Field label="Allergy status">
+              {(props) => (
+                <select
+                  {...props}
+                  className="input-base"
+                  value={values.allergy_status}
+                  onChange={(e) => draft.choose('allergy_status', e.target.value)}
+                >
+                  {Object.entries(ALLERGY_STATUS_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          </div>
+          {facts('ALLERGY')}
+          {allergyListed && values.allergy_status !== 'HAS_ALLERGIES' && (
+            <Note kind="info" title="An allergy is listed">
+              <p>
+                The status says "
+                {ALLERGY_STATUS_LABELS[values.allergy_status as Handoff['allergy_status']]}".
+              </p>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  draft.choose('allergy_status', 'HAS_ALLERGIES')
+                  allergyField.current?.querySelector('select')?.focus()
+                }}
+              >
+                Set the status to "{ALLERGY_STATUS_LABELS.HAS_ALLERGIES}"
+              </Button>
+            </Note>
+          )}
+        </Section>
+
+        <Section id="medications">{facts('MEDICATION')}</Section>
+        <Section id="contingency">{facts('CONTINGENCY')}</Section>
+
+        <Section id="tasks">
+          <ErrorMessage message={itemsError} quiet />
+          {!items && !itemsError && <p className="text-muted">Loading tasks...</p>}
+          {items?.length === 0 && <p className="text-muted">No tasks.</p>}
+          <ul className="divide-y divide-line">
+            {items?.map((item) => (
+              <li
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
+              >
+                <div className="min-w-0 flex-1 break-words">
+                  <h3>{item.title}</h3>
+                  {item.description && <p className="whitespace-pre-line">{item.description}</p>}
+                  <p className="flex flex-wrap gap-x-4 text-sm text-muted">
+                    <span>{ITEM_TYPE_LABELS[item.item_type]}</span>
+                    {item.due_date ? (
+                      <>
+                        <span>{formatDateTime(item.due_date)}</span>
+                        <Due value={item.due_date} now={now} beside />
+                      </>
+                    ) : (
+                      <span>No due date</span>
+                    )}
+                    <span title={item.owner_email ?? undefined}>
+                      Owner: {personName(item.owner_name)}
+                    </span>
+                  </p>
+                  {item.transfer_note && (
+                    <p className="text-sm">Note from the receiver: {item.transfer_note}</p>
+                  )}
+                </div>
+                <span data-field={`item-${item.id}`}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={!!busy}
+                    aria-label={`Edit task ${item.title}`}
+                    onClick={() => setDialog({ item })}
+                  >
+                    Edit
+                  </Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <span data-field="add-task" className="inline-block">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!!busy}
+              onClick={() => setDialog({})}
+            >
+              Add task
+            </Button>
+          </span>
+        </Section>
+
+        <Section id="notes">
+          {NOTES.map(({ name, label, max }) => (
+            <div key={name} data-field={name}>
+              <Field label={label}>
+                {(props) => (
+                  <textarea {...props} {...text(name)} rows={2} maxLength={max} />
+                )}
+              </Field>
+            </div>
+          ))}
+        </Section>
+
+        <Section id="send">
+          <SubmitPanel
+            findings={findings}
+            items={items ?? []}
+            blocked={blocked}
+            sending={sending}
+            onSubmit={send}
+          />
+        </Section>
+      </fieldset>
+
+      <nav aria-label="Sections of the draft" className="sticky top-20 hidden lg:block">
+        <ul>
+          {SECTIONS.map(([id, title]) => (
+            <li key={id}>
+              <a href={`#${id}`} className="link flex min-h-11 items-center">
+                {title}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
+  )
+
   return (
     <Layout
       title="Draft handoff"
@@ -469,12 +795,13 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
             <p role="status" className="min-w-0 break-words">
               {status}
             </p>
-            {failure && !conflict && (
+            {failure && !conflict && !lockedBy && (
               <Button variant="secondary" size="sm" onClick={draft.retry}>
                 Try again
               </Button>
             )}
           </div>
+          {lockedBy && <LockedNote checkId={lockedBy} onRetry={draft.retry} />}
           {conflict && (
             <Note kind="stop" title="Someone else changed this draft">
               <p>
@@ -508,233 +835,7 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
           onRetry={draft.scheduleCheck}
         />
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_12rem] lg:items-start">
-          <fieldset disabled={sending} className="min-w-0 space-y-5">
-            <Section id="patient">
-              <p>
-                Patient: <strong>{handoff.patient_name ?? 'Unknown'}</strong>
-              </p>
-              <div ref={receiverField} data-field="assigned_to" className="space-y-2">
-                {picking ? (
-                  <UserPicker
-                    label="Receiver"
-                    value={values.assigned_to ? receiver : null}
-                    excludeId={user.id}
-                    onChange={(next) => {
-                      setPicked(next)
-                      draft.choose('assigned_to', next?.id ?? '')
-                    }}
-                  />
-                ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p>
-                      Receiver: <strong title={receiver.email}>{receiver.name}</strong>
-                    </p>
-                    <Button variant="secondary" size="sm" onClick={() => setPicking(true)}>
-                      Change receiver
-                    </Button>
-                  </div>
-                )}
-                {problem('assigned_to') && (
-                  <p className="text-sm font-semibold text-unstable">{problem('assigned_to')}</p>
-                )}
-              </div>
-            </Section>
-
-            <Section id="summary">
-              <div data-field="illness_severity">
-                <SeverityChoice
-                  value={values.illness_severity}
-                  onChange={(value) => draft.choose('illness_severity', value)}
-                />
-              </div>
-              <div data-field="diagnosis_summary">
-                <Field
-                  label="Diagnosis summary"
-                  hint={problem('diagnosis_summary') ?? `${values.diagnosis_summary.length}/500`}
-                >
-                  {(props) => (
-                    <textarea
-                      {...props}
-                      {...text('diagnosis_summary')}
-                      rows={3}
-                      maxLength={500}
-                      required
-                    />
-                  )}
-                </Field>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Priority">
-                  {(props) => (
-                    <select
-                      {...props}
-                      className="input-base"
-                      value={values.priority}
-                      onChange={(e) => draft.choose('priority', e.target.value)}
-                    >
-                      {Object.entries(PRIORITY_LABELS).map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </Field>
-                <div data-field="follow_up_deadline">
-                  <Field
-                    label="Follow-up deadline"
-                    hint={problem('follow_up_deadline') ?? 'Your local time.'}
-                  >
-                    {(props) => (
-                      <input
-                        {...props}
-                        {...text('follow_up_deadline')}
-                        type="datetime-local"
-                        max={MAX_LOCAL_INPUT}
-                        required
-                      />
-                    )}
-                  </Field>
-                </div>
-              </div>
-            </Section>
-
-            <Section id="allergies">
-              <div ref={allergyField} data-field="allergy_status">
-                <Field label="Allergy status">
-                  {(props) => (
-                    <select
-                      {...props}
-                      className="input-base"
-                      value={values.allergy_status}
-                      onChange={(e) => draft.choose('allergy_status', e.target.value)}
-                    >
-                      {Object.entries(ALLERGY_STATUS_LABELS).map(([value, label]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </Field>
-              </div>
-              {facts('ALLERGY')}
-              {allergyListed && values.allergy_status !== 'HAS_ALLERGIES' && (
-                <Note kind="info" title="An allergy is listed">
-                  <p>
-                    The status says "
-                    {ALLERGY_STATUS_LABELS[values.allergy_status as Handoff['allergy_status']]}".
-                  </p>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      draft.choose('allergy_status', 'HAS_ALLERGIES')
-                      allergyField.current?.querySelector('select')?.focus()
-                    }}
-                  >
-                    Set the status to "{ALLERGY_STATUS_LABELS.HAS_ALLERGIES}"
-                  </Button>
-                </Note>
-              )}
-            </Section>
-
-            <Section id="medications">{facts('MEDICATION')}</Section>
-            <Section id="contingency">{facts('CONTINGENCY')}</Section>
-
-            <Section id="tasks">
-              <ErrorMessage message={itemsError} quiet />
-              {!items && !itemsError && <p className="text-muted">Loading tasks...</p>}
-              {items?.length === 0 && <p className="text-muted">No tasks.</p>}
-              <ul className="divide-y divide-line">
-                {items?.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3"
-                  >
-                    <div className="min-w-0 flex-1 break-words">
-                      <h3>{item.title}</h3>
-                      {item.description && <p className="whitespace-pre-line">{item.description}</p>}
-                      <p className="flex flex-wrap gap-x-4 text-sm text-muted">
-                        <span>{ITEM_TYPE_LABELS[item.item_type]}</span>
-                        {item.due_date ? (
-                          <>
-                            <span>{formatDateTime(item.due_date)}</span>
-                            <Due value={item.due_date} now={now} beside />
-                          </>
-                        ) : (
-                          <span>No due date</span>
-                        )}
-                        <span title={item.owner_email ?? undefined}>
-                          Owner: {personName(item.owner_name)}
-                        </span>
-                      </p>
-                      {item.transfer_note && (
-                        <p className="text-sm">Note from the receiver: {item.transfer_note}</p>
-                      )}
-                    </div>
-                    <span data-field={`item-${item.id}`}>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={!!busy}
-                        aria-label={`Edit task ${item.title}`}
-                        onClick={() => setDialog({ item })}
-                      >
-                        Edit
-                      </Button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <span data-field="add-task" className="inline-block">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={!!busy}
-                  onClick={() => setDialog({})}
-                >
-                  Add task
-                </Button>
-              </span>
-            </Section>
-
-            <Section id="notes">
-              {NOTES.map(({ name, label, max }) => (
-                <div key={name} data-field={name}>
-                  <Field label={label}>
-                    {(props) => (
-                      <textarea {...props} {...text(name)} rows={2} maxLength={max} />
-                    )}
-                  </Field>
-                </div>
-              ))}
-            </Section>
-
-            <Section id="send">
-              <SubmitPanel
-                findings={findings}
-                items={items ?? []}
-                blocked={blocked}
-                sending={sending}
-                onSubmit={send}
-              />
-            </Section>
-          </fieldset>
-
-          <nav aria-label="Sections of the draft" className="sticky top-20 hidden lg:block">
-            <ul>
-              {SECTIONS.map(([id, title]) => (
-                <li key={id}>
-                  <a href={`#${id}`} className="link flex min-h-11 items-center">
-                    {title}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        </div>
+        {waiting ? [conversation, fields] : [fields, conversation]}
       </div>
 
       <Modal
@@ -742,6 +843,12 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
         onClose={closeDialog}
         title={dialog?.item ? 'Edit task' : 'Add task'}
       >
+        {/* The banner is out of reach behind the dialog. Saving in the dialog tries again. */}
+        {lockedBy && (
+          <div className="mb-4">
+            <LockedNote checkId={lockedBy} />
+          </div>
+        )}
         {dialog?.item ? (
           <ItemForm
             item={dialog.item}
@@ -749,7 +856,7 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
             onSave={(changes) => {
               const item = dialog.item!
               return saveTask(
-                () => api.editItem(handoff.id, item.id, changes, item.version),
+                () => draftWrites.editItem(handoff.id, item.id, changes, item.version),
                 'Task corrected',
               )
             }}
@@ -757,7 +864,7 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
         ) : (
           <ItemForm
             onCancel={closeDialog}
-            onAdd={(item) => saveTask(() => api.addItem(handoff.id, item), 'Task added')}
+            onAdd={(item) => saveTask(() => draftWrites.addItem(handoff.id, item), 'Task added')}
           />
         )}
       </Modal>

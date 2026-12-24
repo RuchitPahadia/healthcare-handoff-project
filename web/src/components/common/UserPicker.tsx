@@ -3,6 +3,7 @@ import { api } from '../../api/client'
 import { useResource } from '../../hooks/useResource'
 import type { UserSummary } from '../../types'
 import { Field } from './Field'
+import { AS_TYPED } from '../../utils/answers'
 
 // The role of a user already chosen may not be known.
 export type PickedUser = Omit<UserSummary, 'role'> & Partial<UserSummary>
@@ -12,9 +13,20 @@ interface UserPickerProps {
   value: PickedUser | null
   onChange: (user: PickedUser | null) => void
   excludeId?: string
+  /** What is wrong with the choice. */
+  error?: string
+  /** Ids of further text that describes both inputs. */
+  describedBy?: string
 }
 
-export const UserPicker: React.FC<UserPickerProps> = ({ label, value, onChange, excludeId }) => {
+export const UserPicker: React.FC<UserPickerProps> = ({
+  label,
+  value,
+  onChange,
+  excludeId,
+  error: refusal,
+  describedBy,
+}) => {
   const [query, setQuery] = useState('')
   const load = useCallback(() => api.listUsers({ q: query || undefined, limit: 100 }), [query])
   const { data, error } = useResource(load)
@@ -26,7 +38,7 @@ export const UserPicker: React.FC<UserPickerProps> = ({ label, value, onChange, 
 
   return (
     <div className="space-y-2">
-      <Field label={`Search ${label.toLowerCase()} by name or email`}>
+      <Field label={`Search ${label.toLowerCase()} by name or email`} describedBy={describedBy}>
         {(props) => (
           <input
             {...props}
@@ -38,12 +50,14 @@ export const UserPicker: React.FC<UserPickerProps> = ({ label, value, onChange, 
               if (e.key === 'Enter') e.preventDefault()
             }}
             className="input-base"
-            autoComplete="off"
+            {...AS_TYPED}
           />
         )}
       </Field>
       <Field
         label={label}
+        error={refusal}
+        describedBy={describedBy}
         hint={
           error ||
           (data && data.total > data.items.length
@@ -57,6 +71,7 @@ export const UserPicker: React.FC<UserPickerProps> = ({ label, value, onChange, 
             value={value?.id ?? ''}
             onChange={(e) => onChange(options.find((u) => u.id === e.target.value) ?? null)}
             className="input-base"
+            autoComplete="off"
             required
           >
             <option value="">Select a user</option>

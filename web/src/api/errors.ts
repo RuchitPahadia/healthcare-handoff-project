@@ -56,6 +56,10 @@ export function errorMessage(error: unknown, items: { id: string; title: string 
   return lines.join('\n') || `Request failed (${error.response.status}).`
 }
 
+export function errorStatus(error: unknown): number | null {
+  return isAxiosError(error) ? (error.response?.status ?? null) : null
+}
+
 /** The server's name for what was refused, else null. */
 export function errorCode(error: unknown): string | null {
   return isAxiosError<ErrorBody>(error) ? (error.response?.data?.error ?? null) : null

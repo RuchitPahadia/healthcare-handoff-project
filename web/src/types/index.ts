@@ -309,12 +309,30 @@ export interface Acknowledgement {
   reason: string
 }
 
+export type AnswerType = 'CHOICE' | 'NAME' | 'DOSE' | 'TIME' | 'PERSON'
+
 export interface CheckQuestion {
   id: string
   prompt: string
   is_follow_up: boolean
+  /** What the receiver enters. */
+  answer_type: AnswerType
+  /** For CHOICE, else empty. */
   options: { id: string; text: string }[]
+  /** For DOSE, else empty. */
+  units: string[]
+  /** For TIME, the zone the time is read in; else null. */
+  timezone: string | null
 }
+
+/** One answer, without the question it is for. */
+export type AnswerBody =
+  | { option_id: string }
+  | { text: string }
+  | { amount: string; unit: string }
+  | { local_time: string }
+  | { user_id: string }
+  | { not_sure: true }
 
 export interface Check {
   id: string

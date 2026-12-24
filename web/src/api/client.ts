@@ -1,6 +1,7 @@
 import axios from 'axios'
 import type {
   Acknowledgement,
+  AnswerBody,
   Check,
   CheckAnswer,
   Decision,
@@ -144,10 +145,10 @@ export const api = {
   startCheck: (handoffId: string) =>
     post<Check>(`/handoffs/${handoffId}/checks`, { timezone: browserTimeZone() }),
   getCheck: (checkId: string) => get<Check>(`/checks/${encodeURIComponent(checkId)}`),
-  answerCheck: (checkId: string, questionId: string, optionId: string) =>
+  answerCheck: (checkId: string, questionId: string, answer: AnswerBody) =>
     post<CheckAnswer>(`/checks/${encodeURIComponent(checkId)}/answers`, {
       question_id: questionId,
-      option_id: optionId,
+      ...answer,
     }),
   reopenCheck: (checkId: string) => post<Check>(`/checks/${encodeURIComponent(checkId)}/reopen`),
   missedFacts: () => get<MissedFacts>('/me/missed-facts'),

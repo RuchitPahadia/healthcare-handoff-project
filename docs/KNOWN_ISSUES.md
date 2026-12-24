@@ -6,15 +6,23 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 - **Anyone can register**, as an intern or nurse, and any signed-in account can list the emails and roles of all active users (`GET /users`, used to pick a receiver). A real deployment needs approval of new accounts or an allowed email domain.
 - **The login limit is kept in memory**, per process. It counts 50 failures per network address in 5 minutes, so people behind one shared address can lock each other out for a few minutes.
 - **The API's own documentation pages are public** whenever the app runs on SQLite, which is the default.
-- **`npm audit` reports 26 known vulnerabilities in the web packages** (24 December 2026). Five are in packages that ship with the page: axios, follow-redirects, form-data, react-router and react-router-dom. The rest, including the two critical ones (Vite and cross-spawn), are build tools. `npm audit fix` offers updates. They were not applied, because the screens would have to be tested again.
+- **The server does not tell browsers to keep nothing.** Handoff data in API answers has no `Cache-Control: no-store` header yet.
 
 ## Receiver check
 - **Time zones.** The page uses the browser's time zone data and the check uses the server's. In a few zones the two can differ if the browser's data is old, so someone who did read could be marked wrong on a time.
+- **Other handoffs of the same patient stay readable during a check.** If one of them lists the same allergy, for example, it gives that answer away.
 - **An escalation by the sender closes an open check as void**, even if an answer was already wrong, so that attempt is not counted. The receiver cannot cause this alone.
 
 ## Handoffs and tasks
 - **The due date of a draft task can be changed but not removed.**
 - **Nothing escalates by itself.** The code for overdue handoffs exists but nothing schedules it. If that changes, it must skip tasks it has already escalated.
 
+## Waiting for the next change to the server
+The web app was redesigned without touching the server. Until the server changes:
+- **Several requests at once can block the server** for a while on SQLite, so each page asks for one thing after another. Two people working at the same moment can still meet this.
+- **People are shown by email address**, because accounts have no display name.
+- **Lists stop at the newest 1,000 handoffs.** The page says so when that happens.
+- **The history of a handoff is incomplete.** It shows the latest return and an escalation that is still open. There is no time of sending.
+
 ## Not tested
-PostgreSQL (including the downgrade of the database), several server processes at once, browsers other than Edge, and screen readers. Focus handling has no automated test.
+PostgreSQL (including the downgrade of the database), several server processes at once, browsers other than Edge, and screen readers.

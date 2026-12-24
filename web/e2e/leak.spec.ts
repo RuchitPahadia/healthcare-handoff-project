@@ -71,9 +71,18 @@ test('an open check hides everything, and nothing changes with the severity', as
   expect((await text(page)).trim()).toBe('Printing is off during the receiver check.')
   await page.emulateMedia({ media: 'screen' })
 
-  const answers: string[] = []
+  const locked: string[] = []
   page.on('response', async (response) => {
-    if (response.url().includes('/api/')) answers.push(await response.text().catch(() => ''))
+    const { pathname } = new URL(response.url())
+    if (!pathname.startsWith('/api/') || pathname.startsWith('/api/checks/')) return
+    const body = await response.json().catch(() => null)
+    // Another handoff of the same patient stays readable and may share an allergy, so each
+    // list is searched for the entries of this handoff only.
+    const entries = [body, body?.items, body?.owned, body?.proposed].flat().filter(Boolean)
+    for (const entry of entries) {
+      if (![entry.id, entry.handoff_id].includes(handoff.id)) continue
+      locked.push(`${pathname}: ${Object.keys(entry).sort().join()}`)
+    }
   })
   await page.goBack()
   await settled(page)
@@ -81,9 +90,11 @@ test('an open check hides everything, and nothing changes with the severity', as
 
   const now = new Date()
   const before = await readLists(page, now)
-  for (const [path, seen] of [['Back', back], ...Object.entries(before), ['network', answers.join()]]) {
+  for (const [path, seen] of [['Back', back], ...Object.entries(before)]) {
     expect(SECRETS.filter((word) => seen.includes(word)), path).toEqual([])
   }
+  const allowed = 'check_id,id,locked,patient_name,status'
+  expect(new Set(locked)).toEqual(new Set([`/api/handoffs: ${allowed}`, `/api/me/tasks: ${allowed}`]))
   expect(before['/']).toContain('Continue your check')
   expect(before['/handoffs?q=nobody']).toContain('Synthetic Patient Two')
 

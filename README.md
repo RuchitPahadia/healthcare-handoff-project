@@ -125,7 +125,10 @@ Activate the environment first (`.venv\Scripts\activate` on Windows, `source .ve
 ```bash
 python -m pytest -q -n 3
 cd web && npm ci && npm run lint && npm test && npm run build
+npm run e2e                                # in web/: the real app in the installed Edge
 ```
+
+The browser tests start the app on a database of their own, on port 8123. Set `BROWSER_CHANNEL=chrome` to use Chrome.
 
 ## Documents
 
@@ -137,6 +140,7 @@ cd web && npm ci && npm run lint && npm test && npm run build
 | [docs/EVALUATION.md](docs/EVALUATION.md) | Protocol, fixed in advance |
 | [docs/API_CONTRACT.md](docs/API_CONTRACT.md) | The API calls |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Choices made, with reasons |
+| [DESIGN.md](DESIGN.md) | Colours, type, words and layout of the web app |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Confirmed problems that are not fixed yet |
 | [docs/PILOT_STUDY.md](docs/PILOT_STUDY.md) | A small study to run next |
 

@@ -146,7 +146,8 @@ test('declining a task needs a reason, and it stays with the sender', async ({ p
   await expect(page.getByRole('alert')).toContainText('required')
   await page.getByLabel('Reason for declining').fill('The lab is closed tonight')
   await page.getByRole('button', { name: 'Decline the task' }).click()
-  await expect(page.getByRole('button', { name: 'Decline' })).toHaveAttribute('aria-pressed', 'true')
+  const decline = page.getByRole('button', { name: 'Decline', exact: true })
+  await expect(decline).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText('All decided')).toBeVisible()
 })
 

@@ -7,34 +7,37 @@ Writers take a row lock first (an UPDATE that changes nothing) and only then rea
 decide on, so two requests cannot act on the same state. A check never changes the
 handoff's version, content_version or updated_at.
 
-A response carries the current question only: never a correct option, a later question or
-a count of wrong answers.
+A response carries the current question only: never a correct answer, a later question or
+a count of wrong answers. What a receiver entered is written to its column and nowhere
+else.
 """
 
 import hashlib
 import hmac
 import secrets
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime, timezone, tzinfo
 from random import Random
 from statistics import median
 from typing import List, Optional
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import case, func, update
 from sqlalchemy.orm import Session
 
 from app import policy
 from app.config import settings
-from app.domain import custody, receiver_check
+from app.domain import answers, custody, receiver_check
 from app.domain.types import HandoffView
 from app.exceptions import (
     BaseAPIException, CheckAttemptsUsed, Forbidden, InvalidStateTransition, NotCurrentQuestion,
-    ResourceNotFound, UnknownOption,
+    ResourceNotFound, UnknownOption, UnreadableAmount, WrongAnswerForm,
 )
 from app.models.audit_log import AuditActionEnum, AuditLog
 from app.models.handoff import Handoff, HandoffStatusEnum
 from app.models.patient import Patient
 from app.models.receiver_check import CheckStatusEnum, ReceiverCheck, ReceiverCheckQuestion
+from app.models.user import User
 from app.repositories.check_repo import ReceiverCheckRepository
 from app.schemas.check import (
     AnswerResponse, CheckResponse, CheckTime, MissedFact, MissedFactsResponse, OptionResponse,
@@ -47,6 +50,8 @@ from app.times import to_naive_utc
 
 PENDING_REVIEW = HandoffStatusEnum.PENDING_REVIEW
 LIVE = (CheckStatusEnum.OPEN, CheckStatusEnum.PASSED)
+_REFUSALS = {"NOT_CURRENT_QUESTION": NotCurrentQuestion, "WRONG_ANSWER_FORM": WrongAnswerForm,
+             "UNREADABLE_AMOUNT": UnreadableAmount, "UNKNOWN_OPTION": UnknownOption}
 
 
 def was_passed(handoff: Handoff, statuses: list) -> bool:
@@ -130,7 +135,7 @@ class CheckService:
         return self._response(check)
 
     def answer(self, check_id: str, user_id: str, question_id: str,
-               option_id: str) -> AnswerResponse:
+               entry: receiver_check.Entry) -> AnswerResponse:
         check, handoff = self._own(check_id, user_id)
         self._require_pending(handoff)
         # answering twice, reopening and voiding all queue here. The handoff is always
@@ -147,17 +152,28 @@ class CheckService:
 
         rows = self._questions(check.id)
         try:
-            state, outcome = receiver_check.answer(_restore(rows), question_id, option_id)
+            state, outcome = receiver_check.answer(_restore(rows), question_id, entry,
+                                                   ZoneInfo(check.timezone))
         except receiver_check.CheckError as error:
-            raise UnknownOption() if error.code == "UNKNOWN_OPTION" else NotCurrentQuestion()
+            raise _REFUSALS[error.code]()
+        # nothing is written yet, and the refusal is the same whoever the right person is
+        if entry.user_id is not None and not self._is_active(entry.user_id):
+            raise UnknownOption()
 
         now = datetime.utcnow()
+        values = {"is_correct": outcome.correct, "answered_at": now}
+        if entry.option_id is not None:
+            values["selected_option_id"] = entry.option_id
+        else:
+            values["given"] = _given(entry)
+        if not outcome.correct:  # the line shown, which later checks count as read
+            values["source_line"] = outcome.source_line
         written = self.db.execute(
             update(ReceiverCheckQuestion)
             .where(ReceiverCheckQuestion.id == question_id,
                    ReceiverCheckQuestion.check_id == check.id,
-                   ReceiverCheckQuestion.selected_option_id.is_(None))
-            .values(selected_option_id=option_id, is_correct=outcome.correct, answered_at=now)
+                   ReceiverCheckQuestion.answered_at.is_(None))
+            .values(values)
         ).rowcount
         if written != 1:
             raise NotCurrentQuestion()
@@ -332,6 +348,10 @@ class CheckService:
                         AuditLog.user_id == receiver_id)
                 .count())
 
+    def _is_active(self, user_id: str) -> bool:
+        return self.db.query(User.id).filter(
+            User.id == user_id, User.is_active.is_(True)).first() is not None
+
     def _questions(self, check_id: str) -> List[ReceiverCheckQuestion]:
         return self.db.query(ReceiverCheckQuestion).filter(
             ReceiverCheckQuestion.check_id == check_id,
@@ -374,7 +394,8 @@ class CheckService:
                                          secrets.SystemRandom(),
                                          [(row.fact_ref, row.field) for row in history],
                                          _option_rng(handoff.id),
-                                         receiver_check.shown_text(history, view, zone), zone)
+                                         receiver_check.shown_text(
+                                             map(_question, history), view, zone), zone)
         except receiver_check.CheckError as error:
             raise BaseAPIException(error.code, "This handoff has too little to ask about.", 409)
 
@@ -382,7 +403,8 @@ class CheckService:
         check = ReceiverCheck(
             id=secrets.token_hex(16), handoff_id=handoff.id, receiver_id=user_id,
             content_version=handoff.content_version, status=CheckStatusEnum.OPEN,
-            budget=len(state.questions), created_at=now)
+            budget=len(state.questions), created_at=now,
+            timezone=getattr(zone, "key", "UTC"))
         self.db.add(check)
         self.db.flush()
         first = receiver_check.next_question(state)
@@ -391,7 +413,8 @@ class CheckService:
                 id=q.id, check_id=check.id, position=position, fact_ref=q.fact_ref,
                 kind=q.kind, field=q.field, prompt=q.prompt,
                 options=[{"id": o.id, "text": o.text} for o in q.options],
-                correct_option_id=q.correct_option_id, is_follow_up=q.is_follow_up,
+                correct_option_id=q.correct_option_id, answer_type=q.answer_type,
+                expected=_expected(q), is_follow_up=q.is_follow_up,
                 source_line=q.source_line, asked_at=now if q.id == first.id else None)
             for position, q in enumerate(receiver_check.records(state))
         ])
@@ -454,9 +477,13 @@ class CheckService:
         if check.status == CheckStatusEnum.OPEN:
             current = receiver_check.next_question(_restore(rows))
             if current is not None:
+                kind = current.answer_type
                 question = QuestionResponse(
                     id=current.id, prompt=current.prompt, is_follow_up=current.is_follow_up,
-                    options=[OptionResponse(id=o.id, text=o.text) for o in current.options])
+                    answer_type=kind,
+                    options=[OptionResponse(id=o.id, text=o.text) for o in current.options],
+                    units=list(answers.UNITS) if kind == receiver_check.DOSE else [],
+                    timezone=check.timezone if kind == receiver_check.TIME else None)
         return CheckResponse(
             id=check.id, handoff_id=check.handoff_id, status=check.status.value,
             asked=sum(1 for r in rows if r.asked_at is not None and not r.is_follow_up),
@@ -472,11 +499,35 @@ def _option_rng(handoff_id: str) -> receiver_check.OptionRng:
     return generator
 
 
+def _expected(question: receiver_check.Question) -> Optional[dict]:
+    """What the column holds for a typed question; a choice keeps its correct option."""
+    if question.answer_type == receiver_check.CHOICE:
+        return None
+    return {"accepted": [asdict(a) for a in question.accepted],
+            "due": question.due.isoformat() if question.due else None,
+            "person_id": question.person_id}
+
+
+def _given(entry: receiver_check.Entry) -> dict:
+    """The fields of the form that was sent."""
+    return {name: value.isoformat() if isinstance(value, datetime) else value
+            for name, value in asdict(entry).items() if value not in (None, False)}
+
+
+def _question(row: ReceiverCheckQuestion) -> receiver_check.Question:
+    expected = row.expected or {}
+    entry = None
+    if row.answered_at is not None:
+        entry = receiver_check.Entry(**(row.given or {"option_id": row.selected_option_id}))
+    return receiver_check.Question(
+        id=row.id, fact_ref=row.fact_ref, kind=row.kind, field=row.field, prompt=row.prompt,
+        options=tuple(receiver_check.Option(o["id"], o["text"]) for o in row.options),
+        correct_option_id=row.correct_option_id, source_line=row.source_line,
+        is_follow_up=row.is_follow_up, answer_type=row.answer_type,
+        accepted=tuple(receiver_check.Accepted(**a) for a in expected.get("accepted", ())),
+        due=datetime.fromisoformat(expected["due"]) if expected.get("due") else None,
+        person_id=expected.get("person_id"), entry=entry, is_correct=row.is_correct)
+
+
 def _restore(rows: List[ReceiverCheckQuestion]) -> receiver_check.CheckState:
-    return receiver_check.restore(
-        receiver_check.Question(
-            id=r.id, fact_ref=r.fact_ref, kind=r.kind, field=r.field, prompt=r.prompt,
-            options=tuple(receiver_check.Option(o["id"], o["text"]) for o in r.options),
-            correct_option_id=r.correct_option_id, source_line=r.source_line,
-            is_follow_up=r.is_follow_up, selected_option_id=r.selected_option_id)
-        for r in rows)
+    return receiver_check.restore(map(_question, rows))

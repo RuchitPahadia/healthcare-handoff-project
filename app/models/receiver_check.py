@@ -27,6 +27,8 @@ class ReceiverCheck(Base):
     content_version = Column(Integer, nullable=False)
     status = Column(SQLEnum(CheckStatusEnum), nullable=False, default=CheckStatusEnum.OPEN)
     budget = Column(Integer, nullable=False)
+    # the zone the check writes its times in, and reads an entered time in
+    timezone = Column(String(64), nullable=False, default="UTC", server_default="UTC")
     first_correct = Column(Integer, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     finished_at = Column(DateTime, nullable=True)
@@ -51,7 +53,11 @@ class ReceiverCheckQuestion(Base):
     field = Column(String(40), nullable=False)
     prompt = Column(Text, nullable=False)
     options = Column(JSON, nullable=False)  # [{id, text}]
-    correct_option_id = Column(String(36), nullable=False)
+    correct_option_id = Column(String(36), nullable=True)  # CHOICE questions only
+    answer_type = Column(String(10), nullable=False, default="CHOICE", server_default="CHOICE")
+    # typed questions: what is right, and what the receiver entered
+    expected = Column(JSON(none_as_null=True), nullable=True)  # {accepted, due, person_id}
+    given = Column(JSON(none_as_null=True), nullable=True)  # the fields of one answer form
     is_follow_up = Column(Boolean, nullable=False, default=False)
     selected_option_id = Column(String(36), nullable=True)
     is_correct = Column(Boolean, nullable=True)

@@ -8,10 +8,11 @@ from app.models.audit_log import AuditLog
 from app.models.receiver_check import ReceiverCheckQuestion
 from app.services.check_service import CheckService
 from tests import helpers
-from tests.check_api.conftest import correct_option, wrong_option
+from tests.check_api.conftest import right_body, right_texts, wrong_body
 
 CHECK_KEYS = {"id", "handoff_id", "status", "asked", "budget", "question"}
-QUESTION_KEYS = {"id", "prompt", "is_follow_up", "options"}
+QUESTION_KEYS = {"id", "prompt", "is_follow_up", "answer_type", "options", "units", "timezone"}
+UNITS = ["mg", "mcg", "g", "units", "ml", "mmol", "puffs", "tablets"]
 
 
 def rows(db, check_id):
@@ -26,13 +27,22 @@ def assert_shows_only_current(db, check: dict, source_line=None):
     current = None if question is None else question["id"]
     if question is not None:
         assert set(question) == QUESTION_KEYS
+        kind = question["answer_type"]
         assert all(set(o) == {"id", "text"} for o in question["options"])
-        assert question["options"][-1]["text"] == "I am not sure"
+        if kind == "CHOICE":
+            assert question["options"][-1]["text"] == "I am not sure"
+        else:
+            assert question["options"] == []
+        assert question["units"] == (UNITS if kind == "DOSE" else [])
+        assert question["timezone"] == ("UTC" if kind == "TIME" else None)
     for row in rows(db, check["id"]):
         if row.id == current:
             continue
         assert row.id not in text
-        assert row.correct_option_id not in text
+        if row.correct_option_id is not None:
+            assert row.correct_option_id not in text
+        elif row.asked_at is None:  # a question still to come: none of its right words
+            assert not [t for t in right_texts(row) if t in text]
         if row.asked_at is None:
             assert row.prompt not in text
 
@@ -50,9 +60,8 @@ def test_no_response_shows_answers_or_later_questions(api, facts):
         question = check["question"]
         miss = step % 2 == 0
         step += 1
-        pick = wrong_option if miss else correct_option
-        option = pick(api.db, question["id"])
-        body = api.answer(check["id"], question["id"], option).json()
+        pick = wrong_body if miss else right_body
+        body = api.answer(check["id"], pick(api.db, question["id"])).json()
         assert set(body) == {"correct", "source_line", "check"}
         assert body["correct"] is not miss
         assert (body["source_line"] is None) is not miss
@@ -92,25 +101,29 @@ def test_stale_foreign_and_unknown_answers(api):
     check = api.start(api.handoff(3)).json()
     other = api.start(api.handoff(3)).json()
     first = check["question"]
-    option = first["options"][0]["id"]
+    sent = right_body(api.db, first["id"])
     later = next(r.id for r in rows(api.db, check["id"]) if r.asked_at is None)
     for question_id in ("0" * 16, later, other["question"]["id"]):
-        response = api.answer(check["id"], question_id, option)
+        response = api.answer(check["id"], {**sent, "question_id": question_id})
         assert response.status_code == 409
         assert response.json() == {"error": "NOT_CURRENT_QUESTION",
                                    "message": response.json()["message"]}
-    response = api.answer(check["id"], first["id"], other["question"]["options"][0]["id"])
-    assert response.status_code == 422 and response.json()["error"] == "UNKNOWN_OPTION"
-    assert all(r.selected_option_id is None for r in rows(api.db, check["id"]))
+    other_form = {"question_id": first["id"], "option_id": "x"} if "option_id" not in sent \
+        else {"question_id": first["id"], "text": "x"}
+    response = api.answer(check["id"], other_form)
+    assert response.status_code == 422 and response.json()["error"] == "WRONG_ANSWER_FORM"
+    assert all(r.answered_at is None and r.given is None and r.selected_option_id is None
+               for r in rows(api.db, check["id"]))
 
-    chosen = correct_option(api.db, first["id"])
-    assert api.answer(check["id"], first["id"], chosen).status_code == 200
-    again = api.answer(check["id"], first["id"], wrong_option(api.db, first["id"]))
+    assert api.answer(check["id"], sent).status_code == 200
+    again = api.answer(check["id"], wrong_body(api.db, first["id"]))
     assert again.status_code == 409
-    assert api.db.get(ReceiverCheckQuestion, first["id"]).selected_option_id == chosen
+    row = api.db.get(ReceiverCheckQuestion, first["id"])
+    assert row.is_correct is True
+    assert {**(row.given or {"option_id": row.selected_option_id}), "question_id": row.id} == sent
 
     finished = api.run(api.get(check["id"]).json())
-    assert api.answer(finished["id"], first["id"], chosen).status_code == 409
+    assert api.answer(finished["id"], sent).status_code == 409
 
 
 def test_three_failures_per_content_version(api):
@@ -136,9 +149,8 @@ def test_reopen_voids_and_the_next_check_asks_something_else(api):
     assert response.status_code == 200
     assert response.json()["status"] == "VOID" and response.json()["question"] is None
     assert api.reopen(first["id"]).status_code == 409
-    question = first["question"]
-    assert api.answer(first["id"], question["id"],
-                      question["options"][0]["id"]).status_code == 409
+    sent = right_body(api.db, first["question"]["id"])
+    assert api.answer(first["id"], sent).status_code == 409
 
     second = api.start(handoff_id).json()
     assert second["id"] != first["id"]
@@ -155,7 +167,7 @@ def test_reopening_after_a_miss_counts_as_a_failed_check(api):
     for used in (1, 2, 3):
         check = api.start(handoff_id).json()
         first = check["question"]["id"]
-        assert api.answer(check["id"], first, wrong_option(api.db, first)).status_code == 200
+        assert api.answer(check["id"], wrong_body(api.db, first)).status_code == 200
         response = api.reopen(check["id"])
         assert response.status_code == 200 and response.json()["status"] == "FAILED"
         assert api.check_row(check["id"]).finished_at is not None
@@ -167,7 +179,7 @@ def test_reopening_after_right_answers_only_does_not_count(api):
     handoff_id = api.handoff(4)
     check = api.start(handoff_id).json()
     first = check["question"]["id"]
-    api.answer(check["id"], first, correct_option(api.db, first))
+    api.answer(check["id"], right_body(api.db, first))
     assert api.reopen(check["id"]).json()["status"] == "VOID"
 
 
@@ -182,16 +194,14 @@ def test_a_passed_check_is_returned_not_replaced(api):
 def test_only_the_receiver(api, who):
     handoff_id = api.handoff()
     check = api.start(handoff_id).json()
-    question = check["question"]
-    option = question["options"][0]["id"]
+    sent = right_body(api.db, check["question"]["id"])
     headers = api.sender if who == "sender" else helpers.user(
         api.client, f"{who}@example.com", "admin" if who == "admin" else "doctor")[1]
 
     assert api.start(handoff_id, headers).status_code == 403
     for response, unknown in (
         (api.get(check["id"], headers), api.get("0" * 32, headers)),
-        (api.answer(check["id"], question["id"], option, headers),
-         api.answer("0" * 32, question["id"], option, headers)),
+        (api.answer(check["id"], sent, headers), api.answer("0" * 32, sent, headers)),
         (api.reopen(check["id"], headers), api.reopen("0" * 32, headers)),
     ):
         assert response.status_code == 404
@@ -210,10 +220,10 @@ def test_only_in_review_but_reopen_always_frees(api, status):
     handoff_id = api.handoff()
     check = api.start(handoff_id).json()
     question = check["question"]
+    sent = right_body(api.db, question["id"])
     api.row(handoff_id).status = status
     api.db.commit()
-    for response in (api.start(handoff_id), api.get(check["id"]),
-                     api.answer(check["id"], question["id"], question["options"][0]["id"])):
+    for response in (api.start(handoff_id), api.get(check["id"]), api.answer(check["id"], sent)):
         assert response.status_code == 409
         assert question["prompt"] not in response.text
     assert api.reopen(check["id"]).json()["status"] == "VOID"

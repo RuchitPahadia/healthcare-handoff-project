@@ -322,12 +322,36 @@ class NotCurrentQuestion(BaseAPIException):
 
 
 class UnknownOption(BaseAPIException):
-    """422: answer with an unknown option."""
+    """422: an option, unit, time or account that cannot be read or chosen."""
 
     def __init__(self):
         super().__init__(
             error_code="UNKNOWN_OPTION",
-            detail="That option does not belong to the question.",
+            detail="That choice cannot be read or is not available for this question.",
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            extra=None,
+        )
+
+
+class WrongAnswerForm(BaseAPIException):
+    """422: not exactly one form of answer, or the form of another kind of question."""
+
+    def __init__(self):
+        super().__init__(
+            error_code="WRONG_ANSWER_FORM",
+            detail="Send the one form of answer this question asks for.",
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            extra=None,
+        )
+
+
+class UnreadableAmount(BaseAPIException):
+    """422: a dose amount that is not one positive number."""
+
+    def __init__(self):
+        super().__init__(
+            error_code="UNREADABLE_AMOUNT",
+            detail="Enter the amount as one positive number, such as 0.5.",
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             extra=None,
         )

@@ -11,7 +11,7 @@ from app.models.audit_log import AuditActionEnum, AuditLog
 from app.models.receiver_check import ReceiverCheckQuestion
 from app.services.check_service import CheckService
 from tests import helpers
-from tests.check_api.conftest import wrong_option
+from tests.check_api.conftest import wrong_body
 
 
 def service(api, handoff_id):
@@ -156,7 +156,7 @@ def test_a_check_that_was_not_answered_to_the_end_has_no_time(api, end):
     handoff_id = api.handoff()
     check = api.start(handoff_id).json()
     question = check["question"]
-    api.answer(check["id"], question["id"], wrong_option(api.db, question["id"]))
+    api.answer(check["id"], wrong_body(api.db, question["id"]))
     if end == "reopen":
         api.reopen(check["id"])
     else:

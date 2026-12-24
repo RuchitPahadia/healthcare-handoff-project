@@ -4,13 +4,16 @@ import uuid
 from datetime import datetime, timedelta
 
 import pytest
+from zoneinfo import ZoneInfo
 
+from app.domain import receiver_check as rc
 from app.models.handoff import (
     AllergyStatusEnum, Handoff, HandoffPriorityEnum, HandoffStatusEnum, IllnessSeverityEnum,
 )
 from app.models.handoff_fact import FactKindEnum, HandoffFact
 from app.models.patient import Patient
 from app.models.receiver_check import ReceiverCheck, ReceiverCheckQuestion
+from app.services.check_service import _question
 from tests import helpers
 
 SEVERITY_BY_FACTS = {2: "STABLE", 3: "WATCHER", 4: "UNSTABLE"}
@@ -47,15 +50,36 @@ def make_handoff(db, sender_id: str, receiver_id: str, facts: int = 2,
     return handoff.id
 
 
-def correct_option(db, question_id: str) -> str:
-    db.expire_all()
-    return db.get(ReceiverCheckQuestion, question_id).correct_option_id
-
-
-def wrong_option(db, question_id: str) -> str:
+def right_body(db, question_id: str) -> dict:
+    """The request body that answers a stored question rightly, in its own form."""
     db.expire_all()
     row = db.get(ReceiverCheckQuestion, question_id)
-    return next(o["id"] for o in row.options if o["id"] != row.correct_option_id)
+    zone = ZoneInfo(db.get(ReceiverCheck, row.check_id).timezone)
+    entry = rc.right_entry(_question(row), zone)
+    given = {name: value for name, value in vars(entry).items() if value not in (None, False)}
+    if "local_time" in given:
+        given["local_time"] = given["local_time"].strftime("%Y-%m-%dT%H:%M")
+    return {"question_id": question_id, **given}
+
+
+def wrong_body(db, question_id: str) -> dict:
+    """The body of a wrong answer: another option, or "not sure" for a typed question."""
+    db.expire_all()
+    row = db.get(ReceiverCheckQuestion, question_id)
+    if row.answer_type != "CHOICE":
+        return {"question_id": question_id, "not_sure": True}
+    return {"question_id": question_id, "option_id": next(
+        o["id"] for o in row.options if o["id"] != row.correct_option_id)}
+
+
+def right_texts(row: ReceiverCheckQuestion) -> list:
+    """The words that would answer a stored question: what no response may show early.
+
+    Not a bare amount or a unit, which match anywhere.
+    """
+    if row.answer_type == "CHOICE":
+        return [o["text"] for o in row.options if o["id"] == row.correct_option_id]
+    return [a["text"] for a in row.expected["accepted"]]
 
 
 class Api:
@@ -82,10 +106,9 @@ class Api:
     def get(self, check_id: str, headers=None):
         return self.client.get(f"/checks/{check_id}", headers=headers or self.receiver)
 
-    def answer(self, check_id: str, question_id: str, option_id: str, headers=None):
+    def answer(self, check_id: str, body: dict, headers=None):
         return self.client.post(
-            f"/checks/{check_id}/answers", headers=headers or self.receiver,
-            json={"question_id": question_id, "option_id": option_id})
+            f"/checks/{check_id}/answers", headers=headers or self.receiver, json=body)
 
     def reopen(self, check_id: str, headers=None):
         return self.client.post(f"/checks/{check_id}/reopen", headers=headers or self.receiver)
@@ -97,8 +120,8 @@ class Api:
             question = check["question"]
             miss = not question["is_follow_up"] and first in wrong
             first += not question["is_follow_up"]
-            pick = wrong_option if miss else correct_option
-            response = self.answer(check["id"], question["id"], pick(self.db, question["id"]))
+            body = wrong_body if miss else right_body
+            response = self.answer(check["id"], body(self.db, question["id"]))
             assert response.status_code == 200, response.text
             check = response.json()["check"]
         return check

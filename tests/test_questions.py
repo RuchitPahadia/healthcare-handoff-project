@@ -1,8 +1,12 @@
 """Asking the sender: who may, in which status, what is kept and what it changes."""
 
+import time
+from datetime import datetime
+
 import pytest
 
 from app.models.audit_log import AuditLog
+from app.models.handoff_question import HandoffQuestion
 from tests import helpers
 from tests.check_api.test_races import both_at_once
 from tests.integration.common import Ward, ok, refused
@@ -67,6 +71,13 @@ def test_those_without_an_answer_come_first(ward):
     ids = [ok(ask(ward, url, text=f"Question {n}"), 201)["id"] for n in range(4)]
     ok(answer(ward, url, ids[0]))
     ok(answer(ward, url, ids[2]))
+    # the clock of Windows is coarse: give every question and answer a time of its own
+    for n, question_id in enumerate(ids):
+        row = ward.db.get(HandoffQuestion, question_id)
+        row.asked_at = datetime(2026, 1, 1, 9, n)
+        if row.answered_at:
+            row.answered_at = datetime(2026, 1, 1, 10, n)
+    ward.db.commit()
 
     for who in ("sender", "receiver", "admin"):
         items = ok(ward.call(who, "GET", f"{url}/questions"))["items"]
@@ -95,7 +106,8 @@ def test_an_answer_that_changes_the_handoff_sends_it_back(ward):
     handoff = ward.handoff(url)
     assert (handoff["status"], handoff["returned"]["reason"]) == ("DRAFT", REASON)
     assert handoff["is_ready"] is False
-    # in a draft nothing more happens
+    # in a draft nothing more happens; a later moment, so that the history has one order
+    time.sleep(0.05)
     ok(answer(ward, url, second, changes_content=True))
     assert ward.handoff(url)["version"] == handoff["version"]
     assert [e["event"] for e in ok(ward.call("sender", "GET", f"{url}/history"))["items"]] == [

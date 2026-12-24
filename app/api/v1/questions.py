@@ -33,7 +33,7 @@ def ask_question(
         policy.require_questioner(current_user, handoff)
         ensure_not_locked(db, handoff, current_user)
         question = QuestionService(db).ask(
-            handoff, current_user.user_id, request.text, request.fact_id)
+            handoff, current_user, request.text, request.fact_id)
         response = question_responses(db, [question])[0]
     return response
 

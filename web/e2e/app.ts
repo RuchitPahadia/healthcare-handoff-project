@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { BrowserContext, Page } from '@playwright/test'
+import { expect, type BrowserContext, type Page } from '@playwright/test'
 
 // Another checkout can be photographed with the same scripts: APP_DIR=<its folder>.
 const ROOT = resolve(process.env.APP_DIR ?? join(import.meta.dirname, '..', '..'))
@@ -141,16 +141,112 @@ export async function demoHandoffs(app: App): Promise<Record<string, DemoHandoff
   return Object.fromEntries(items.map((h) => [h.status, h]))
 }
 
-/** The right answer to the question on screen, read from the database. */
-export function rightAnswer(app: App, prompt: string): string {
-  const [row] = app.sql(
-    `SELECT q.options, q.correct_option_id AS id FROM receiver_check_questions q
-     JOIN receiver_checks c ON c.id = q.check_id
-     WHERE c.status = 'OPEN' AND q.prompt = ? AND q.answered_at IS NULL`,
-    prompt,
+/** A question as the database has it, with what is right. */
+export interface Stored {
+  prompt: string
+  type: 'CHOICE' | 'NAME' | 'DOSE' | 'TIME' | 'PERSON'
+  options: { id: string; text: string }[]
+  /** The right answer in the words of the handoff page; every one that counts. */
+  right: string[]
+  /** The body that answers it rightly. */
+  body: Record<string, string>
+}
+
+/** Questions of checks, read behind the server's back. */
+export function storedQuestions(app: App, where: string, ...values: string[]): Stored[] {
+  const rows = app.sql(
+    `SELECT q.prompt, q.options, q.correct_option_id AS id, q.answer_type AS type, q.expected,
+     c.timezone FROM receiver_check_questions q JOIN receiver_checks c ON c.id = q.check_id
+     WHERE ${where}`,
+    ...values,
   )
-  const options = JSON.parse(row.options as string) as { id: string; text: string }[]
-  return options.find((o) => o.id === row.id)!.text
+  return rows.map((row) => {
+    const type = row.type as Stored['type']
+    const options = JSON.parse(row.options as string) as Stored['options']
+    const common = { prompt: row.prompt as string, type, options }
+    if (type === 'CHOICE') {
+      const { id, text } = options.find((o) => o.id === row.id)!
+      return { ...common, right: [text], body: { option_id: id } }
+    }
+    const expected = JSON.parse(row.expected as string) as {
+      accepted: { text: string }[]
+      due: string | null
+      person_id: string | null
+    }
+    const right = expected.accepted.map((a) => a.text)
+    return { ...common, right, body: typedBody(type, right[0], expected, row.timezone as string) }
+  })
+}
+
+function typedBody(
+  type: Stored['type'],
+  text: string,
+  expected: { due: string | null; person_id: string | null },
+  timeZone: string,
+): Record<string, string> {
+  if (type === 'NAME') return { text }
+  if (type === 'PERSON') return { user_id: expected.person_id! }
+  if (type === 'DOSE') {
+    const [, amount, unit] = /^([\d.,]+)\s*(\S+)$/.exec(text)!
+    return { amount, unit }
+  }
+  // Stored in UTC, entered on the clock of the check. Swedish writes "2026-12-25 14:05".
+  const local = new Date(`${expected.due}Z`).toLocaleString('sv-SE', {
+    timeZone,
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
+  return { local_time: local.replace(' ', 'T') }
+}
+
+/** Close every open check. While one is open, the other handoffs of the patient are locked. */
+export const closeChecks = (app: App) =>
+  app.sql("UPDATE receiver_checks SET status = 'VOID' WHERE status = 'OPEN'")
+
+/** The question on screen. */
+export function openQuestion(app: App, prompt: string): Stored {
+  const where = "c.status = 'OPEN' AND q.prompt = ? AND q.answered_at IS NULL"
+  return storedQuestions(app, where, prompt)[0]
+}
+
+/** The question of the check page. */
+export const question = (page: Page) => page.locator('main h2, h2').first()
+
+/** Wait for a check to open on the page. */
+export const checkIsOpen = (page: Page) =>
+  expect(page.getByRole('button', { name: 'Submit answer' })).toBeVisible()
+
+/** Enter this body in the field that is on screen, and send it. */
+export async function enter(page: Page, body: Record<string, string>) {
+  if (body.text) {
+    // The field has the focus already.
+    await page.keyboard.type(body.text)
+    await page.keyboard.press('Enter')
+    return
+  }
+  if (body.amount) {
+    await page.keyboard.type(body.amount)
+    await page.getByRole('radio', { name: body.unit, exact: true }).check()
+  }
+  if (body.local_time) await page.getByLabel('Date and time').fill(body.local_time)
+  if (body.user_id) await page.getByLabel('Person', { exact: true }).selectOption(body.user_id)
+  await page.getByRole('button', { name: 'Submit answer' }).click()
+}
+
+/** Answer the question on screen. Resolves to it. */
+export async function answer(app: App, page: Page, right: boolean): Promise<Stored> {
+  const asked = openQuestion(app, await question(page).innerText())
+  if (asked.type === 'CHOICE') {
+    // With the keyboard alone.
+    const place = asked.options.findIndex((o) => (o.id === asked.body.option_id) === right)
+    await page.keyboard.press(String(place + 1))
+    await page.keyboard.press('Enter')
+  } else if (right) {
+    await enter(page, asked.body)
+  } else {
+    await page.getByRole('button', { name: 'I am not sure' }).click()
+  }
+  return asked
 }
 
 /** The page has settled: what it loads is there. */

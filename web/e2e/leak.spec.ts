@@ -2,7 +2,9 @@
 // button may say anything about the handoff. And every right answer of a check must be on
 // the handoff page in the same words.
 import { chromium, expect, test, type Page } from '@playwright/test'
-import { demoHandoffs, settled, startApp, type App } from './app'
+import {
+  checkIsOpen, closeChecks, demoHandoffs, settled, startApp, storedQuestions, type App,
+} from './app'
 import { inHours, sentHandoff, type Content } from './make'
 
 let app: App
@@ -187,7 +189,7 @@ test('Back does not bring the old page out of the memory of the browser', async 
       timezone: 'Asia/Kolkata',
     })) as { id: string }
     await page.evaluate((path) => location.assign(path), `/checks/${check.id}`)
-    await expect(page.locator('fieldset')).toBeVisible()
+    await checkIsOpen(page)
 
     // Why the browser did not keep the page, if it did not.
     const why: string[] = []
@@ -215,7 +217,9 @@ const pick = <T>(list: T[], n: number) => list[n % list.length]
 
 /** Different on purpose: every kind of fact, with and without its optional parts. */
 function generated(n: number): Content {
-  const drug = pick(['Amoxicillin', 'Furosemide', 'Metformin', 'Warfarin', 'Salbutamol'], n)
+  // The last one is too long to be asked by name, so its dose is.
+  const fluid = 'Sodium chloride 0.9% with potassium chloride 20 mmol'
+  const drug = pick(['Amoxicillin', 'Furosemide', 'Metformin', 'Warfarin', fluid], n)
   const severity = pick(['STABLE', 'WATCHER', 'UNSTABLE'], n)
   const allergic = n % 2 === 0
   return {
@@ -262,23 +266,20 @@ test('every right answer is on the handoff page, letter for letter', async ({ pa
   test.setTimeout(170_000)
   await app.signIn(context, 'nurse')
   let checked = 0
+  const types = new Set<string>()
   for (let n = 0; n < 20; n++) {
     const id = await sentHandoff(app, 'doctor1', 'nurse', generated(n))
     await page.goto(`${app.url}/handoffs/${id}`)
     await expect(page.getByRole('button', { name: 'Start the check' })).toBeVisible()
     const shown = await text(page)
     await app.api('nurse', 'POST', `/handoffs/${id}/checks`, { timezone: 'Asia/Kolkata' })
-    const rows = app.sql(
-      `SELECT q.prompt, q.options, q.correct_option_id AS id FROM receiver_check_questions q
-       JOIN receiver_checks c ON c.id = q.check_id WHERE c.handoff_id = ?`,
-      id,
-    )
-    for (const row of rows) {
-      const options = JSON.parse(row.options as string) as { id: string; text: string }[]
-      const right = options.find((o) => o.id === row.id)!.text
-      expect(shown, `${row.prompt} Answer: ${right}`).toContain(right)
+    for (const { type, prompt, right } of storedQuestions(app, 'c.handoff_id = ?', id)) {
+      for (const text of right) expect(shown, `${prompt} Answer: ${text}`).toContain(text)
+      types.add(type)
       checked++
     }
+    closeChecks(app)
   }
   expect(checked).toBeGreaterThan(40)
+  expect([...types].sort()).toEqual(['CHOICE', 'DOSE', 'NAME', 'PERSON', 'TIME'])
 })

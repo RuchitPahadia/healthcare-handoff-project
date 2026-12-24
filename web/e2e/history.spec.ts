@@ -1,6 +1,6 @@
 // The history of a handoff as the server tells it, and the demo sign-in.
 import { expect, test, type Page } from '@playwright/test'
-import { rightAnswer, settled, startApp, type App } from './app'
+import { openQuestion, settled, startApp, type App } from './app'
 import { sentHandoff } from './make'
 
 let app: App
@@ -14,17 +14,17 @@ test.afterAll(() => app?.stop())
 interface Check {
   id: string
   status: string
-  question: { id: string; prompt: string; options: { id: string; text: string }[] } | null
+  question: { id: string; prompt: string } | null
 }
 
 /** Answer the current question of the nurse's check through the API. */
 async function answer(check: Check, right: boolean) {
-  const { id, prompt, options } = check.question!
-  const correct = rightAnswer(app, prompt)
-  const option = options.find((o) => (o.text === correct) === right)!
+  const { id, prompt } = check.question!
+  const { type, body, options } = openQuestion(app, prompt)
+  const wrong = type === 'CHOICE' ? { option_id: options.at(-1)!.id } : { not_sure: true }
   const answered = (await app.api('nurse', 'POST', `/checks/${check.id}/answers`, {
     question_id: id,
-    option_id: option.id,
+    ...(right ? body : wrong),
   })) as { check: Check }
   return answered.check
 }
@@ -63,8 +63,9 @@ test('returned, sent again, failed once, passed and accepted, in that order', as
     /Sent by Meera Iyer$/,
     /Returned to the sender by Sunita Pawar$/,
     /Sent by Meera Iyer$/,
+    // Closed before its last question, so it has no time.
     /Check not passed by Sunita Pawar$/,
-    /Check passed by Sunita Pawar$/,
+    /Check passed by Sunita Pawar, took \d+ seconds?$/,
   ]
   await expect(history(page).getByRole('listitem')).toHaveText(before)
 
@@ -75,6 +76,15 @@ test('returned, sent again, failed once, passed and accepted, in that order', as
     /Accepted by Sunita Pawar after passing the check$/,
   ])
   await expect(history(page)).not.toContainText('Wrong ward')
+
+  // The sender sees the same times, and the middle one beside the facts that were missed.
+  await page.evaluate(() => localStorage.clear())
+  await signInByButton(page, 'Meera Iyer')
+  await page.goto(`${app.url}/handoffs/${id}`)
+  await expect(history(page)).toContainText(/Check passed by Sunita Pawar, took \d+ seconds?/)
+  await page.goto(`${app.url}/missed-facts`)
+  await expect(page.getByText(/^Median time for a check: \d+ seconds?, over 1 check\.$/)).toBeVisible()
+  await page.goto(`${app.url}/handoffs/${id}`)
   // Full date and time.
   await expect(history(page).getByRole('listitem').first()).toContainText(
     /^\d{1,2} \w{3} \d{4}, \d{2}:\d{2} UTC\+05:30 /,

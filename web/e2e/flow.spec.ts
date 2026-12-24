@@ -1,6 +1,8 @@
 // The main path, from waiting to completed, and the ways out of it.
 import { expect, test, type Page } from '@playwright/test'
-import { demoHandoffs, rightAnswer, settled, startApp, type App } from './app'
+import {
+  answer, checkIsOpen, closeChecks, demoHandoffs, enter, openQuestion, question, settled, startApp, type App,
+} from './app'
 import { inHours, sentHandoff } from './make'
 
 let app: App
@@ -9,27 +11,15 @@ test.beforeAll(async () => {
   test.setTimeout(180_000)
   app = await startApp()
 })
+test.afterEach(() => void closeChecks(app))
 test.afterAll(() => app?.stop())
-
-const question = (page: Page) => page.locator('main h2, h2').first()
-
-/** Answer the question on screen with the keyboard alone. */
-async function answer(page: Page, right: boolean) {
-  const prompt = await question(page).innerText()
-  const correct = rightAnswer(app, prompt)
-  const options = await page.locator('fieldset label').allInnerTexts()
-  const place = options.findIndex((text) => text.includes(correct) === right)
-  await page.keyboard.press(String(place + 1))
-  await page.keyboard.press('Enter')
-  return prompt
-}
 
 async function passCheck(page: Page) {
   await expect(page.getByRole('heading', { name: 'Receiver check' })).toBeVisible()
   for (let asked = 0; asked < 6; asked++) {
     if (await page.getByText('Check passed').isVisible()) return
-    const before = await answer(page, true)
-    await expect(question(page)).not.toHaveText(before)
+    const { prompt } = await answer(app, page, true)
+    await expect(question(page)).not.toHaveText(prompt)
   }
   await expect(page.getByText('Check passed')).toBeVisible()
 }
@@ -80,12 +70,15 @@ test('a wrong answer shows the line it was about, then a question that does not 
   page,
   context,
 }) => {
-  const id = await sentHandoff(app, 'doctor1', 'nurse', {})
+  // The medicine is asked about first. A deadline has nothing more to ask.
+  const id = await sentHandoff(app, 'doctor1', 'nurse', {
+    facts: [{ kind: 'MEDICATION', payload: { drug: 'Warfarin', action: 'HOLD', dose: '3 mg' } }],
+  })
   await app.signIn(context, 'nurse')
   await page.goto(`${app.url}/handoffs/${id}`)
   await page.getByRole('button', { name: 'Start the check' }).click()
-  await expect(page.locator('fieldset')).toBeVisible()
-  await answer(page, false)
+  await checkIsOpen(page)
+  await answer(app, page, false)
   await expect(page.getByRole('heading', { name: 'Not correct' })).toBeVisible()
   await expect(page.locator('blockquote')).not.toBeEmpty()
   await page.getByRole('button', { name: 'Continue' }).click()
@@ -96,15 +89,109 @@ test('choosing an answer does not submit it, and Enter without one says so', asy
   page,
   context,
 }) => {
-  const id = await sentHandoff(app, 'doctor1', 'nurse', {})
+  // Four questions about two exact facts and a plan: one of them has options.
+  const id = await sentHandoff(app, 'doctor1', 'nurse', {
+    illness_severity: 'UNSTABLE',
+    facts: [
+      { kind: 'CONTINGENCY', payload: { condition: 'Pulse above 130', action: 'Call the registrar' } },
+    ],
+  })
   await app.signIn(context, 'nurse')
   await page.goto(`${app.url}/handoffs/${id}`)
   await page.getByRole('button', { name: 'Start the check' }).click()
-  await expect(page.locator('fieldset')).toBeVisible()
+  await checkIsOpen(page)
+  for (;;) {
+    const { type, prompt } = openQuestion(app, await question(page).innerText())
+    if (type === 'CHOICE') break
+    await answer(app, page, true)
+    await expect(question(page)).not.toHaveText(prompt)
+  }
   const prompt = await question(page).innerText()
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Submit answer' }).click()
+  await expect(page.getByRole('alert')).toContainText('Choose one answer.')
   await page.keyboard.press('2')
   await expect(page.getByRole('radio').nth(1)).toBeChecked()
   await expect(question(page)).toHaveText(prompt)
+})
+
+test('a dose in another unit and a misspelled name are right, and nonsense costs nothing', async ({
+  page,
+  context,
+}) => {
+  // Too long to be asked by name, so its dose is asked.
+  const fluid = 'Sodium chloride 0.9% with potassium chloride 20 mmol'
+  const dose = await sentHandoff(app, 'doctor1', 'nurse', {
+    facts: [{ kind: 'MEDICATION', payload: { drug: fluid, action: 'START', dose: '1 g' } }],
+  })
+  await app.signIn(context, 'nurse')
+  await page.goto(`${app.url}/handoffs/${dose}`)
+  await page.getByRole('button', { name: 'Start the check' }).click()
+  await checkIsOpen(page)
+  await expect(question(page)).toHaveText(`What dose of ${fluid} is written?`)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('alert')).toContainText('Type the amount')
+  await page.keyboard.type('a lot')
+  await page.getByRole('radio', { name: 'mg', exact: true }).check()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('alert')).toContainText('one positive number')
+  await expect(page.getByLabel('Amount')).toBeFocused()
+  await expect(page.getByLabel('Amount')).toHaveValue('a lot')
+  await page.getByLabel('Amount').fill('')
+  await enter(page, { amount: '1000', unit: 'mg' })
+  await expect(page.getByText('Question 2 of 2')).toBeVisible()
+  await expect(page.getByLabel('Date and time')).toBeFocused()
+  await passCheck(page)
+
+  const name = await sentHandoff(app, 'doctor1', 'intern', {
+    facts: [{ kind: 'MEDICATION', payload: { drug: 'Furosemide', action: 'STOP' } }],
+  })
+  await app.signIn(context, 'intern')
+  await page.goto(`${app.url}/handoffs/${name}`)
+  await page.getByRole('button', { name: 'Start the check' }).click()
+  await checkIsOpen(page)
+  await expect(question(page)).toHaveText('Which medication is to be stopped?')
+  await enter(page, { text: 'furosemde' })
+  await expect(page.getByText('Question 2 of 2')).toBeVisible()
+  await passCheck(page)
+})
+
+test('a test, the person who owns it and a time are entered, and a wrong time shows the line', async ({
+  page,
+  context,
+}) => {
+  // Two of one name: "when is it due" has no single answer, so a miss leaves only the owner.
+  const id = await sentHandoff(app, 'doctor1', 'nurse', {
+    tasks: [4, 9].map((hours) => ({
+      title: 'Repeat creatinine',
+      item_type: 'LAB_TEST',
+      due_date: inHours(hours),
+    })),
+  })
+  await app.signIn(context, 'nurse')
+  await page.goto(`${app.url}/handoffs/${id}`)
+  await page.getByRole('button', { name: 'Start the check' }).click()
+  await checkIsOpen(page)
+  const types: string[] = []
+  for (let turn = 0; turn < 3; turn++) {
+    const asked = openQuestion(app, await question(page).innerText())
+    types.push(asked.type)
+    if (asked.type === 'PERSON') {
+      await answer(app, page, true)
+      await expect(question(page)).not.toHaveText(asked.prompt)
+      continue
+    }
+    await enter(page, asked.type === 'NAME' ? { text: 'Chest X-ray' } : { local_time: '2030-01-01T10:00' })
+    await expect(page.getByRole('heading', { name: 'Not correct' })).toBeVisible()
+    await expect(page.locator('blockquote')).toContainText(
+      asked.type === 'NAME' ? 'Pending test: Repeat creatinine' : 'Follow-up deadline: ',
+    )
+    // What was typed is not read back, and nothing says that it was nearly right.
+    await expect(page.locator('main, body').first()).not.toContainText('Chest X-ray')
+    await page.getByRole('button', { name: 'Continue' }).click()
+  }
+  expect(types.sort()).toEqual(['NAME', 'PERSON', 'TIME'])
+  await expect(page.getByRole('heading', { name: 'Check not passed' })).toBeVisible()
 })
 
 test('the override needs a reason, and is marked for everyone', async ({ page, context }) => {
@@ -117,7 +204,7 @@ test('the override needs a reason, and is marked for everyone', async ({ page, c
   await app.signIn(context, 'intern')
   await page.goto(`${app.url}/handoffs/${id}`)
   await page.getByRole('button', { name: 'Start the check' }).click()
-  await expect(page.locator('fieldset')).toBeVisible()
+  await checkIsOpen(page)
 
   await page.getByRole('button', { name: 'Emergency override' }).click()
   const dialog = page.getByRole('dialog')
@@ -200,7 +287,7 @@ test('a draft is sent, and a check overridden, with the keyboard alone', async (
   await page.goto(`${app.url}/handoffs/${DRAFT.id}`)
   await tabTo(page, 'Start the check')
   await page.keyboard.press('Enter')
-  await expect(page.locator('fieldset')).toBeVisible()
+  await checkIsOpen(page)
   await tabTo(page, 'Emergency override')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog').getByRole('textbox')).toBeFocused()

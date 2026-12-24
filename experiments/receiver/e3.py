@@ -404,8 +404,10 @@ def markdown(report: dict) -> str:
               [[*key(s), m(s["undetected_with_check"]), m(s["undetected_without_check"]),
                 p(s["surfaced_share"]), p(s["undetected_because_not_asked"])] for s in rows])
         table(f"{title}: questions and pass rate",
-              [*head, "questions shown, mean", "95th percentile", "pass rate"],
-              [[*key(s), f"{s['questions']['shown_mean']:.3f}", s["questions"]["shown_p95"],
+              [*head, "asked with options (c), mean", "questions shown, mean", "95th percentile",
+               "pass rate"],
+              [[*key(s), f"{s['questions'].get('choice_mean', s['b']):.3f}",
+                f"{s['questions']['shown_mean']:.3f}", s["questions"]["shown_p95"],
                 p(s["pass"])] for s in rows])
         table(f"{title}: read-back or tick, undetected misses per handoff",
               ["n", "severity", "p", *(f"t = {t}" for t in TICK_RATES)],

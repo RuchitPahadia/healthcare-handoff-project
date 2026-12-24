@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from fractions import Fraction
 from pathlib import Path
 from random import Random
@@ -350,12 +350,7 @@ def test_pools_do_not_run_out_on_a_long_handoff(view):
     ("10 units", "10", "units"), ("2 puffs", "2", "puffs"), ("1,000 mg", "1", "g")])
 def test_a_dose_is_typed_and_its_unit_may_be_written_either_way(dose, amount, unit):
     view = one_fact("MEDICATION", drug="Zorblax", action="START", dose=dose)
-    state = next(s for s in (rc.start(view, random.Random(seed)) for seed in range(100))
-                 if rc.next_question(s).answer_type == "NAME")
-    name = rc.next_question(state)
-    state, _ = rc.answer(state, name.id, rc.wrong_entry(name))
-    q = next(q for s in range(100) for q in asked(view, "dose", seeds=1, history=[
-        ("facts[f1]", "drug")]) if q.answer_type == "DOSE")
+    q = next(asked(view, "dose", history=[("facts[f1]", "drug")]))
     state = rc.CheckState((q,))
     for given in (rc.right_entry(q), rc.Entry(amount=amount, unit=unit)):
         assert rc.answer(state, q.id, given)[1].correct, given
@@ -753,6 +748,86 @@ def exact_facts(view):
     found += sum(t.item_type == "LAB_TEST" and not t.done
                  and (name(answers.TEST, t.title) or t.due_date is not None) for t in view.tasks)
     return found + (view.follow_up_deadline is not None)
+
+
+def test_a_single_exact_question_does_not_hold_its_own_answer():
+    """The drug is written with its strength, so the dose question would name the dose."""
+    view = one_fact("MEDICATION", drug="Enoxaparin 40 mg", action="START", dose="40 mg")
+    for seed in range(40):
+        for q in rc.build_check(view, Random(seed), [("facts[f1]", "drug")]):
+            assert q.answer_type != "DOSE", q.prompt
+
+
+def words(text):
+    """This file's own comparison, not the module's."""
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text.casefold())
+    return " " + " ".join(re.findall(r"\d+(?:\.\d+)?|[^\W\d_]+", text)) + " "
+
+
+def answers_by(text, question, zone):
+    """Whether somebody who has read ``text`` can enter a right answer."""
+    if question.answer_type == "TIME":
+        near = (question.due + timedelta(minutes=m) for m in range(-30, 31))
+        return any(words(rc.format_datetime(t, zone)) in words(text) for t in near)
+    if question.answer_type == "DOSE":
+        written = re.findall(r"([\d.,]*\d)\s*([^\W\d_]+)", text)
+        return any(answers.same_dose(question.correct_text, amount, unit)
+                   for amount, unit in written)
+    return any(words(t) in words(text)
+               for t in [a.text for a in question.accepted] or [question.correct_text])
+
+
+def leaks(planned, zone):
+    """(what was read, the later question it answers)"""
+    found = []
+    for i, later in enumerate(planned):
+        for earlier in (None, *planned[:i]):
+            if earlier is None:  # its own prompt
+                if answers_by(later.prompt, later, zone):
+                    found.append((later.prompt, later.prompt))
+                continue
+            # two times half an hour apart give each other away, in either order
+            if (earlier.answer_type == later.answer_type == "TIME"
+                    and abs(earlier.due - later.due) <= timedelta(minutes=30)):
+                continue
+            another = later.prompt.startswith("Name another") and earlier.answer_type == "NAME"
+            lines = [a.source_line for a in earlier.accepted] \
+                if earlier.prompt.startswith("Name another") else [earlier.source_line]
+            for text in [earlier.prompt] + lines:
+                # a name already shown no longer counts, if another one is left
+                if answers_by(text, later, zone) and not (
+                        another and text != earlier.prompt
+                        and any(words(a.text) not in words(text) for a in later.accepted)):
+                    found.append((text, later.prompt))
+    return found
+
+
+@pytest.mark.parametrize("zone", [timezone.utc, ZoneInfo("Asia/Kolkata")])
+def test_later_checks_keep_every_rule(zone):
+    """Four checks in a row on each handoff, with misses, passed on as the service does."""
+    for seed in range(100):
+        view = view_of(make_clean(Random(f"{seed}:typed-rules"), short=seed % 2 == 0)[0])
+        rng, history, seen = Random(seed), [], []
+        for number in range(4):
+            state = rc.start(view, rng, history, shown=rc.shown_text(seen, view, zone),
+                             zone=zone)
+            planned = state.questions
+            if exact_facts(view) >= 2:
+                assert sum(map(exact, planned)) >= 2, (seed, number)
+            lead = [q.kind in ("MEDICATION", "ALLERGY") for q in planned]
+            # later, two exact questions not yet answered on screen may leave no place
+            if number == 0 or any(lead):
+                assert lead[0], (seed, number)
+            assert not leaks(planned, zone), (seed, number)
+            while (q := rc.next_question(state)) is not None:
+                right = rng.random() < 0.6
+                entry = rc.right_entry(q, zone) if right else rc.wrong_entry(q)
+                state, outcome = rc.answer(state, q.id, entry, zone)
+                assert outcome.correct == right, (seed, number, q)
+                if q.answer_type == "TIME" and zone is not timezone.utc:
+                    assert "UTC+05:30" in q.source_line
+            history += rc.history_of(state)
+            seen += [q for q in rc.records(state) if q.answered]
 
 
 def test_the_benchmark_handoffs_are_asked_as_registered():

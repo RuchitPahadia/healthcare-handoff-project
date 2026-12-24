@@ -1041,7 +1041,7 @@ def build_check(view: HandoffView, rng: Random,
         if chosen:
             break
     else:
-        chosen = [q for q in exact if not burnt(q)][:1]
+        chosen = [q for q in exact if not burnt(q) and _compatible(q, (), zone)][:1]
 
     spent: List[Question] = []
 
@@ -1076,11 +1076,21 @@ def build_check(view: HandoffView, rng: Random,
     kinds = [q.kind for q in chosen]
     rest = _ordered([f for f in facts if f.ref not in refs], asked, rng, kinds,
                     plan_first=limit >= 4 and CONTINGENCY not in kinds)
+    held: List[Question] = []
     for fact in rest:
         if len(chosen) >= limit:
             break
         question = pick(fact, chosen)
-        if question:
+        if question is None:
+            continue
+        # a time or a status that a line shows already gives its place to another fact
+        if (question.kind in ALWAYS_KINDS
+                and not _source_lines_safe(question, chosen, zone)):
+            held.append(question)
+        else:
+            chosen.append(question)
+    for question in held:  # unless there is no other
+        if len(chosen) < limit and _compatible(question, chosen, zone):
             chosen.append(question)
     for draft in spent:  # better a question already answered on screen than too few
         question = _as_another(draft, chosen)
@@ -1093,7 +1103,8 @@ def build_check(view: HandoffView, rng: Random,
         refs = {q.fact_ref for q in chosen}
         fields = {(q.fact_ref, q.field) for q in chosen}
         # a fact not asked yet before another field of one, such as the dose after the name
-        for draft in sorted(exact, key=lambda q: (q.fact_ref in refs, burnt(q))):
+        for draft in sorted(exact, key=lambda q: (
+                q.fact_ref in refs, burnt(q), not _source_lines_safe(q, chosen, zone))):
             question = _as_another(draft, chosen)
             if ((draft.fact_ref, draft.field) not in fields and question
                     and _compatible(question, chosen, zone)):

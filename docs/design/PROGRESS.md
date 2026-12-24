@@ -4,16 +4,16 @@ Follows the steps of `handoff-frontend-plan.md`. `DESIGN.md` in the root of the 
 
 | Step | State |
 |---|---|
-| 0. Fix the server first | **Not started**, left for the next round (decision 37) |
+| 0. Fix the server first | Done (after steps 1 to 10) |
 | 1. Design file, tools and "before" pictures | Done |
 | 2. Colours, type, parts and shell | Done |
-| 3. Small additions to the server | **Not started**, left for the next round |
+| 3. Small additions to the server | Done (after steps 1 to 10) |
 | 4. Home | Done |
 | 5. Handoffs list | Done |
-| 6. Handoff page | Done, with a partial history |
+| 6. Handoff page | Done |
 | 7. Writing a handoff | Done |
 | 8. Receiver check | Done |
-| 9. The other pages | Done, without the demo sign-in buttons (they need the server) |
+| 9. The other pages | Done |
 | 10. Check the result | See below |
 
 Step 10, checked on 24 December 2026 in Edge:

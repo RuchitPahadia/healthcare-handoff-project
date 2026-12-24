@@ -39,7 +39,9 @@ uv pip install --python .venv -r requirements.txt
 .venv/bin/python main.py --demo            # macOS, Linux
 ```
 
-Then open http://127.0.0.1:8000. `main.py` sets up the database, builds the web app the first time (this needs npm), and serves the site and the API on one port. `--demo` adds synthetic patients and prints the demo logins once. Without `--demo`, activate the environment and create the first admin with `python -m app.seed admin --email you@example.org`.
+Then open http://127.0.0.1:8000. `main.py` sets up the database, builds the web app the first time (this needs npm), and serves the site and the API on one port. `--demo` adds synthetic patients, prints the demo logins once, and puts a button for each demo person on the login page. The buttons need no password, so they exist only when the app was started with `--demo` for this computer alone. Without `--demo`, activate the environment and create the first admin with `python -m app.seed admin --email you@example.org`.
+
+If you update from an earlier version, delete `.venv` and create it again as above: a leftover of the old packages stops the tests. The first start also upgrades the database, and older versions of the app cannot open it afterwards, so copy the file first if you may want to go back.
 
 Settings are listed in `.env.example`. Never use a secret that has been published anywhere, including in this repository's history.
 
@@ -124,7 +126,7 @@ Rerun everything with `python -m experiments.run_all` (over an hour on our lapto
 - **A right answer shows recall of a fact, not understanding.**
 - **The gate warns too often.** It warns about 220 of 600 clean handoffs; we aimed for fewer than 60. Its drug and allergy matching is illustrative, not a clinical reference.
 - Nothing escalates by itself: overdue handoffs are only escalated by a person.
-- PostgreSQL, real load and real clinical wording are **not verified**.
+- PostgreSQL and real clinical wording are **not verified**. Load was tested with up to 100 simulated people logging in at once, on SQLite and one laptop, not with real use.
 
 ## Tests
 
@@ -134,6 +136,7 @@ Activate the environment first (`.venv\Scripts\activate` on Windows, `source .ve
 python -m pytest -q -n 3
 cd web && npm ci && npm run lint && npm test && npm run build
 npm run e2e                                # in web/: the real app in the installed Edge
+cd .. && python -m experiments.load_test   # about a minute, with nothing else running
 ```
 
 The browser tests need Node 22.13 or newer. They start the app on a database of their own, on port 8123. Set `BROWSER_CHANNEL=chrome` to use Chrome.

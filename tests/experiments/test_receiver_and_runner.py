@@ -42,17 +42,24 @@ def test_which_wrong_option_is_picked_changes_nothing():
         assert len(outcomes) == 1
 
 
-def test_simulation_agrees_with_the_formulas():
-    built = e3.build(5, 6, "UNSTABLE", 600)
+@pytest.mark.parametrize("extra", [0, 1])
+@pytest.mark.parametrize("n, severity", [(3, "STABLE"), (6, "UNSTABLE")])
+def test_simulation_agrees_with_the_formulas(monkeypatch, extra, n, severity):
+    monkeypatch.setattr(rc, "EXTRA_WHEN_SHORT", extra)
+    built = e3.build(5, n, severity, 600)
     for clustered in (False, True):
-        s = e3.setting(built, 6, "UNSTABLE", 0.3, 0.25, clustered)
+        s = e3.setting(built, n, severity, 0.3, 0.25, clustered)
         for key in ("undetected_with_check", "undetected_without_check"):
             assert abs(s[key]["mean"] - s[key]["formula"]) < 4 * s[key]["se"]
         for row in s["read_back"]:
             assert abs(row["mean"] - row["formula"]) < 4 * row["se"]
         assert s["pass"]["rate"] == pytest.approx(s["pass"]["formula"], abs=0.08)
         # at least two questions are typed, so at most two can be guessed
-        assert 0 < s["questions"]["choice_mean"] <= s["questions"]["asked"] - 2
+        assert 0 < s["questions"]["choice_mean"] <= s["questions"]["asked"] - 1
+        # some handoffs are short and get one more; with 3 facts nothing is left to ask exactly
+        more = s["questions"]["asked"] - {3: 2, 6: 4}[n]
+        assert 0 < more < 1 if extra and n == 6 else more == 0
+        assert s["b"] <= s["questions"]["asked"]
         assert s["surfaced_share"]["rate"] == pytest.approx(
             s["surfaced_share"]["formula"], abs=0.08)
 

@@ -6,9 +6,10 @@ This is arithmetic made concrete, not a finding about people. The receivers are 
 
 With n askable facts, b asked, miss rate p and chance g of picking the right option for a
 missed fact, the expected number of undetected misses is p(n - b) + p c g. Only the c
-questions with options to choose from can be guessed: a missed typed answer (a name, a dose,
-a time, a person) is always wrong. c differs between handoffs, so the formulas take its
-mean. The read-back or tick comparator covers all n facts and a missed one is ticked unread
+facts asked about with options alone can be guessed: a missed typed answer (a name, a dose,
+a time, a person) is always wrong. b counts facts, not questions, because a short handoff can
+be asked twice about one. b and c differ between handoffs, so the formulas take their
+means. The read-back or tick comparator covers all n facts and a missed one is ticked unread
 with probability t: p n t. Setting them equal gives t* = 1 - (b - c g)/n.
 
 With c = b, four options throughout, that is the registered formula,
@@ -106,10 +107,12 @@ def build(seed: int, n: int, severity: str, handoffs: int) -> list:
             raise AssertionError(f"view has {len(refs)} askable facts, wanted {n}")
         state = rc.start(view, rng)
         draw = Random(f"{seed}:e3:reader:{n}:{severity}:{i}")
+        asked = {q.fact_ref for q in state.questions}
         built.append({
-            "view": view, "refs": refs, "state": state, "memo": {},
-            "asked": [q.fact_ref for q in state.questions],
-            "choice": {q.fact_ref for q in state.questions if q.answer_type == rc.CHOICE},
+            "view": view, "refs": refs, "state": state, "memo": {}, "asked": asked,
+            # a fact that is also asked about exactly cannot be guessed
+            "choice": asked - {q.fact_ref for q in state.questions
+                               if q.answer_type != rc.CHOICE},
             "miss": {r: draw.random() for r in refs},
             "guess": {r: draw.random() for r in refs},
             "tick": {r: draw.random() for r in refs},
@@ -134,15 +137,14 @@ def cached_text():
             setattr(rc, name, function)
 
 
-def replay(state: rc.CheckState, right: tuple) -> tuple:
-    """(surfaced fact refs, questions shown, passed) for this pattern of first answers."""
-    by_ref = {q.fact_ref: ok for q, ok in zip(state.questions, right)}
+def replay(state: rc.CheckState, wrong: frozenset) -> tuple:
+    """(surfaced fact refs, questions shown, passed) if these facts are answered wrongly."""
     surfaced, shown = set(), 0
     question = rc.next_question(state)
     while question:
         shown += 1
-        entry = (rc.right_entry(question) if by_ref[question.fact_ref]
-                 else rc.wrong_entry(question))
+        entry = (rc.wrong_entry(question) if question.fact_ref in wrong
+                 else rc.right_entry(question))
         state, outcome = rc.answer(state, question.id, entry)
         if not question.is_follow_up and not outcome.correct:
             surfaced.add(question.fact_ref)
@@ -151,8 +153,8 @@ def replay(state: rc.CheckState, right: tuple) -> tuple:
 
 
 def exact_pass(b: int, p: float, g: float, typed: int = 0) -> float:
-    """No first answer may be wrong. A typed one is wrong with p, one of the other
-    b - typed with p(1 - g)."""
+    """No first answer may be wrong. Of b facts, a typed one is wrong with p, one of the
+    other b - typed with p(1 - g)."""
     return (1 - p) ** typed * (1 - p * (1 - g)) ** (b - typed)
 
 
@@ -169,40 +171,40 @@ def _mean(values: list) -> dict:
     return {"mean": mean, "se": math.sqrt(spread / n)}
 
 
+def average(counts) -> float:
+    """The mean, and a whole number if they are all the same."""
+    counts = list(counts)
+    return counts[0] if len(set(counts)) == 1 else sum(counts) / len(counts)
+
+
 def setting(built: list, n: int, severity: str, p: float, g: float, clustered: bool) -> dict:
     share, rushed_rate = cluster(p)
-    without, with_check, asked_counts, shown_counts = [], [], [], []
+    without, with_check, shown_counts, pass_each = [], [], [], []
     read_back = {t: [] for t in TICK_RATES}
     missed_total = surfaced_total = unasked_total = passed_total = 0
-    choice_counts, pass_each = [], []
     for h in built:
         threshold = (rushed_rate if h["rushed"] < share else 0.0) if clustered else p
         missed = [r for r in h["refs"] if h["miss"][r] < threshold]
-        right = tuple(not (h["miss"][r] < threshold)
-                      or (r in h["choice"] and h["guess"][r] < g) for r in h["asked"])
-        if right not in h["memo"]:
-            h["memo"][right] = replay(h["state"], right)
-        surfaced, shown, passed = h["memo"][right]
+        wrong = frozenset(r for r in missed if r in h["asked"]
+                          and not (r in h["choice"] and h["guess"][r] < g))
+        if wrong not in h["memo"]:
+            h["memo"][wrong] = replay(h["state"], wrong)
+        surfaced, shown, passed = h["memo"][wrong]
         missed_total += len(missed)
         surfaced_total += len(surfaced)
         unasked_total += sum(r not in h["asked"] for r in missed)
         passed_total += passed
         without.append(len(missed))
         with_check.append(len(missed) - len(surfaced))
-        asked_counts.append(len(h["asked"]))
         shown_counts.append(shown)
-        choice_counts.append(len(h["choice"]))
         typed = len(h["asked"]) - len(h["choice"])
         pass_each.append(
             share * exact_pass(len(h["asked"]), rushed_rate, g, typed) + (1 - share) if clustered
             else exact_pass(len(h["asked"]), p, g, typed))
         for t in TICK_RATES:
             read_back[t].append(sum(h["tick"][r] < t for r in missed))
-    asked = set(asked_counts)
-    if len(asked) != 1:
-        raise AssertionError(f"the number asked varies: {asked}")
-    b = asked.pop()
-    c = sum(choice_counts) / len(choice_counts)
+    b = average(len(h["asked"]) for h in built)
+    c = sum(len(h["choice"]) for h in built) / len(built)
     ranked = sorted(shown_counts)
     return {
         "model": "clustered" if clustered else "independent",
@@ -216,7 +218,7 @@ def setting(built: list, n: int, severity: str, p: float, g: float, clustered: b
             "formula": (n - b) / (n - b + c * g) if n - b + c * g else None},
         "missed_and_never_asked": {**rate(unasked_total, missed_total),
                                    "formula": (n - b) / n},
-        "questions": {"asked": b, "choice_mean": c, "shown_mean": sum(ranked) / len(ranked),
+        "questions": {"asked": average(len(h["state"].questions) for h in built), "choice_mean": c, "shown_mean": sum(ranked) / len(ranked),
                       "shown_p95": ranked[math.ceil(0.95 * len(ranked)) - 1]},
         "pass": {**rate(passed_total, len(built)),
                  "formula": sum(pass_each) / len(pass_each)},
@@ -269,13 +271,14 @@ def attempts(view, state, choose, rng: Random, limit: int = ATTEMPTS) -> int:
 
 def cheating(seed: int, built: list, n: int, severity: str) -> list:
     rows = []
-    b = len(built[0]["asked"])
+    b = average(len(h["asked"]) for h in built)
     for name, choose in STRATEGIES.items():
         passed = [attempts(h["view"], h["state"], choose,
                            Random(f"{seed}:e3:cheat:{name}:{n}:{severity}:{i}"))
                   for i, h in enumerate(built)]
         # a later check may ask other kinds, so only the first attempt has a closed form
-        one = (sum(exact_pass(b, 1.0, 0.25, b - len(h["choice"])) for h in built) / len(built)
+        one = (sum(exact_pass(len(h["asked"]), 1.0, 0.25, len(h["asked"]) - len(h["choice"]))
+                   for h in built) / len(built)
                if name == "guess" else 0.0)
         three = 0.0 if name == "not_sure" else None
         rows.append({
@@ -326,6 +329,10 @@ def _e3(seed: int, handoffs: int) -> dict:
             "cheating": cheats, "break_even": break_even()}
 
 
+def count(x) -> str:
+    return str(x) if isinstance(x, int) else f"{x:.2f}"
+
+
 def markdown(report: dict) -> str:
     lines = ["## E3. Receiver check: operating characteristics", "",
              "Arithmetic made concrete on simulated receivers, not a finding about people. "
@@ -359,7 +366,7 @@ def markdown(report: dict) -> str:
                   "once a line shown after a miss holds it.", ""])
     table("Cheating strategies: pass rate", ["strategy", "n", "severity", "b",
                                              "first attempt", "within 3 attempts"],
-          [[c["strategy"], c["n"], c["severity"], c["b"],
+          [[c["strategy"], c["n"], c["severity"], count(c["b"]),
             *(f"{show(c[k])} " + ("(no closed form)" if c[k]["formula"] is None
                                   else f"(f {c[k]['formula']:.4f})")
               for k in ("first_attempt", "within_3_attempts"))] for c in report["cheating"]])
@@ -396,7 +403,7 @@ def markdown(report: dict) -> str:
         head = ["n", "severity", "b", "p", "g"]
 
         def key(s):
-            return [s["n"], s["severity"], s["b"], s["p"], s["g"]]
+            return [s["n"], s["severity"], count(s["b"]), s["p"], s["g"]]
 
         table(f"{title}: undetected misses per handoff",
               [*head, "with check", "without check", "share of misses surfaced",

@@ -99,7 +99,7 @@ def restart(seed: int = MASTER_SEED, handoffs: int = 500) -> dict:
                             for i, h in enumerate(built)]
                     rows.append({
                         "rules": rule, "strategy": strategy, "n": n, "severity": STABLE,
-                        "b": len(built[0]["asked"]),
+                        "b": e3.average(len(h["asked"]) for h in built),
                         "passed_within": {str(k): rate(sum(0 < at <= k for at, _ in runs),
                                                        len(runs)) for k in CHECKS},
                         "failed_checks_on_record_mean": sum(f for _, f in runs) / len(runs)})

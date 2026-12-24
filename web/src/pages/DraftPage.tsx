@@ -1,8 +1,8 @@
 // One page for a draft: every field saves itself, the check shows what is left to do,
 // and the draft is sent from here. Nothing of it is kept in browser storage.
 import React, { useEffect, useRef, useState } from 'react'
-import { api } from '../api/client'
-import { errorMessage, isVersionConflict } from '../api/errors'
+import { api, draftWrites } from '../api/client'
+import { errorMessage, isVersionConflict, lockedCheckId } from '../api/errors'
 import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Field } from '../components/common/Field'
@@ -15,6 +15,7 @@ import { UserPicker, type PickedUser } from '../components/common/UserPicker'
 import { FactRows } from '../components/handoffs/FactRows'
 import { SeverityChoice } from '../components/handoffs/HandoffEditor'
 import { ItemForm } from '../components/handoffs/ItemForm'
+import { LOCKED_SAVE, LockedNote } from '../components/handoffs/LockedNote'
 import { FindingsSummary, SubmitPanel, type Findings } from '../components/handoffs/SubmitPanel'
 import { useNow } from '../hooks/useNow'
 import { useRun } from '../hooks/useRun'
@@ -96,6 +97,9 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
   const [committed, committedRef, setCommitted] = useLatest(first)
   const [saved, savedRef, setSaved] = useLatest<SavedDraft>({ handoff: initial, rows: first.rows })
   const [conflict, conflictRef, setConflict] = useLatest(false)
+  // The open check that refused a write. While it is set, nothing is read: a read of a
+  // locked handoff leaves for the check, and what was typed would be gone.
+  const [lockedBy, lockedRef, setLockedBy] = useLatest<string | null>(null)
   const [failure, setFailure] = useState('')
   const [savedAt, setSavedAt] = useState(0)
   const [findings, setFindings] = useState<Findings | null>(null)
@@ -150,8 +154,25 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
     const mine = ++checks.current
     void enqueue(async () => {
       // A later request for a check covers this one.
-      if (mine === checks.current) await runCheck()
+      if (mine !== checks.current) return
+      if (lockedRef.current) setChecking(false)
+      else await runCheck()
     })
+  }
+
+  /** True if an open check is why the write was refused. */
+  const lock = (error: unknown) => {
+    const checkId = lockedCheckId(error)
+    if (checkId) setLockedBy(checkId)
+    return !!checkId
+  }
+
+  /** A write went through, so the check is over: send what has waited. */
+  const unlock = () => {
+    if (!lockedRef.current) return
+    setLockedBy(null)
+    setFailure('')
+    void enqueue(save)
   }
 
   const fail = (message: string) => {
@@ -168,6 +189,8 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
 
   const save = async () => {
     if (conflictRef.current) return
+    // Leaving the page tries once more, to say that something was not saved.
+    if (lockedRef.current && alive.current) return
     if (stale.current && !(await refresh())) return fail('Cannot reach the server.')
     const { changes, problems, incomplete } = planSave(
       committedRef.current,
@@ -185,12 +208,13 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
     let written = false
     for (const { change, rows } of changes) {
       try {
-        const handoff = await api.updateHandoff(id, {
+        const handoff = await draftWrites.updateHandoff(id, {
           expected_version: savedRef.current.handoff.version,
           ...change,
         })
         setSaved({ handoff, rows: rows ?? savedRef.current.rows })
         written = true
+        setLockedBy(null)
         // The draft's tasks move to the new receiver.
         if (change.assigned_to) await reloadRef.current()
       } catch (error) {
@@ -198,6 +222,8 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
           setConflict(true)
           return fail('Someone else changed this draft.')
         }
+        // Nothing further is sent or read: the rest would be refused too.
+        if (lock(error)) return fail(LOCKED_SAVE)
         problem = errorMessage(error)
       }
     }
@@ -208,7 +234,10 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
     }
   }
 
+  // With nothing to write, nothing is read either: a task or the sending that was
+  // refused is done again by its own button.
   const retry = () => {
+    setLockedBy(null)
     setFailure('')
     void enqueue(save)
   }
@@ -218,6 +247,7 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
 
   const commit = (field: keyof DraftValues) => {
     setCommitted({ ...committedRef.current, [field]: valuesRef.current[field] })
+    // While locked it waits for "Save again".
     void enqueue(save)
   }
 
@@ -229,25 +259,36 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
   /** A task changes the handoff's version: read it before anything else is sent. */
   const writeTask = (request: () => Promise<unknown>) =>
     enqueue(async () => {
+      let refused = false
       try {
         await request()
+        unlock()
+      } catch (error) {
+        refused = lock(error)
+        throw error
       } finally {
-        stale.current = true
-        await refresh()
+        if (!refused) {
+          stale.current = true
+          await refresh()
+        }
       }
     })
 
   const afterTask = async () => {
-    await enqueue(() => reloadRef.current())
+    await enqueue(async () => {
+      if (!lockedRef.current) await reloadRef.current()
+    })
     scheduleCheck()
   }
 
   const send = (acknowledgements: Acknowledgement[], version: number, items: HandoffItem[]) =>
     enqueue(async () => {
       try {
-        await api.submit(id, acknowledgements, version)
+        await draftWrites.submit(id, acknowledgements, version)
+        setLockedBy(null)
         return ''
       } catch (error) {
+        if (lock(error)) return LOCKED_SAVE
         if (isVersionConflict(error)) return 'Someone else changed this draft. It was not sent.'
         return errorMessage(error, items)
       }
@@ -276,6 +317,7 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
     committed,
     saved,
     conflict,
+    lockedBy,
     failure,
     savedAt,
     findings,
@@ -335,10 +377,12 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
   onNewest,
 }) => {
   const draft = useAutosave(handoff, reload, !!items || !!itemsError)
-  const { values, committed, saved, conflict, failure, findings } = draft
+  const { values, committed, saved, conflict, lockedBy, failure, findings } = draft
   const { addToast } = useToast()
   const now = useNow()
-  const { run, busy } = useRun(draft.afterTask, (error) => errorMessage(error, items))
+  const { run, busy } = useRun(draft.afterTask, (error) =>
+    lockedCheckId(error) ? LOCKED_SAVE : errorMessage(error, items),
+  )
   const [dialog, setDialog] = useState<{ item?: HandoffItem } | null>(null)
   const [picking, setPicking] = useState(false)
   const receiverField = useRef<HTMLDivElement>(null)
@@ -363,35 +407,39 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
     return () => window.removeEventListener('beforeunload', warn)
   }, [unsaved])
 
-  const status = failure
-    ? `Not saved: ${failure}`
-    : conflict
-      ? 'Not saved: someone else changed this draft.'
-      : plan.changes.length
-        ? 'Saving...'
-        : isUnsaved(plan)
-          ? 'Not saved: see the message beside the field.'
-          : savedText(draft.savedAt)
+  const status = lockedBy
+    ? 'Not saved: a check is open.'
+    : failure
+      ? `Not saved: ${failure}`
+      : conflict
+        ? 'Not saved: someone else changed this draft.'
+        : plan.changes.length
+          ? 'Saving...'
+          : isUnsaved(plan)
+            ? 'Not saved: see the message beside the field.'
+            : savedText(draft.savedAt)
 
   const blocked = conflict
     ? 'Someone else changed this draft. Load the newest version first.'
-    : failure
-      ? 'A change is not saved.'
-      : unsaved
-        ? plan.changes.length
-          ? 'Waiting for the changes to be saved.'
-          : 'Something typed is not saved. It is saved when you leave the field, if it is complete.'
-        : draft.checkError
-          ? 'The draft could not be checked.'
-          : draft.checking || findings?.version !== saved.handoff.version
-            ? 'Checking the draft...'
-            : !items
-              ? 'The tasks could not be loaded.'
-              : findings.blocks.length
-                ? 'Fix the problems listed at the top first.'
-                : busy
-                  ? 'Waiting for the task to be saved.'
-                  : ''
+    : lockedBy
+      ? 'You have a check open for this patient. Finish it, then save again.'
+      : failure
+        ? 'A change is not saved.'
+        : unsaved
+          ? plan.changes.length
+            ? 'Waiting for the changes to be saved.'
+            : 'Something typed is not saved. It is saved when you leave the field, if it is complete.'
+          : draft.checkError
+            ? 'The draft could not be checked.'
+            : draft.checking || findings?.version !== saved.handoff.version
+              ? 'Checking the draft...'
+              : !items
+                ? 'The tasks could not be loaded.'
+                : findings.blocks.length
+                  ? 'Fix the problems listed at the top first.'
+                  : busy
+                    ? 'Waiting for the task to be saved.'
+                    : ''
 
   const loadNewest = async () => {
     try {
@@ -469,12 +517,13 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
             <p role="status" className="min-w-0 break-words">
               {status}
             </p>
-            {failure && !conflict && (
+            {failure && !conflict && !lockedBy && (
               <Button variant="secondary" size="sm" onClick={draft.retry}>
                 Try again
               </Button>
             )}
           </div>
+          {lockedBy && <LockedNote checkId={lockedBy} onRetry={draft.retry} />}
           {conflict && (
             <Note kind="stop" title="Someone else changed this draft">
               <p>
@@ -742,6 +791,12 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
         onClose={closeDialog}
         title={dialog?.item ? 'Edit task' : 'Add task'}
       >
+        {/* The banner is out of reach behind the dialog. Saving in the dialog tries again. */}
+        {lockedBy && (
+          <div className="mb-4">
+            <LockedNote checkId={lockedBy} />
+          </div>
+        )}
         {dialog?.item ? (
           <ItemForm
             item={dialog.item}
@@ -749,7 +804,7 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
             onSave={(changes) => {
               const item = dialog.item!
               return saveTask(
-                () => api.editItem(handoff.id, item.id, changes, item.version),
+                () => draftWrites.editItem(handoff.id, item.id, changes, item.version),
                 'Task corrected',
               )
             }}
@@ -757,7 +812,7 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
         ) : (
           <ItemForm
             onCancel={closeDialog}
-            onAdd={(item) => saveTask(() => api.addItem(handoff.id, item), 'Task added')}
+            onAdd={(item) => saveTask(() => draftWrites.addItem(handoff.id, item), 'Task added')}
           />
         )}
       </Modal>

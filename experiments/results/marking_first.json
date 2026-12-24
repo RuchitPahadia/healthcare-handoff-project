@@ -1,0 +1,619 @@
+{
+ "meta": {
+  "commit": "308d557cecd77d8fc725bedafc22582f80e18895",
+  "uncommitted_changes": true,
+  "seed": 20261224,
+  "date_utc": "2026-12-24 20:12:27",
+  "python": "3.11.14"
+ },
+ "total": {
+  "cases": 322,
+  "right": {
+   "total": 186,
+   "askable": 184,
+   "right_refused": {
+    "k": 38,
+    "n": 184,
+    "rate": 0.20652173913043478,
+    "low": 0.1543233426391158,
+    "high": 0.2707237120524023
+   },
+   "ids": [
+    "m023",
+    "m029",
+    "m030",
+    "m031",
+    "m032",
+    "m033",
+    "m034",
+    "m035",
+    "m036",
+    "m037",
+    "m038",
+    "m039",
+    "m041",
+    "m042",
+    "m043",
+    "m044",
+    "m045",
+    "m046",
+    "m047",
+    "m048",
+    "m049",
+    "m052",
+    "m063",
+    "m064",
+    "m065",
+    "m066",
+    "m067",
+    "m068",
+    "m069",
+    "m073",
+    "m077",
+    "m078",
+    "m079",
+    "m080",
+    "m081",
+    "m082",
+    "m108",
+    "m114"
+   ],
+   "not_askable_ids": [
+    "m165",
+    "m167"
+   ]
+  },
+  "wrong": {
+   "total": 136,
+   "askable": 136,
+   "wrong_accepted": {
+    "k": 0,
+    "n": 136,
+    "rate": 0.0,
+    "low": 0.0,
+    "high": 0.027470099733582408
+   },
+   "ids": [],
+   "not_askable_ids": []
+  }
+ },
+ "groups": {
+  "misspelling_one": {
+   "cases": 49,
+   "right": {
+    "total": 49,
+    "askable": 49,
+    "right_refused": {
+     "k": 4,
+     "n": 49,
+     "rate": 0.08163265306122448,
+     "low": 0.03220281766776368,
+     "high": 0.19189127596571284
+    },
+    "ids": [
+     "m023",
+     "m052",
+     "m069",
+     "m073"
+    ],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 0,
+    "askable": 0,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "misspelling_two": {
+   "cases": 33,
+   "right": {
+    "total": 33,
+    "askable": 33,
+    "right_refused": {
+     "k": 32,
+     "n": 33,
+     "rate": 0.9696969696969697,
+     "low": 0.846812746178811,
+     "high": 0.9946305894631283
+    },
+    "ids": [
+     "m029",
+     "m030",
+     "m031",
+     "m032",
+     "m033",
+     "m034",
+     "m035",
+     "m036",
+     "m037",
+     "m038",
+     "m039",
+     "m041",
+     "m042",
+     "m043",
+     "m044",
+     "m045",
+     "m046",
+     "m047",
+     "m048",
+     "m049",
+     "m063",
+     "m064",
+     "m065",
+     "m066",
+     "m067",
+     "m068",
+     "m077",
+     "m078",
+     "m079",
+     "m080",
+     "m081",
+     "m082"
+    ],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 0,
+    "askable": 0,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "other_spelling": {
+   "cases": 10,
+   "right": {
+    "total": 10,
+    "askable": 10,
+    "right_refused": {
+     "k": 0,
+     "n": 10,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.2775327998628892
+    },
+    "ids": [],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 0,
+    "askable": 0,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "other_name": {
+   "cases": 22,
+   "right": {
+    "total": 22,
+    "askable": 22,
+    "right_refused": {
+     "k": 2,
+     "n": 22,
+     "rate": 0.09090909090909091,
+     "low": 0.025295428990995277,
+     "high": 0.27814946841605814
+    },
+    "ids": [
+     "m108",
+     "m114"
+    ],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 0,
+    "askable": 0,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "form_or_strength": {
+   "cases": 7,
+   "right": {
+    "total": 7,
+    "askable": 7,
+    "right_refused": {
+     "k": 0,
+     "n": 7,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.3543304350666874
+    },
+    "ids": [],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 0,
+    "askable": 0,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "punctuation": {
+   "cases": 16,
+   "right": {
+    "total": 16,
+    "askable": 16,
+    "right_refused": {
+     "k": 0,
+     "n": 16,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.1936076805344365
+    },
+    "ids": [],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 0,
+    "askable": 0,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "short_form": {
+   "cases": 16,
+   "right": {
+    "total": 16,
+    "askable": 16,
+    "right_refused": {
+     "k": 0,
+     "n": 16,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.1936076805344365
+    },
+    "ids": [],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 0,
+    "askable": 0,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "unit_variant": {
+   "cases": 15,
+   "right": {
+    "total": 15,
+    "askable": 13,
+    "right_refused": {
+     "k": 0,
+     "n": 13,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.22809537235419838
+    },
+    "ids": [],
+    "not_askable_ids": [
+     "m165",
+     "m167"
+    ]
+   },
+   "wrong": {
+    "total": 0,
+    "askable": 0,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "number_format": {
+   "cases": 18,
+   "right": {
+    "total": 18,
+    "askable": 18,
+    "right_refused": {
+     "k": 0,
+     "n": 18,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.17587922364665765
+    },
+    "ids": [],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 0,
+    "askable": 0,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "similar_name": {
+   "cases": 52,
+   "right": {
+    "total": 0,
+    "askable": 0,
+    "right_refused": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 52,
+    "askable": 52,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 52,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.06879223612386234
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "other_member_of_class": {
+   "cases": 13,
+   "right": {
+    "total": 0,
+    "askable": 0,
+    "right_refused": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 13,
+    "askable": 13,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 13,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.22809537235419838
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "class_for_drug": {
+   "cases": 8,
+   "right": {
+    "total": 0,
+    "askable": 0,
+    "right_refused": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 8,
+    "askable": 8,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 8,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.32440756488388023
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "part_of_name": {
+   "cases": 12,
+   "right": {
+    "total": 0,
+    "askable": 0,
+    "right_refused": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 12,
+    "askable": 12,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 12,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.24249400665524087
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "other_test": {
+   "cases": 18,
+   "right": {
+    "total": 0,
+    "askable": 0,
+    "right_refused": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 18,
+    "askable": 18,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 18,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.17587922364665765
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "factor_ten": {
+   "cases": 11,
+   "right": {
+    "total": 0,
+    "askable": 0,
+    "right_refused": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 11,
+    "askable": 11,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 11,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.2588329669680317
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "wrong_unit": {
+   "cases": 10,
+   "right": {
+    "total": 0,
+    "askable": 0,
+    "right_refused": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 10,
+    "askable": 10,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 10,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.2775327998628892
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "wrong_amount": {
+   "cases": 12,
+   "right": {
+    "total": 0,
+    "askable": 0,
+    "right_refused": {
+     "k": 0,
+     "n": 0,
+     "rate": null,
+     "low": null,
+     "high": null
+    },
+    "ids": [],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 12,
+    "askable": 12,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 12,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.24249400665524087
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  }
+ }
+}

@@ -207,6 +207,20 @@ def resolve_static(dist: Path, url_path: str) -> Optional[Path]:
     return None
 
 
+# the demo sign-in needs no password, so it exists only where this computer alone can ask
+LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
+
+
+def demo_api():
+    """An API of its own with the demo sign-in, so that ``app.main:app`` never has it."""
+    from app.auth.demo import router
+    from app.main import create_app
+
+    api_app = create_app()
+    api_app.include_router(router)
+    return api_app
+
+
 def create_server(api_app=None, dist_dir: Optional[Path] = None, serve_web: bool = True):
     """Wrap the API app: mount it at /api and serve the built web app at /."""
     from fastapi import FastAPI
@@ -306,7 +320,13 @@ def main(argv=None) -> None:
     if not args.no_web:
         build_web(WEB_DIR, rebuild=args.rebuild)
 
-    uvicorn.run(create_server(serve_web=not args.no_web), host=args.host, port=args.port)
+    api_app = None
+    if args.demo and args.host in LOOPBACK_HOSTS:
+        api_app = demo_api()
+        print("Demo sign-in is on: the login page has a button for each demo account.", flush=True)
+
+    server = create_server(api_app=api_app, serve_web=not args.no_web)
+    uvicorn.run(server, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

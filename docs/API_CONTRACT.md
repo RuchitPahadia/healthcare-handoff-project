@@ -29,6 +29,15 @@ Shared by the backend and web lanes. Change it here first, then in code.
 
 A login password over 72 bytes is refused like a wrong one (401), and over 1024 characters is 422. `q` is at most 255 characters. An admin who is demoted or deactivated while their `PATCH` is running gets 403.
 
+### Demo sign-in
+Only when the app was started as `python main.py --demo` and listens on `127.0.0.1`, `::1` or `localhost`. Otherwise, and in `app.main:app`, these addresses do not exist. No environment variable or setting turns them on.
+| Call | Answer |
+|---|---|
+| `GET /demo/people` | `{"items": [{email, name, role}]}`: the demo accounts of `app/seed.py` that exist and are active |
+| `POST /demo/sign-in` `{email}` | the same body as `POST /auth/login`, without a password |
+
+Both answer 404 `NOT_FOUND`, like an unknown address, to a client that is not on this computer and to a `Host` header other than `localhost`, `127.0.0.1` or `[::1]` (with or without a port). `sign-in` answers that same 404 for any address that is not an active demo account, whether or not an account has it; case is ignored. Every sign-in is written to the server log with the email.
+
 The role and active flag are read from the database on every request, never trusted from the token.
 
 `python main.py` upgrades the database with Alembic before it starts. A database that has the application's tables but no Alembic revision is refused with a message and left unchanged. With `--demo`, demo accounts that already exist are kept and the server starts.

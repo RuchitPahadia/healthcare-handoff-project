@@ -116,7 +116,11 @@ def login(request: LoginRequest, http: Request, db: Session = Depends(get_db)):
         raise InvalidCredentials()
 
     login_failures.forget(account)
-    
+    return token_response(user)
+
+
+def token_response(user: User) -> TokenResponse:
+    """A fresh token and the user it is for: the answer of a sign-in."""
     expires_delta = timedelta(hours=settings.jwt_expiry_hours)
     token = create_access_token(
         user_id=user.id,

@@ -178,3 +178,16 @@ def test_a_body_with_more_than_the_email_is_refused(demo):
     response = demo.post("/api/demo/sign-in", json={"email": DOCTOR, "role": "admin"})
 
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("method,path", [
+    ("GET", "/api/demo/sign-in"), ("POST", "/api/demo/people"), ("DELETE", "/api/demo/people"),
+    ("GET", "/api/demo/people/"), ("POST", "/api/demo/sign-in/")])
+def test_a_stranger_learns_nothing_from_another_method_or_a_slash(demo, method, path):
+    response = demo.request(method, path, headers={"Host": "evil.example"}, follow_redirects=False)
+
+    assert answer(response) == unknown(demo, method)
+
+
+def test_the_documentation_does_not_list_them(demo):
+    assert "/demo" not in demo.get("/api/openapi.json").text

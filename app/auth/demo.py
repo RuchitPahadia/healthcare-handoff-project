@@ -8,8 +8,7 @@ import ipaddress
 import logging
 import re
 
-from fastapi import APIRouter, Depends, Request
-from fastapi.routing import APIRoute
+from fastapi import APIRouter, Depends, FastAPI, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
@@ -36,21 +35,31 @@ def _from_this_computer(request: Request) -> bool:
     return client.is_loopback and bool(LOCAL_HOST.fullmatch(request.headers.get("host", "")))
 
 
-class LocalRoute(APIRoute):
-    """Refuses before the body is read: a stranger must not even learn what is wrong with it."""
+class LocalOnly:
+    """ASGI middleware. For anyone else, /demo is an address that does not exist.
 
-    def get_route_handler(self):
-        handle = super().get_route_handler()
+    The path is changed before routing, so every method, a trailing slash and a broken body
+    get the very answer an unknown address gets.
+    """
 
-        async def local_only(request: Request):
-            if not _from_this_computer(request):
-                raise HTTPException(404)
-            return await handle(request)
+    def __init__(self, app):
+        self.app = app
 
-        return local_only
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            root = scope.get("root_path", "")
+            path = scope["path"].removeprefix(root)
+            if path.startswith("/demo") and not _from_this_computer(Request(scope)):
+                scope = {**scope, "path": f"{root}/no-such-address"}
+        await self.app(scope, receive, send)
 
 
-router = APIRouter(prefix="/demo", tags=["demo"], route_class=LocalRoute)
+router = APIRouter(prefix="/demo", tags=["demo"], include_in_schema=False)
+
+
+def add_to(api_app: FastAPI) -> None:
+    api_app.include_router(router)
+    api_app.add_middleware(LocalOnly)
 
 
 class DemoPerson(BaseModel):

@@ -213,11 +213,11 @@ LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")
 
 def demo_api():
     """An API of its own with the demo sign-in, so that ``app.main:app`` never has it."""
-    from app.auth.demo import router
+    from app.auth import demo
     from app.main import create_app
 
     api_app = create_app()
-    api_app.include_router(router)
+    demo.add_to(api_app)
     return api_app
 
 

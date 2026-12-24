@@ -59,10 +59,10 @@ def test_the_whole_life_of_a_handoff_in_order_and_nothing_of_its_text(ward):
     ok(ward.accept(url))
     ok(ward.call("sender", "POST", f"{url}/escalate", {"reason": REASONS[1]}))
     ok(ward.call("sender", "POST", f"{url}/resolve-escalation", {"action_taken": REASONS[2]}))
-    ok(ward.call("admin", "POST", f"{url}/reassign",
-                 {"to": ward.ids["colleague"], "reason": REASONS[3]}))
     ok(ward.call("receiver", "POST", f"{url}/accept",
                  {"override": True, "reason": REASONS[4]}))
+    ok(ward.call("admin", "POST", f"{url}/reassign",
+                 {"to": ward.ids["colleague"], "reason": REASONS[3]}))
     ward.complete_tasks(url)
     ok(ward.call("receiver", "POST", f"{url}/complete"))
 
@@ -79,8 +79,8 @@ def test_the_whole_life_of_a_handoff_in_order_and_nothing_of_its_text(ward):
         ("ACCEPTED", "receiver", None),
         ("ESCALATED", "sender", None),
         ("ESCALATION_RESOLVED", "sender", None),
-        ("REASSIGNED", "admin", "colleague"),
         ("ACCEPTED_BY_OVERRIDE", "receiver", None),
+        ("REASSIGNED", "admin", "colleague"),
         ("COMPLETED", "receiver", None),
     ]
     assert [e["at"] for e in entries] == sorted(e["at"] for e in entries)

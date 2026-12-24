@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Handoff, HandoffList, LockedHandoff, MyTask } from '../src/types/index.ts'
-import { groupTasks, homeSummary, homeView, isQuiet, type HomeData } from '../src/utils/home.ts'
+import {
+  groupTasks,
+  homeSummary,
+  homeView,
+  isQuiet,
+  lockedChecks,
+  type HomeData,
+} from '../src/utils/home.ts'
 
 const now = new Date(2026, 11, 24, 12, 0).getTime()
 const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 0).toISOString()
@@ -131,6 +138,16 @@ test('locked entries are shown once and never change the sentence', () => {
   assert.equal(homeSummary(only), '')
   assert.equal(isQuiet(only), false)
   assert.equal(isQuiet(homeView(data(), me, now)), true)
+})
+
+test('handoffs hidden by one check make one row, with how many there are', () => {
+  const same = (id: string) => ({ ...locked(id), check_id: 'c' })
+  // "a" is named by two lists and counted once.
+  const rows = lockedChecks([same('a'), locked('x'), same('b'), same('a')])
+  assert.deepEqual(
+    rows.map((row) => [row.check_id, row.handoffs]),
+    [['c', 2], ['c-x', 1]],
+  )
 })
 
 test("an admin who is not involved sees only other people's escalations", () => {

@@ -145,7 +145,7 @@ export const HomePage: React.FC = () => {
       {view && view.locked.length > 0 && (
         <Section title="Continue your check">
           {view.locked.map((entry) => (
-            <LockedRow key={entry.id} entry={entry} />
+            <LockedRow key={entry.check_id} entry={entry} />
           ))}
         </Section>
       )}

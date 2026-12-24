@@ -1,8 +1,9 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import type { Handoff, LockedHandoff } from '../../types'
+import type { Handoff } from '../../types'
 import { useAuth } from '../../hooks/useAuth'
 import { acceptedByOverride } from '../../utils/custody'
+import type { LockedCheck } from '../../utils/home'
 import { PRIORITY_LABELS } from '../../utils/format'
 import { personName } from '../../utils/people'
 import { mayOpen } from '../../utils/permissions'
@@ -108,8 +109,10 @@ export const HandoffRow: React.FC<HandoffRowProps> = ({
   )
 }
 
-/** All that may be shown of a handoff while the user's check on it is open. */
-export const LockedRow: React.FC<{ entry: LockedHandoff; heading?: Heading }> = ({
+/**
+ * All that may be shown of what an open check hides: the patient, and how many handoffs.
+ */
+export const LockedRow: React.FC<{ entry: LockedCheck; heading?: Heading }> = ({
   entry,
   heading: Title = 'h3',
 }) => {
@@ -119,6 +122,7 @@ export const LockedRow: React.FC<{ entry: LockedHandoff; heading?: Heading }> = 
       <div className="min-w-0 break-words">
         <Title>{name}</Title>
         <p className="text-muted">Hidden while your check is open</p>
+        {entry.handoffs > 1 && <p className="text-muted">{entry.handoffs} handoffs</p>}
       </div>
       {/* A full page load: it drops whatever this page still holds in memory. */}
       <a href={`/checks/${entry.check_id}`} className={`${buttonClass('secondary')} shrink-0`}>

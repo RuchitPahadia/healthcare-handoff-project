@@ -15,8 +15,19 @@ export interface HomeData {
   tasks: MyTasks
 }
 
-/** One row for each locked handoff, however many lists named it. */
-const once = (locked: LockedHandoff[]) => [...new Map(locked.map((e) => [e.id, e])).values()]
+/** A row for one open check, which may hide several handoffs of the patient. */
+export type LockedCheck = LockedHandoff & { handoffs: number }
+
+/** One row for each check, however many lists named each of its handoffs. */
+export function lockedChecks(locked: LockedHandoff[]): LockedCheck[] {
+  const rows = new Map<string, LockedCheck>()
+  for (const entry of new Map(locked.map((e) => [e.id, e])).values()) {
+    const row = rows.get(entry.check_id)
+    if (row) row.handoffs++
+    else rows.set(entry.check_id, { ...entry, handoffs: 1 })
+  }
+  return [...rows.values()]
+}
 
 function splitTasks(entries: (MyTask | LockedHandoff)[]) {
   const locked: LockedHandoff[] = []
@@ -43,7 +54,7 @@ export function homeView(data: HomeData, user: Pick<User, 'id' | 'role'>, now: n
   const drafts = mine.items.filter((h) => h.status === 'DRAFT')
 
   return {
-    locked: once(
+    locked: lockedChecks(
       [waiting, escalated, mine, owned, proposed].flatMap((list) => list.locked),
     ),
     waiting: waiting.items.toSorted(sickestFirst),
@@ -122,7 +133,7 @@ export function groupTasks(tasks: MyTasks, now: number) {
   }
 
   return {
-    locked: once([...proposed.locked, ...owned.locked]),
+    locked: lockedChecks([...proposed.locked, ...owned.locked]),
     offered: proposed.open,
     overdue,
     today: dueToday,

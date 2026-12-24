@@ -1,10 +1,13 @@
 // Between the editor's text rows and the fact payloads of the contract.
 import type { Fact, NewFact } from '../types'
+import { ACTION_LABELS, ALLERGY_SEVERITY_LABELS } from './format.ts'
 
 export interface Column {
   name: string
   label: string
   required?: boolean
+  /** What the server takes; one cell over it refuses the whole list. */
+  max?: number
   /** A choice list instead of free text; the first option is the empty one. */
   options?: [value: string, label: string][]
 }
@@ -14,9 +17,9 @@ export type Row = { key: number; values: Record<string, string> }
 let lastKey = 0
 export const newRow = (values: Record<string, string> = {}): Row => ({ key: ++lastKey, values })
 
-const choices = (empty: string, values: string[]): [string, string][] => [
+const choices = (empty: string, labels: Record<string, string>): [string, string][] => [
   ['', empty],
-  ...values.map((v): [string, string] => [v, v[0] + v.slice(1).toLowerCase()]),
+  ...Object.entries(labels),
 ]
 
 export const FACT_GROUPS: {
@@ -27,20 +30,20 @@ export const FACT_GROUPS: {
 }[] = [
   {
     kind: 'MEDICATION',
-    title: 'Medications',
+    title: 'Medication changes',
     noun: 'Medication',
     columns: [
-      { name: 'drug', label: 'Drug', required: true },
+      { name: 'drug', label: 'Drug', required: true, max: 200 },
       {
         name: 'action',
         label: 'Change',
         required: true,
-        options: choices('Choose a change', ['START', 'STOP', 'INCREASE', 'DECREASE', 'HOLD']),
+        options: choices('Choose a change', ACTION_LABELS),
       },
-      { name: 'dose', label: 'Dose' },
-      { name: 'route', label: 'Route' },
-      { name: 'frequency', label: 'Frequency' },
-      { name: 'reason', label: 'Reason' },
+      { name: 'dose', label: 'Dose', max: 100 },
+      { name: 'route', label: 'Route', max: 50 },
+      { name: 'frequency', label: 'Frequency', max: 100 },
+      { name: 'reason', label: 'Reason', max: 500 },
     ],
   },
   {
@@ -48,22 +51,22 @@ export const FACT_GROUPS: {
     title: 'Allergies',
     noun: 'Allergy',
     columns: [
-      { name: 'substance', label: 'Substance', required: true },
-      { name: 'reaction', label: 'Reaction' },
+      { name: 'substance', label: 'Substance', required: true, max: 200 },
+      { name: 'reaction', label: 'Reaction', max: 500 },
       {
         name: 'severity',
         label: 'Severity of reaction',
-        options: choices('Not recorded', ['MILD', 'MODERATE', 'SEVERE']),
+        options: choices('Not recorded', ALLERGY_SEVERITY_LABELS),
       },
     ],
   },
   {
     kind: 'CONTINGENCY',
-    title: 'Contingency plans',
+    title: 'Contingency plan',
     noun: 'Plan',
     columns: [
-      { name: 'condition', label: 'If this happens', required: true },
-      { name: 'action', label: 'Do this', required: true },
+      { name: 'condition', label: 'If this happens', required: true, max: 500 },
+      { name: 'action', label: 'Do this', required: true, max: 1000 },
     ],
   },
 ]
@@ -98,3 +101,14 @@ export function toFacts(rows: FactRowState): NewFact[] {
     ),
   )
 }
+
+const filled = (row: Row, name: string) => !!(row.values[name] ?? '').trim()
+
+/** An entry nothing has been typed into. */
+export const isBlankRow = (row: Row) => Object.keys(row.values).every((name) => !filled(row, name))
+
+/** The labels of the required columns still empty. */
+export const missingColumns = (kind: NewFact['kind'], row: Row) =>
+  FACT_GROUPS.find((group) => group.kind === kind)!
+    .columns.filter((column) => column.required && !filled(row, column.name))
+    .map((column) => column.label)

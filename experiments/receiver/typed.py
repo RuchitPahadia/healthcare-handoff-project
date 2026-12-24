@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
@@ -503,9 +504,27 @@ def reader(questions: list, rng: Random, accepted: list) -> dict:
 
 # ---------------------------------------------------------------- one version of the app
 
-def cell(job: tuple) -> dict:
-    """All attackers and the reader on one kind of handoff and one severity."""
+def save(path: Path, value) -> None:
+    """All of it or nothing, also if the run is stopped meanwhile."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_suffix(".part")
+    part.write_text(json.dumps(value), encoding="utf-8")
+    part.replace(path)
+
+
+class OutOfTime(Exception):
+    """The run stops here and goes on from what it has kept."""
+
+
+def cell(job: tuple, steps: Path = None, until: float = float("inf")) -> dict:
+    """All attackers and the reader on one kind of handoff and one severity.
+
+    With ``steps``, the rates found so far are kept in that file, and those in it are not
+    played again. No step depends on another: each has draws of its own and starts without
+    checks. ``until``: no step starts after this time.
+    """
     seed, learning, single, everything, content, severity = job
+    done = json.loads(steps.read_text(encoding="utf-8")) if steps and steps.exists() else {}
     learned = Learned(*learning)
     app, count = App(seed), max(single, everything)
     ids = [app.handoff(severity, content, i) for i in range(count)]
@@ -532,13 +551,20 @@ def cell(job: tuple) -> dict:
                 if (attacker, measure) == ("restart", "single"):  # without a restart it is attacker 3
                     rows[measure] = result["attackers"]["best"][measure]
                     continue
-                n = everything if measure == "all" else single
-                with seeded("typed", attacker, measure):
-                    won = sum(attack(app, ids[i], worlds[i], learned, attacker, measure,
-                                     Random(f"{seed}:{attacker}:{measure}:{severity}:{content}:{i}"))
-                              for i in range(n))
-                rows[measure] = rate(won, n)
-                app.forget_checks()
+                step = f"{attacker} {measure}"
+                if step not in done:
+                    if time.time() > until:
+                        raise OutOfTime(f"{content} {severity}: {len(done)} steps kept")
+                    n = everything if measure == "all" else single
+                    with seeded("typed", attacker, measure):
+                        won = sum(attack(app, ids[i], worlds[i], learned, attacker, measure,
+                                         Random(f"{seed}:{attacker}:{measure}:{severity}:{content}:{i}"))
+                                  for i in range(n))
+                    done[step] = rate(won, n)
+                    app.forget_checks()
+                    if steps:
+                        save(steps, done)
+                rows[measure] = done[step]
             rows.setdefault("first_failure", rows["single"])
         accepted = misspellings() if TYPED else []
         failed, kinds = Counter(), Counter()
@@ -576,28 +602,25 @@ def world_of(case: dict, content: str, severity: str, learned: Learned, names: d
                            ids={name: user_id for user_id, name in sorted(names.items())})
 
 
-def kept(folder: str, job: tuple) -> dict:
+def kept(folder: str, until: float, job: tuple) -> dict:
     """``cell``, or what an earlier run that was stopped has left of it."""
     if not folder:
         return cell(job)
     name = "-".join(re.findall(r"\w+", f"{'after' if TYPED else 'before'} {job}"))
     path = Path(folder) / f"{name}.json"
     if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        part = path.with_suffix(".part")
-        part.write_text(json.dumps(cell(job)), encoding="utf-8")
-        part.replace(path)
+        save(path, cell(job, path.with_suffix(".steps"), until))
     return json.loads(path.read_text(encoding="utf-8"))
 
 
 def play(seed: int, single: int, everything: int, learning: tuple, processes: int,
-         keep: str = "") -> list:
+         keep: str = "", until: float = float("inf")) -> list:
     jobs = [(seed, learning, single, everything, content, severity)
             for content in CONTENTS for severity in PRIORITIES]
     if processes == 1:
-        return [kept(keep, job) for job in jobs]
+        return [kept(keep, until, job) for job in jobs]
     with ProcessPoolExecutor(processes) as pool:
-        return list(pool.map(kept, [keep] * len(jobs), jobs))
+        return list(pool.map(kept, [keep] * len(jobs), [until] * len(jobs), jobs))
 
 
 def play_before(args: argparse.Namespace) -> list:
@@ -613,7 +636,7 @@ def play_before(args: argparse.Namespace) -> list:
             [sys.executable, "-m", "experiments.receiver.typed", "--raw", str(out),
              "--seed", str(args.seed), "--single", str(args.single), "--all", str(args.all),
              "--processes", str(args.processes), "--learning-seed", str(args.learning_seed),
-             "--learning-cases", str(args.learning_cases), "--keep", args.keep],
+             "--learning-cases", str(args.learning_cases), "--keep", args.keep, "--until", str(args.until)],
             cwd=tree, check=True, env={**os.environ, "PYTHONPATH": str(tree)})
         return json.loads(out.read_text(encoding="utf-8"))
 
@@ -680,9 +703,24 @@ def main(argv=None) -> None:
     parser.add_argument("--processes", type=int, default=3)
     parser.add_argument("--keep", default="", help="a new folder for finished cells, so that a "
                         "run that was stopped can go on; never use one twice for changed code")
+    parser.add_argument("--minutes", type=float, help="stop after about this long; the same "
+                        "command goes on from what --keep holds")
+    parser.add_argument("--until", type=float, default=float("inf"), help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    if args.minutes:
+        args.until = time.time() + 60 * args.minutes
+    try:
+        run(args)
+    except (OutOfTime, subprocess.CalledProcessError) as stopped:
+        if time.time() < args.until:
+            raise
+        print(f"stopped: {stopped}", file=sys.stderr)
+        sys.exit(3)
+
+
+def run(args: argparse.Namespace) -> None:
     here = (args.seed, args.single, args.all, (args.learning_seed, args.learning_cases),
-            args.processes, args.keep)
+            args.processes, args.keep, args.until)
     if args.raw:
         args.raw.write_text(json.dumps(play(*here)), encoding="utf-8")
         return

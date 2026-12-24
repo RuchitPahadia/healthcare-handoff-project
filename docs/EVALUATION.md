@@ -66,3 +66,73 @@ Setting the two formulas equal gives a break-even point t* = 1 - (b/n)(1 - g). O
 **E1, benchmark interface.** Gates plug in through one function, `gate(case) -> findings`, so gates that are not ours can be scored. The original 7 rules use the same interface.
 
 **Claim B** is reported as an engineering check, not as something new.
+
+
+---
+
+# Amendment 2
+
+Added 25 December 2026, 01:21 IST, on the branch `receiver-check-exact`, **before any code for typed answers existed and before any result with them** (see the git history). Read while writing it: the check's code, the earlier attackers, the source of the case generator, and what the lists of the web app show. No pass rate with typed answers had been computed. Everything above stays as it was, and so do the earlier results.
+
+**Reason.** Somebody who never opens the handoff can pass the present check. Over all the attempts allowed, the best attacker we know passes 36% of the time for stable patients, 27% for watchers and 45% for unstable ones, and 96 to 100% when the handoff holds one medicine and nothing else (`experiments/results/unread.md`, exploratory). The four fixed options give too much away.
+
+## The new answer format
+
+| Fact | The receiver enters | Counts as right |
+|---|---|---|
+| Dose | A number and a unit | The same amount after conversion between g, mg and mcg. Other units must be the same unit. Asked only if the sender wrote one number and one known unit |
+| Deadline or due time | Date and time, in the time zone of the check | At most 30 minutes before or after |
+| Medicine, allergy or test | The name, typed | The same name, see below |
+| Person | A choice among all active staff, the same list for everyone | The same account |
+| Route, frequency, severity, priority, allergy status, planned change, reaction, contingency plan | One of four options, as before | The same option. Never enough to pass on its own |
+
+**The same name.** Capital letters, accents, spaces, hyphens and punctuation do not matter.
+- Another name of the same thing counts if a fixed list in the code says so, such as frusemide for furosemide. A drug class does not count for a drug in it, nor the other way round.
+- One wrong letter is allowed in names of 6 letters or more: one letter changed, missing or added, or two neighbouring letters swapped, once in the whole name. It is refused if what was typed is itself another known medicine, allergen or test. The list of known names is ours, written from general knowledge. It is not an official list.
+- Every word of the name is needed, except a strength or a form such as "tablets".
+- For tests, words that do not say which test it is, such as "repeat", "chase" or "result", do not matter. A test is asked by name only if one to three other words are left. Otherwise its due time is asked.
+- If several facts make an answer true, such as two medicines to be started, any of them counts.
+
+**Which questions.** The number asked stays 2, 3 or 4, and every first answer must be right (decision 33). At least two questions take an exact answer whenever the handoff has two facts that allow one. Medicines and allergies come first, because the lists show deadlines and tests before a check starts. "Who owns this task" does not count as one of the two, because a new task always belongs to its sender. After a miss the source line is shown as before. No message says that an answer was nearly right.
+
+**Short handoffs.** A handoff is short if it has fewer than two medicines or allergies. It is first tested as described above. If any cell then misses the target, the check asks one more exact question on short handoffs: about a fact not asked yet or, if there is none, another exact field of a fact already asked, such as the dose after the name. Both numbers are reported.
+
+## Attackers
+
+None of them opens the handoff. They play the real check service.
+1. **Random.** A random option, or a random value among those the learning cases have for that field.
+2. **Commonest.** The commonest value in the learning cases for that kind, field, planned change and named medicine, whatever the question shows of these.
+3. **Best so far.** The strategy "remember" of `unread.py`, adapted: it also uses prompts, confirmed answers, likely defaults and the lines shown after a miss, and otherwise the commonest value not tried yet.
+4. **Restart.** Attacker 3 with the 2 free restarts, taken whenever it does not know an answer.
+5. **Other ways in.** During a check, calls every address of the API and loads a second tab again. This has no rate: it finds content of the handoff, or of another handoff of the same patient, or it does not.
+6. **List reader** (not in the plan, stricter than it). Attacker 4 that has also read what the app shows before the handoff is opened: severity, priority, deadline, summary and sender in the lists, and the titles, due times and owners of the tasks offered to them. For a medicine or an allergy it takes that of the learning case whose summary has the most words in common with this one. Our cases come from a fixed set of scenarios, so this attacker is stronger here than it would be on real handoffs.
+
+**Learning cases:** 5,000 clean cases with seed 20261225. **Test cases:** seed 20261224, the same handoffs as in the earlier results. Building and trying out uses other seeds only. The two sets share the generator's scenarios, so they are not independent in the way real handoffs would be.
+
+## Measures and target
+
+Cells: three severities, each with realistic handoffs and with handoffs that hold one medicine and nothing else ("one fact").
+- **Single check:** the first check on a handoff, from the first question to the result, without a restart. 2,000 handoffs per cell.
+- **Before the first failure:** the same, with the 2 free restarts. 2,000 handoffs per cell. It differs for attackers 4 and 6 only.
+- **All attempts:** until a pass, or until the app starts no further check (3 failed checks and 2 free restarts). 500 handoffs per cell. It will be higher, because a failed check shows the source lines.
+
+**Target: the best of attackers 1 to 4 and 6 passes fewer than 1% of single checks, in every cell.** *Met* means that the upper end of the 95% Wilson interval is below 1%. If only the measured share is below 1%, the answer is *not shown*. Otherwise it is *missed*. We expect attacker 6 to miss it on handoffs with one fact, because the lists show the deadline.
+
+**Before and after.** The same attackers, adapted to four options, play the code of commit `37ec195` on the same handoffs. The figures quoted above are for all attempts and are never set beside a figure for single checks.
+
+## The price for a careful reader
+
+Simulated, on the same handoffs, before and after. The reader misses each asked fact with a chance of 10%, independently. Reported: how often the first check fails.
+- A missed choice question is guessed among the four options. A missed typed question is wrong. The figure without any lucky guess, which is what `unread.md` computes, stands beside it.
+- A name that was not missed is misspelled with a chance of 0, 5, 10 or 20%. The main figure uses 10%. These chances are assumptions: we have no data. A misspelling is drawn from the list below and marked by the real rules. Doses, times and people that were not missed are entered as they were read.
+
+**Misspellings.** Before the marking rules are written, somebody who has not seen them writes at least 100 realistic ways to enter a right answer (misspellings, other spellings, units), and at least 60 wrong answers that look right, such as other medicines with similar names and doses that are wrong by a factor of ten. Each is labelled by what a clinician would call it, not by the rules above. The list is committed first and then not changed. Reported: right answers refused, and wrong answers accepted.
+
+## Changes after the results
+
+- The marking rules may be corrected once after an attempt to break them. The refusals before and after that correction are both reported.
+- After the registered run, separate agents look for further ways to pass. What they find is reported as exploratory. The check may then be changed in at most two rounds. The figures of the registered run stay, and those of each round go beside them.
+- The target, the cells and the test cases do not change.
+- E3, the restart experiment and the arm of E1 with the receiver check also run on this code. They are run again under new file names, and old and new are reported.
+
+**Time per check** comes from the stored times of questions and answers. No time from an automated run is reported as if a person had taken it.

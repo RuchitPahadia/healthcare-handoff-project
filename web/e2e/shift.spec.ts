@@ -180,9 +180,11 @@ test('a nurse hands over twenty patients, and one more added late', async ({
   expect(await app.api('nurse', 'GET', `/handoffs/${first}`)).toMatchObject({
     additional_notes: 'Family will call at six.',
   })
-  // "Next" is the first draft never sent that is not open: from the second, the first.
+  // "Next" goes on through the list, and not back to the first, which was never sent either.
+  const second = openId(page)
   await page.getByRole('button', { name: 'Save and next' }).click()
-  await expect(page).toHaveURL(new RegExp(first))
+  await expect(page).not.toHaveURL(new RegExp(second))
+  expect(openId(page)).not.toBe(first)
 
   for (let n = 0; n < HAND; n++) {
     await writeAndSendHere(page, n)

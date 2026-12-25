@@ -205,3 +205,12 @@ registered run.
 42. **Repaired between the development half and the held-out half** (commit 08ed190): the check is
     counted only for errors in an entry, its figure stands under the main table, "1,000" is read as
     one number, and one sentence was reworded. Nothing was changed after the held-out run.
+
+## The simulation run again on the final code
+43. **`typed_final` is run once more, and this entry was committed before the run** (25 December 2026).
+    The simulation starts and answers checks through the app's services. Those changed after commit
+    2a6545a, where it was measured: wards, shift handovers and their repairs. No file in `app/domain`
+    changed, so the check and the marking are the same. The seed, the cells, their sizes, the
+    attackers and the target stay as registered, so this is no new method and no amendment. The
+    earlier report is kept as `results/typed_final_2a6545a.json` and `.md`. Any difference is
+    reported here.

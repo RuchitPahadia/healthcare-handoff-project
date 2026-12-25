@@ -49,6 +49,9 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 - **The time a shift handover "took" is the time between start and end.** Breaks are in it.
 - **Taking a draft out while it is open in another tab** makes that tab say that someone else changed it, and what was typed there since is not saved.
 - **One patient can be in the shift handovers of two senders at once.** Both can be accepted, and then two people are responsible for one patient, without a warning. Two ordinary handoffs can do the same.
+- **"Complete handoff" looks like a second choice whenever the open shift handover has a next patient,** not only right after accepting.
+- **A very long name with its MRN breaks into a second line at 1366 px,** beside the tag for an override. The row is then higher than 36 px.
+- **The links "Write" and "Open" of two patients with the same name sound alike** in a screen reader. The MRN stands beside the name, but is not part of the link's text.
 - **Whether this saves anybody time is not known.** No nurse has used it.
 
 ## Study mode

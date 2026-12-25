@@ -1,6 +1,7 @@
 // One page for a draft: every field saves itself, the check shows what is left to do,
 // and the draft is sent from here. Nothing of it is kept in browser storage.
 import React, { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api, draftWrites } from '../api/client'
 import { answeredElsewhere, errorMessage, isVersionConflict, lockedCheckId } from '../api/errors'
 import { Button } from '../components/common/Button'
@@ -18,8 +19,10 @@ import { ItemForm } from '../components/handoffs/ItemForm'
 import { LOCKED_SAVE, LockedNote } from '../components/handoffs/LockedNote'
 import { Questions } from '../components/handoffs/Questions'
 import { FindingsSummary, SubmitPanel, type Findings } from '../components/handoffs/SubmitPanel'
+import { ShiftLine } from '../components/shifts/ShiftLine'
 import { useNow } from '../hooks/useNow'
 import { useRun } from '../hooks/useRun'
+import type { Shift } from '../hooks/useShift'
 import { useToast } from '../hooks/useToast'
 import type { Acknowledgement, Handoff, HandoffItem, Question, User } from '../types'
 import {
@@ -42,6 +45,7 @@ import {
 } from '../utils/format'
 import { setPendingWork } from '../utils/pending'
 import { personName } from '../utils/people'
+import { nextPatient } from '../utils/shift'
 
 interface DraftProps {
   handoff: Handoff
@@ -52,6 +56,8 @@ interface DraftProps {
   questionsError: string
   user: User
   reload: () => Promise<unknown>
+  /** The shift handover of this draft, once read. */
+  shift: Shift | null
 }
 
 export const DraftPage: React.FC<DraftProps> = (props) => {
@@ -260,6 +266,16 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
     commit(field)
   }
 
+  /** Save all that is on screen. True if nothing typed in a field is left behind. */
+  const settle = () => {
+    setCommitted(valuesRef.current)
+    return enqueue(async () => {
+      await save()
+      if (conflictRef.current || lockedRef.current) return false
+      return !isUnsaved(planSave(valuesRef.current, savedRef.current, Date.now()))
+    })
+  }
+
   /** A task changes the handoff's version: read it before anything else is sent. */
   const writeTask = (request: () => Promise<unknown>) =>
     enqueue(async () => {
@@ -334,6 +350,7 @@ function useAutosave(initial: Handoff, reload: () => Promise<unknown>, itemsArri
   }
 
   return {
+    settle,
     answerQuestion,
     reloadAnswered,
     values,
@@ -400,6 +417,7 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
   user,
   reload,
   onNewest,
+  shift,
 }) => {
   const draft = useAutosave(handoff, reload, !!items || !!itemsError)
   const { values, committed, saved, conflict, lockedBy, failure, findings } = draft
@@ -425,6 +443,19 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
   }, [picking])
   const [picked, setPicked] = useState<PickedUser | null>(null)
   const [sending, setSending] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const [stays, setStays] = useState('')
+  const navigate = useNavigate()
+  const page = useRef<HTMLDivElement>(null)
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+    }
+  }, [])
+  // The receiver stays put unless the handover is known to have ended or let this one go.
+  const inShift = !!handoff.session_id && !(shift && (shift.ended_at || !shift.holds))
   const [loadError, setLoadError] = useState('')
 
   const plan = planSave(committed, saved, now)
@@ -493,6 +524,44 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
     return problem
   }
 
+  /**
+   * To the list, or with no address to the next patient, once all typed is saved. The
+   * next one is picked afresh: a severity set here moves the patient in the list.
+   */
+  const leave = async (to?: string) => {
+    if (leaving || sending) return
+    setStays('')
+    // What saves itself is covered below. A reason or an answer is kept only when sent.
+    const unsent = [
+      ...page.current!.querySelectorAll<HTMLTextAreaElement>('[data-unsent] textarea'),
+    ].find((box) => box.value.trim())
+    if (unsent) {
+      unsent.focus()
+      setStays('Something you typed here is not sent yet. Send it or clear it first.')
+      return
+    }
+    setLeaving(true)
+    const saved = await draft.settle()
+    if (!here.current) return
+    let problem = 'This page stays open: something typed is not saved. See the line at the top.'
+    if (saved) {
+      try {
+        if (!to) {
+          const fresh = await api.getShiftSession(shift!.id, { keepPageOnLock: true })
+          const next = nextPatient(fresh, user.id, handoff.id)
+          if (!next) addToast('No other draft is left', 'info')
+          to = next ? `/handoffs/${next}` : `/shifts/${shift!.id}`
+        }
+        if (here.current) navigate(to)
+        return
+      } catch (error) {
+        problem = `Saved, but the next patient could not be read. ${errorMessage(error)}`
+      }
+    }
+    setLeaving(false)
+    setStays(problem)
+  }
+
   const closeDialog = () => setDialog(null)
   const saveTask = async (request: () => Promise<unknown>, success: string) => {
     const problem = await run('task', () => draft.writeTask(request), success)
@@ -542,28 +611,29 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
   // what is being typed.
   const waiting = !!questions?.some((question) => question.answer === null)
   const conversation = (!!questionsError || !!questions?.length) && (
-    <Questions
-      key="questions"
-      questions={questions}
-      error={questionsError}
-      onRetry={() => void draft.reloadAnswered()}
-      disabled={!!answering.busy}
-      // Already a draft, so there is nothing to send back.
-      onAnswer={(questionId, text) =>
-        answering.run('answer', () => draft.answerQuestion(questionId, text), 'Answer sent')
-      }
-    />
+    <div key="questions" data-unsent>
+      <Questions
+        questions={questions}
+        error={questionsError}
+        onRetry={() => void draft.reloadAnswered()}
+        disabled={!!answering.busy}
+        // Already a draft, so there is nothing to send back.
+        onAnswer={(questionId, text) =>
+          answering.run('answer', () => draft.answerQuestion(questionId, text), 'Answer sent')
+        }
+      />
+    </div>
   )
 
   const fields = (
     <div key="fields" className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_12rem] lg:items-start">
-      <fieldset disabled={sending} className="min-w-0 space-y-5">
+      <fieldset disabled={sending || leaving} className="min-w-0 space-y-5">
         <Section id="patient">
           <p>
             Patient: <strong>{handoff.patient_name ?? 'Unknown'}</strong>
           </p>
           <div ref={receiverField} data-field="assigned_to" className="space-y-2">
-            {picking ? (
+            {picking && !inShift ? (
               <UserPicker
                 label="Receiver"
                 value={values.assigned_to ? receiver : null}
@@ -578,10 +648,18 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
                 <p>
                   Receiver: <strong title={receiver.email}>{receiver.name}</strong>
                 </p>
-                <Button variant="secondary" size="sm" onClick={() => setPicking(true)}>
-                  Change receiver
-                </Button>
+                {!inShift && (
+                  <Button variant="secondary" size="sm" onClick={() => setPicking(true)}>
+                    Change receiver
+                  </Button>
+                )}
               </div>
+            )}
+            {inShift && (
+              <p className="text-sm text-muted">
+                The receiver cannot be changed while the shift handover is open. Take the patient
+                out of it first.
+              </p>
             )}
             {problem('assigned_to') && (
               <p className="text-sm font-semibold text-unstable">{problem('assigned_to')}</p>
@@ -761,13 +839,15 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
         </Section>
 
         <Section id="send">
-          <SubmitPanel
-            findings={findings}
-            items={items ?? []}
-            blocked={blocked}
-            sending={sending}
-            onSubmit={send}
-          />
+          <div data-unsent>
+            <SubmitPanel
+              findings={findings}
+              items={items ?? []}
+              blocked={blocked}
+              sending={sending}
+              onSubmit={send}
+            />
+          </div>
         </Section>
       </fieldset>
 
@@ -817,8 +897,24 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
         </div>
       }
     >
-      <div className="space-y-5">
+      <div ref={page} className="space-y-5">
         <PageHeading>{handoff.patient_name ?? 'Draft handoff'}</PageHeading>
+        {shift?.holds && (
+          <div className="space-y-2">
+            <ShiftLine shift={shift} onBack={(to) => void leave(to)}>
+              {!shift.ended_at && shift.sender_id === user.id && (
+                <Button variant="secondary" isLoading={leaving} onClick={() => void leave()}>
+                  Save and next
+                </Button>
+              )}
+            </ShiftLine>
+            {stays && (
+              <p role="alert" className="font-semibold text-unstable">
+                {stays}
+              </p>
+            )}
+          </div>
+        )}
         {returned && (
           <Note kind="warn" title="Returned to you">
             <p className="whitespace-pre-line">{returned.reason}</p>

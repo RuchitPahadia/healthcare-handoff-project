@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react'
 import { Printer } from 'lucide-react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { api, leaveForCheck } from '../api/client'
 import { answeredElsewhere, errorMessage } from '../api/errors'
 import { Button } from '../components/common/Button'
@@ -19,16 +19,19 @@ import { ReasonForm } from '../components/handoffs/ReasonForm'
 import { ReassignForm } from '../components/handoffs/ReassignForm'
 import { ReceiverSteps } from '../components/handoffs/ReceiverSteps'
 import { TaskCard } from '../components/handoffs/TaskCard'
+import { ShiftLine } from '../components/shifts/ShiftLine'
 import { useAuth } from '../hooks/useAuth'
 import { useNow } from '../hooks/useNow'
 import { useReloadOnCheck } from '../hooks/useReloadOnCheck'
 import { useResource } from '../hooks/useResource'
+import { useShift } from '../hooks/useShift'
 import { useToast } from '../hooks/useToast'
 import { useRun } from '../hooks/useRun'
 import type { Handoff, User } from '../types'
 import { formatDateTime } from '../utils/format'
 import { ownName, personName } from '../utils/people'
 import { handoffPermissions, type HandoffPermissions } from '../utils/permissions'
+import { nextPatient } from '../utils/shift'
 import { DraftPage } from './DraftPage'
 
 type Dialog = 'item' | 'return' | 'escalate' | 'resolve' | null
@@ -110,6 +113,8 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
   }
 
   useReloadOnCheck(!data || !handoffPermissions(data.handoff, user).edit)
+  const shift = useShift(data?.handoff)
+  const navigate = useNavigate()
 
   if (!data) {
     return (
@@ -131,6 +136,7 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
         questionsError={questionsError}
         user={user}
         reload={reload}
+        shift={shift}
       />
     )
   }
@@ -176,6 +182,19 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
   } else if (can.resolve) {
     main = { label: 'Resolve escalation', run: () => setDialog('resolve') }
   }
+
+  // Picked when pressed: the list may have moved on since this page was read.
+  const openNext = async () => {
+    setError('')
+    try {
+      const fresh = await api.getShiftSession(shift!.id)
+      const next = nextPatient(fresh, user.id, id)
+      navigate(next ? `/handoffs/${next}` : `/shifts/${shift!.id}`)
+    } catch (err) {
+      setError(errorMessage(err))
+    }
+  }
+  const hasNext = !!shift && !shift.ended_at && !!nextPatient(shift, user.id, id)
 
   const mainButton = main && (
     <Button
@@ -316,6 +335,17 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
         <PrintedBy name={ownName(user)} />
         <ErrorMessage message={error} />
         <ErrorMessage message={loadError} quiet />
+
+        {shift?.holds && (
+          <ShiftLine shift={shift}>
+            {hasNext && (
+              // The page's one filled button, if nothing else on it is.
+              <Button variant={main ? 'secondary' : 'primary'} onClick={() => void openNext()}>
+                Next patient
+              </Button>
+            )}
+          </ShiftLine>
+        )}
 
         <CustodyBar handoff={handoff} user={user} />
         <HandoffNotices handoff={handoff} />

@@ -252,3 +252,68 @@ Added 25 December 2026, 18:52 IST, **before any run on the registered seeds**, a
 **6b and 7b are told the priority that goes with the severity in the test handoffs:** Low for stable, High for watcher and unstable patients. The amendment gives them the severity "as well as they can use it". Taken from the learning cases, the commonest priority of an unstable patient is Critical, but the test handoffs always have High. So the two could never answer the question about the priority, and passed 0 of 60 handoffs of unstable patients with one fact. That came from our test handoffs and not from the app, and it made the app look better. Told the priority, they passed 6 and 8 of the same 60, as with the other severities.
 
 A real attacker does not know the priority for certain. This makes 6b and 7b a little stronger than they should be, and never weaker. Nothing else changes.
+
+# Amendment 6
+
+Added 25 December 2026, 20:40 IST, on the branch `final-audit`, after the audit (`audit/FINDINGS.md`) and **before any of the code it describes and before any result with it**. Everything above stays as it was, and so do the earlier results. `unopened` (Amendment 5) has not been run on the registered seeds yet.
+
+**Reason.** The audit found wrong answers that the marking accepts, an attacker weaker than Amendment 5 says, two answers of the API that say something about the hidden handoff, and an analysis of the study that takes damaged files.
+
+## The marking
+
+This is a **third correction of the marking rules. Amendment 2 allowed one**, and the registered figures stay those of the first. The rules accepted 0 of the 136 wrong answers on our list, but the list held no case like these. **All points make the marking stricter. None makes a refused answer right.**
+
+A strength or a route beside a medicine's name may still be left out. A **different** one is now wrong:
+1. **Strength.** A decimal number is one number: "digoxin 125 mg" is wrong for "Digoxin 0.125". The unit counts: 5000 mg is not 5000 units. So does the volume or time it is per, if both name one: 10 mg/ml is not 10 mg/5 ml.
+2. **Normal saline is sodium chloride 0.9%,** and wrong for 3% or 0.45%.
+3. **"X (with Y)" is a combination** if Y is a medicine we know. X alone is wrong.
+4. **Route.** "IV vancomycin" is wrong for "Oral vancomycin". "PO" and "oral" are the same.
+5. **The letter A belongs to the name** in "Vitamin A", "Hepatitis A", "Influenza A" and "Group A".
+6. **Names one letter apart** join the list of names that are never a slip of each other: ureteroscopy and urethroscopy, urethrogram and ureterogram, myelogram and pyelogram, ileum and ilium, peroneal and perineal, lactate and lactase, mustard and custard, sulfite and sulfide. The list stays incomplete.
+
+What the check can ask by name does not change. That and "nothing is newly accepted" are tested on every pair of names, misspellings and cases we have.
+
+## Attacker 7c
+
+Amendment 5 says that 6b and 7b use what the new lists show "as well as they can". That is not so: 7b gives a learning case the same weight whether or not its deadline is near the one shown. **7c** is 7b, but the logarithm of a case's weight falls by 4 for every 120 minutes between the two deadlines, by 16 at most. Everything else is the same. **"After" is now the best of 1 to 4, 6b, 7b and 7c**, which can only make the change of Amendment 5 look worse.
+
+What was known when this was written, all on development seeds and typical handoffs, single checks passed:
+
+| Seed | Handoffs | 7b | Deadline weight 1 | 2 | 4 | 8 | 16 |
+|---|---|---|---|---|---|---|---|
+| 4712 | 600 | 55 | 88 | 87 | - | - | - |
+| 4713 | 1,200 | 109 | 144 | 154 | 175 | - | - |
+| 4714 | 900 | 121 | - | - | 149 | 144 | 138 |
+
+Weight 4 was chosen from this. Weighing the severity as well did not help (seed 4712: 56 and 45 of 600 alone, 80 and 50 with the deadline).
+
+## Two answers during a check
+
+1. While a check hides a handoff, accepting it by override pays no attention to `expected_version`. Until now a wrong one was refused with the present version, which counts the tasks and edits.
+2. While a check hides handoffs, `GET /me/tasks` has the same reduced entry for **every** one of them. Until now one was there only if a task was offered or owned in it.
+
+Neither changes a question, the marking or the pass rule.
+
+## What is run
+
+Same seeds, cells and test cases. The files of before stay.
+- `unopened` once, on the final code, with 7c.
+- `marking_audit`: the list of Amendment 2, unchanged. `blind_audit`: 195 answers that an auditor wrote and labelled before reading the rules or our list (`audit/repro/blind_cases.json`). The rules of before accepted 0 of its 61 wrong names, 0 of 29 wrong doses and 5 of 18 wrong times (three within the 30 minutes we allow, two at an hour that the clock skips).
+- `e1_audit` (E1's arm with the check), `e3_audit` and `restart_audit`, because `app/domain/` changes.
+- `races_audit`: simultaneous requests and crashes on the final code. The published run was made on 89e0401, when requests were handled one after another. Since c926bff they run in threads.
+
+The gate and `app/domain/custody.py` do not change, so E1's other arms, the state search and E4 are not run again.
+
+**Expected.** Nearly no change in any rate of E1, E3 and the restart experiment: of the 54 medicine names in our made-up handoffs three hold a strength, two a bracket and none a route. The target stays missed.
+
+## The study's analysis (`docs/STUDY_MODE.md`)
+
+Nobody has taken part yet. Changed before any data exists:
+- Files that contradict each other, or lines that are missing or stand twice, are refused.
+- An export carries a record of what was written. A report on files without that record, or on files that were changed since, says in its title that it is **not study data**.
+- With fewer than 24 people the report gives the interval but no sentence about whether it excludes 0. In 200 draws without any difference, it did so in 46% with 2 people, 18% with 5 and 14% with 12.
+
+## Two corrections to Amendment 4
+
+- It calls the CSIRO and NICTA records "spoken (...) and written down". The archive's own description says that the texts were written first and spoken afterwards. We use the written ones.
+- "Nothing is dropped silently" holds for labelled words only. Words without a label (1,539 of 3,991 in the development half) are not converted and are in no count.

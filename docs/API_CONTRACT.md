@@ -280,9 +280,9 @@ A ward gives sight of its patients (name, MRN, date of birth) and of nothing els
 ## Shift handover
 One person hands several patients of their ward to one other person of the same ward. Each patient keeps their own handoff, with its own gate, check and acceptance. **There is no call that sends or accepts more than one.**
 
-**Session**: `{id, ward_id, ward_name, sender_id, sender_name, receiver_id, receiver_name, started_at, ended_at, version, total, done}`. `done` counts the handoffs that are accepted (also completed), accepted with an override, or returned. The others are drafts that were never returned, and those waiting or escalated. A returned handoff that is sent again is not done.
+**Session**: `{id, ward_id, ward_name, sender_id, sender_name, receiver_id, receiver_name, started_at, ended_at, version, total, done}`. `done` counts the handoffs that are accepted (also completed), accepted with an override, or returned by the receiver or an admin. The others are drafts that were never returned, drafts that the sender pulled back, and those waiting or escalated. The last return counts. A returned handoff that is sent again is not done.
 
-**Session page**: a Session with `items: [entry of GET /handoffs]`, `locked: [reduced entry]` and `taken_out: [{handoff_id, patient_name}]`. `items` is in the order of `sort=urgent`. Locked handoffs are in `locked` only, ordered by id, and take no part in the sorting. `total` and `done` count them by the status that `locked` shows anyway.
+**Session page**: a Session with `items: [entry of GET /handoffs]`, `locked: [reduced entry]` and `taken_out: [{handoff_id, patient_name}]`, of handoffs the reader may still see. `items` is in the order of `sort=urgent`. Locked handoffs are in `locked` only, ordered by id, and take no part in the sorting. `total` and `done` count them by the status that `locked` shows anyway.
 
 | Call | Who | Notes |
 |---|---|---|
@@ -290,7 +290,7 @@ One person hands several patients of their ward to one other person of the same 
 | `POST /shift-sessions` `{receiver_id, patient_ids}` | with a ward, else 403 | 201 with the Session page. 1 to 60 different patients of that ward (403 otherwise). The receiver is active, in the same ward and not the sender (422 `INVALID_RECEIVER`). Creates the session and one empty draft for each patient in one transaction, or nothing. 409 `ALREADY_IN_SESSION` with `details.patient_ids` for patients in another open session of the sender. 423 if the sender's own check hides one of them |
 | `GET /shift-sessions?open=&limit=&offset=` | signed in | `{total, limit, offset, items: [Session]}` that the caller sends or receives, newest first; an admin sees all. `open=true`: those not ended |
 | `GET /shift-sessions/{id}` | its sender, its receiver, admin | Session page |
-| `POST /shift-sessions/{id}/patients` `{patient_ids, expected_version?}` | its sender, still in that ward | adds patients late, under the same rules. Session page |
+| `POST /shift-sessions/{id}/patients` `{patient_ids, expected_version?}` | its sender, still in that ward | adds patients late, under the same rules. 409 `SESSION_FULL` with `details.limit` and `details.total` if the session would have more than 60. Session page |
 | `POST /shift-sessions/{id}/take-out` `{handoff_id, expected_version?}` | its sender | only a draft (409 `INVALID_STATE_TRANSITION`). It stays an ordinary draft, and the sender stays responsible. Session page |
 | `POST /shift-sessions/{id}/end` `{expected_version?}` | its sender, its receiver, admin | 409 `SESSION_NOT_FINISHED` with `details.handoff_ids` of those that are not done; 423 if the caller's own check hides one of them. Session page, which says who is responsible for each patient |
 

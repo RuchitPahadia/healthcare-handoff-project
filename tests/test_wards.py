@@ -163,7 +163,7 @@ def test_wards_are_listed_by_name_and_named_once(hospital):
     made = ok(hospital.call("admin", "POST", "/wards", {"name": "  Élan  "}), 201)
     assert made["name"] == "Élan"
 
-    for name in ("WARD A", " ward  a ", "éLAN"):
+    for name in ("WARD A", " ward  a ", "éLAN", "Ward\u200b A", "\uff37ard A"):
         refused(hospital.call("admin", "POST", "/wards", {"name": name}), 409, "WARD_ALREADY_EXISTS")
     for name in ("", "   ", "x" * 101, "\u200b", None):
         assert hospital.call("admin", "POST", "/wards", {"name": name}).status_code == 422

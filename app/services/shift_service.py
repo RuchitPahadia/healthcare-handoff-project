@@ -19,7 +19,7 @@ from app.db.versioning import check_version, touch
 from app.dependencies import CurrentUser
 from app.exceptions import (
     AlreadyInSession, CheckInProgress, InvalidStateTransition, ResourceNotFound, SessionEnded,
-    SessionNotFinished,
+    SessionFull, SessionNotFinished,
 )
 from app.models.audit_log import AuditActionEnum, AuditLog
 from app.models.handoff import Handoff, HandoffStatusEnum
@@ -29,14 +29,18 @@ from app.services.audit_service import AuditService
 from app.services.handoff_service import HandoffService
 
 ENTITY = "SHIFT_SESSION"
+MAX_PATIENTS = 60
 
 _of_handoff = (AuditLog.entity_type == "HANDOFF", AuditLog.entity_id == Handoff.id)
 
 ACCEPTED = Handoff.status.in_((HandoffStatusEnum.ACCEPTED, HandoffStatusEnum.COMPLETED))
-RETURNED = and_(
-    Handoff.status == HandoffStatusEnum.DRAFT,
-    select(AuditLog.id).where(*_of_handoff, AuditLog.action == AuditActionEnum.RETURN).exists())
-# A patient is done when somebody else took over, or said that they do not.
+_last_returned_by = (
+    select(AuditLog.user_id).where(*_of_handoff, AuditLog.action == AuditActionEnum.RETURN)
+    .order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(1)
+    .correlate(Handoff).scalar_subquery())
+RETURNED = and_(Handoff.status == HandoffStatusEnum.DRAFT, _last_returned_by != Handoff.created_by)
+# A patient is done when somebody else took over, or said that they do not. A handoff that its
+# sender pulled back is not: the receiver has decided nothing.
 DONE = or_(ACCEPTED, RETURNED)
 
 
@@ -97,13 +101,16 @@ class ShiftService:
             .group_by(Handoff.session_id))
         return {session_id: (total, finished) for session_id, total, finished in rows}
 
-    def taken_out(self, session_id: str) -> List[Tuple[str, str]]:
-        """(handoff id, patient id) of what was taken out, oldest first."""
+    def taken_out(self, session_id: str, user: CurrentUser) -> List[Tuple[str, str]]:
+        """(handoff id, patient id) of what was taken out and the user may see, oldest first."""
         rows = self.db.query(AuditLog.new_values).filter(
             AuditLog.entity_type == ENTITY, AuditLog.entity_id == session_id,
             AuditLog.action == AuditActionEnum.SESSION_TAKE_OUT,
         ).order_by(AuditLog.created_at, AuditLog.id)
-        return [(row.new_values["handoff_ids"][0], row.new_values["patient_ids"][0]) for row in rows]
+        taken = [(row.new_values["handoff_ids"][0], row.new_values["patient_ids"][0]) for row in rows]
+        visible = {id for (id,) in self.db.query(Handoff.id).filter(
+            Handoff.id.in_([handoff_id for handoff_id, _ in taken]), policy.visible_handoffs(user))}
+        return [pair for pair in taken if pair[0] in visible]
 
     # ---------------------------------------------------------------- changing
 
@@ -170,6 +177,9 @@ class ShiftService:
     def _write_drafts(self, shift: ShiftSession, patient_ids: List[str], action: str,
                       details: Optional[dict] = None) -> None:
         """Our write holds the lock, so everything is decided on what is stored now."""
+        total = self.db.query(func.count(Handoff.id)).filter(Handoff.session_id == shift.id).scalar()
+        if total + len(patient_ids) > MAX_PATIENTS:
+            raise SessionFull(MAX_PATIENTS, total)
         policy.require_still_in_ward(self.db, shift, patient_ids)
         policy.require_patients_not_locked(self.db, shift.sender_id, patient_ids)
         taken = self.open_sessions(shift.sender_id, patient_ids)

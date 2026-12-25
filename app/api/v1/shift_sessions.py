@@ -66,7 +66,7 @@ def _page(db: Session, user: CurrentUser, shift: ShiftSession) -> ShiftPage:
     locked = locked_entries(db, user, inside)
     # a check started since the rows were read still hides its handoff
     hidden = {entry.id for entry in locked}
-    taken_out = ShiftService(db).taken_out(shift.id)
+    taken_out = ShiftService(db).taken_out(shift.id, user)
     names = patient_names(db, {patient_id for _, patient_id in taken_out})
     return ShiftPage(
         **dict(_sessions(db, user, [shift])[0]),
@@ -171,7 +171,9 @@ def take_out(
 ):
     """Take a draft out of the shift handover (sender only). It stays a draft."""
     service = ShiftService(db)
-    with unit_of_work(db, ShiftSession, session_id, handoff_id=request.handoff_id):
+    # no handoff_id here: the caller may name one they are not allowed to see, and a conflict
+    # would tell them its version
+    with unit_of_work(db, ShiftSession, session_id):
         shift = service.require_session(session_id)
         policy.require_session_sender(current_user, shift)
         service.take_out(shift, request.handoff_id, request.expected_version)

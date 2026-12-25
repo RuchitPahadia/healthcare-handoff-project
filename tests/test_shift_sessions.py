@@ -532,3 +532,48 @@ def test_reading_takes_as_many_queries_for_five_patients_as_for_twenty(client, d
     assert len(counts) == 1
     assert queries("/shift-sessions/candidates?limit=5")[1] == queries(
         "/shift-sessions/candidates?limit=20")[1]
+
+
+def test_the_sender_cannot_finish_alone(ward):
+    """Done is what the receiver decided. A handoff its sender pulled back is waiting again."""
+    url = ward.start(ward.patients[:1])
+    draft = ward.draft_of(url, ward.patients[0])
+    pull_back = lambda: ok(ward.call("sender", "POST", f"{draft}/return", {"reason": "Not ready"}))
+    waiting = {"handoff_ids": [draft.rsplit("/", 1)[1]]}
+
+    ward.send(draft)
+    pull_back()
+    assert ward.page(url)["done"] == 0
+    assert refused(ward.end(url), 409, "SESSION_NOT_FINISHED") == waiting
+
+    # the last return counts, not an earlier one of the receiver
+    ward.submit(draft)
+    ward.send_back(draft)
+    assert ward.page(url)["done"] == 1
+    ward.submit(draft)
+    pull_back()
+    assert ward.page(url)["done"] == 0
+    assert refused(ward.end(url), 409, "SESSION_NOT_FINISHED") == waiting
+
+
+def test_sixty_patients_are_the_limit_of_a_session_and_not_of_a_call(ward, monkeypatch):
+    monkeypatch.setattr("app.services.shift_service.MAX_PATIENTS", 2)
+    url = ward.start(ward.patients[:1])
+    add = lambda *ids: ward.call("sender", "POST", f"{url}/patients", {"patient_ids": list(ids)})
+
+    assert refused(add(*ward.patients[1:]), 409, "SESSION_FULL") == {"limit": 2, "total": 1}
+    assert ward.page(url)["total"] == 1
+    ok(add(ward.patients[1]))
+    refused(add(ward.patients[2]), 409, "SESSION_FULL")
+
+
+def test_what_was_taken_out_is_named_only_to_who_may_still_see_it(ward):
+    url = ward.start(ward.patients[:2])
+    moved = ward.draft_of(url, ward.patients[0])
+    ok(ward.call("sender", "POST", f"{url}/take-out", {"handoff_id": moved.rsplit("/", 1)[1]}))
+    assert len(ward.page(url, "receiver")["taken_out"]) == 1
+    ward.fill(moved, assigned_to=ward.ids["colleague"])
+
+    refused(ward.call("receiver", "GET", moved), *FORBIDDEN)
+    assert ward.page(url, "receiver")["taken_out"] == []
+    assert len(ward.page(url)["taken_out"]) == 1

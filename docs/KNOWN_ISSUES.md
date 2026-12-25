@@ -47,6 +47,7 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 - **When an admin reassigns a handoff of a shift handover,** the new person gets the handoff but cannot open the shift handover, because it is between two people.
 - **A demo database from before wards has none.** The demo data is only written into an empty database. An admin has to make the ward and put people and patients in it.
 - **The time a shift handover "took" is the time between start and end.** Breaks are in it.
+- **One patient can be in the shift handovers of two senders at once.** Both can be accepted, and then two people are responsible for one patient, without a warning. Two ordinary handoffs can do the same.
 - **Whether this saves anybody time is not known.** No nurse has used it.
 
 ## Not tested

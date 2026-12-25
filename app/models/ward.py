@@ -1,5 +1,6 @@
 """Wards. An admin makes them, and puts people and patients in them."""
 
+import unicodedata
 from datetime import datetime
 
 from sqlalchemy import Column, DateTime, String
@@ -9,8 +10,10 @@ from app.db.base import Base
 
 
 def key_of(name: str) -> str:
-    """What makes two names the same: not their case, nor how many spaces stand between."""
-    return " ".join(name.split()).casefold()
+    """What makes two names the same: not their case, nor how many spaces stand between, nor
+    what nobody can see: characters without a shape, and wide forms of a letter or digit."""
+    shown = "".join(c for c in unicodedata.normalize("NFKC", name) if unicodedata.category(c) != "Cf")
+    return " ".join(shown.split()).casefold()[:300]  # one character can become many
 
 
 class Ward(Base):
@@ -18,7 +21,6 @@ class Ward(Base):
 
     id = Column(String(36), primary_key=True)
     name = Column(String(100), nullable=False)
-    # casefold can make a text up to three times as long
     name_key = Column(String(300), nullable=False, unique=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 

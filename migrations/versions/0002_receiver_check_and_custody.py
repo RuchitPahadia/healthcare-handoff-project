@@ -22,6 +22,12 @@ NEW_ACTIONS = (
 )
 
 
+# of a row of handoffs: its present receiver took it over
+WAS_ACCEPTED = ("(accepted_at IS NOT NULL OR (status != 'DRAFT' AND EXISTS (SELECT 1 "
+                "FROM audit_logs a WHERE a.entity_type = 'HANDOFF' AND a.entity_id = handoffs.id "
+                "AND CAST(a.action AS VARCHAR(20)) = 'ACCEPT' AND a.user_id = handoffs.assigned_to)))")
+
+
 def _enums():
     return (
         sa.Enum('STABLE', 'WATCHER', 'UNSTABLE', name='illnessseverityenum'),
@@ -60,10 +66,11 @@ def upgrade() -> None:
         batch.add_column(sa.Column('acknowledged_warnings', sa.JSON(), server_default=sa.text("'[]'"), nullable=False))
         batch.add_column(sa.Column('override', sa.JSON(), nullable=True))
 
-    # accepted_at decides, not status: an ESCALATED handoff may or may not have been accepted
+    # Not the status: an ESCALATED handoff may or may not have been accepted. Nor accepted_at
+    # alone: resolving an escalation cleared it, and the audit record of the accept stays.
     op.execute(
         "UPDATE handoffs SET responsible_id = "
-        "CASE WHEN accepted_at IS NOT NULL THEN assigned_to ELSE created_by END"
+        f"CASE WHEN {WAS_ACCEPTED} THEN assigned_to ELSE created_by END"
     )
 
     with op.batch_alter_table('handoffs') as batch:
@@ -87,7 +94,7 @@ def upgrade() -> None:
         batch.create_index('ix_handoff_items_proposed_to', ['proposed_to'])
 
     parent = "(SELECT {} FROM handoffs h WHERE h.id = handoff_items.handoff_id)"
-    accepted = "handoff_id IN (SELECT id FROM handoffs WHERE accepted_at IS NOT NULL)"
+    accepted = f"handoff_id IN (SELECT id FROM handoffs WHERE {WAS_ACCEPTED})"
     op.execute(f"UPDATE handoff_items SET transfer_state = 'ACCEPTED' WHERE {accepted}")
     # nobody accepted: the sender keeps the task and it is offered to the receiver
     op.execute(

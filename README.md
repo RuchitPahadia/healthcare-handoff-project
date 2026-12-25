@@ -18,7 +18,7 @@ How it works:
 4. A wrong answer shows the exact source line and then, where another can be built, a different question on the same fact. That follow-up teaches but does not count. Passing needs every first answer right. After three failed checks the receiver must return the handoff or use the override.
 5. Passing lets them accept. The emergency override is always there: it needs a reason, is recorded, and is shown to the sender.
 6. The receiver can ask the sender about the handoff, or about one line of it. This never blocks accepting. The sender sees open questions on the home page, and how long each finished check took.
-7. At the end of a shift a nurse can hand over up to 60 patients of their ward to one colleague, sickest first. Each patient still has their own handoff, check and acceptance: there is no "accept all". An admin puts people and patients into wards. Without a ward, a nurse can create nothing. This is for convenience and is not a new idea.
+7. At the end of a shift a nurse can hand over up to 60 patients of their ward to one colleague, sickest first. Each patient still has their own handoff, check and acceptance: there is no "accept all". An admin puts people and patients into wards. Without a ward, a nurse or intern can create no patient, handoff or shift handover; in a handoff they take part in they can still add tasks and questions. This is for convenience and is not a new idea.
 
 Questions come from fixed rules, never from a language model, so an answer key cannot be made up.
 
@@ -67,7 +67,7 @@ The three rule files are pure functions with no database or clock. The API and t
 
 ## Results
 
-Everything here is simulated, on synthetic handoffs. Square brackets are 95% intervals. All tables: [experiments/results/RESULTS.md](experiments/results/RESULTS.md).
+Everything here is simulated, on synthetic handoffs. Square brackets are 95% intervals. The tables: [experiments/results/RESULTS.md](experiments/results/RESULTS.md); three searches made afterwards stand beside it, in [further.md](experiments/results/further.md), [e3.md](experiments/results/e3.md) and [restart.md](experiments/results/restart.md).
 
 ### 1. Does the gate catch planted faults?
 
@@ -84,13 +84,15 @@ That first test showed one rule, about tasks due after the follow-up date, warni
 | Clean handoffs with a needless warning | 600 of 600 | 538 of 600 (89.7%) | 600 of 600 | **220 of 600 (36.7%)** |
 
 - Our gate catches more than the original, but **still misses about four faults in five**. On the new cases it does best on missing facts (94 of 200) and worst on unclear instructions (3 of 200).
+- **Some of the first gate's catches were luck.** On the first test, 25 of its 282 were warnings it gives on the same handoff without the fault. All 25 are among the 50 "that no rule was written for". The present gate has none of these.
+- **All 600 needless warnings of the original rules are one reminder,** "items are still open". Without it they would have none, so on needless warnings that comparison flatters our gate.
 - **Dropping the rule had a price.** On the same new cases our first gate caught 281 faults and the present one 229, all of the difference in impossible deadlines.
 - **It met one of our two targets and failed the other.** It caught more than the original rules. But we had also aimed for fewer wrong blocks than the original, which was a tie at zero, and for needless warnings on under 10% of clean handoffs, which it missed by far. The present gate comes closer to that second aim and still misses it.
 - Adding the receiver check changes none of these numbers: it cannot ask about something that was never written down.
 
 ### 2. Do simultaneous requests, crashes or odd sequences of actions break the handover rules?
 
-| Test | Original code | Finished app |
+| Test | Original code | Our app on 24 December |
 |---|---|---|
 | Accept twice at once: both succeed | 175 of 200 | **0 of 200** |
 | Accept while someone escalates: escalation lost | 186 of 200 | **0 of 200** |
@@ -99,8 +101,8 @@ That first test showed one rule, about tasks due after the follow-up date, warni
 | Crash between two writes during accept: half-saved record | 9 of 12 points | **0 of 8 points** |
 
 - We also searched every state the rules can reach with four users and up to two tasks, treating equivalent states as one: 986,880 states, and no broken rule. With three tasks the search ran out of time.
-- A similar search through the real API showed that the original code could close a handoff with open work, or reopen a closed one. In the finished app it found nothing, but it **stopped at its time limit**, so that is not proof.
-- All of this ran on SQLite on one laptop, before the dropped gate rule, the stricter pass rule and the typed answers. None of them changed the ownership code.
+- A similar search through the real API showed that the original code could close a handoff with open work, or reopen a closed one. In our app it found nothing, but it **stopped at its time limit**, so that is not proof.
+- All of this ran on SQLite on one laptop, on commit 89e0401. Since then the app handles requests in threads instead of one after the other, and it got wards, shift handover, questions to the sender and typed answers. The rules of who is responsible (`app/domain/custody.py`) are the same.
 
 ### 3. What does the receiver check do?
 
@@ -117,9 +119,10 @@ That first test showed one rule, about tasks due after the follow-up date, warni
 | Only one fact | Watcher | 98.7% | **48.4%** | 0.7% |
 | Only one fact | Unstable | 99.1% | **48.4%** | 0.7% |
 
-- **The best attacker reads the lists, not the handoff.** They show the summary, the deadline and the offered tasks before the handoff is opened. In our made-up cases the summary often gives the medicine away, so this attacker is stronger here than on real handoffs; by how much is not known. A search for better attacks after these results found one that passes 66 to 72% of typical handoffs, also from the lists ([exploratory](experiments/results/further.md)).
+- **The best attacker reads the lists, not the handoff.** In these runs the lists showed the summary, the deadline and the offered tasks before the handoff was opened. Since 25 December they show only patient, sender, severity and deadline. In our made-up cases the summary often gives the medicine away, so this attacker is stronger here than on real handoffs; by how much is not known. A search for better attacks after these results found one that passes 66 to 72% of typical handoffs, also from the lists ([exploratory](experiments/results/further.md)).
 - **Over all attempts the best attacker nearly always gets through.** Each failed check shows the lines it asked about. Within three failed checks and two free restarts it passed at least 99% of the time, before and after ([all attempts](experiments/results/typed_final.md)).
-- **One more question on short handoffs did not help.** Handoffs with fewer than two medicines or allergies now get one, as planned for a missed target. The best attacker passed exactly as often.
+- **One more question on short handoffs did not help.** Handoffs with fewer than two medicines or allergies now get one, as planned for a missed target. On handoffs with one fact the best attacker passed exactly as often, on typical ones nearly so.
+- **The three rows with one fact are one result, not three.** They are the same handoffs with another severity.
 
 **The price is paid by honest readers.** This is how often somebody who misses 1 fact in 10 fails the first check. We assume that they misspell 1 name in 10; we have no data on that.
 
@@ -140,7 +143,7 @@ The one-fact rows are a stress test written straight to the database. For watche
 
 ### 4. Does the gate work on records that somebody else wrote?
 
-Hardly. This is our first test on cases that did not come from our own generator: the [synthetic nursing handover records of CSIRO and NICTA](https://doi.org/10.4225/08/58d097ee92e95), spoken Australian handovers about invented patients, written down and labelled by people (Angel, Suominen, Zhou and Hanlen, 2014, CC BY-NC-ND 4.0; not part of this repository). Fixed rules turned the labels into our form. We wrote the rules on 50 records and measured on 51 others that nobody had opened. One known error went into 26 of those 51.
+Hardly. This is our first test on cases that did not come from our own generator: the [synthetic nursing handover records of CSIRO and NICTA](https://doi.org/10.4225/08/58d097ee92e95), Australian handovers about invented patients, first written as free text and later spoken for a recording. We use the written texts, which people labelled (Angel, Suominen, Zhou and Hanlen, 2014, CC BY-NC-ND 4.0; not part of this repository). Fixed rules turned the labels into our form. We wrote the rules on 50 records and measured on 51 others that nobody had opened. One known error went into 26 of those 51.
 
 | | Original 7 rules | **Gate the app uses now** |
 |---|---|---|
@@ -150,7 +153,9 @@ Hardly. This is our first test on cases that did not come from our own generator
 - **What it cannot show.** These records have no severity and no plans for emergencies, and hardly any allergies or doses. So this says nothing about the rules for those fields.
 - **11 of the 26 errors are of kinds the gate has no rule for,** such as a task that only says "Follow up". We had expected rules for them and were wrong. The summary of another patient (6 errors) cannot be recognised by any fixed rule.
 - **Every one of the 51 unaltered records was stopped,** because nobody had said how ill the patient is or when to review them. Real handovers would need these added by hand.
-- **All 8 needless warnings are the same one:** a medicine stands in the free text. Our form has a place for medicines that change, but none for those a patient simply takes.
+- **All needless warnings are of one kind on each side.** The 17 of the original rules are the reminder "items are still open"; without it they would have none. Our 8 say that a medicine stands in the free text. Our form has a place for medicines that change, but none for those a patient simply takes.
+- **Little of these records fits our form.** Of 34 medicines in the 51 records one became an entry; the others stand in the free text. In the 50 records we wrote the rules on, 1,539 of 3,991 words have no label from the archive. Those are not converted, and no count of ours shows them.
+- **It is not a second opinion.** Both halves were written by the same people. How many of the 26 errors a gate finds depends on which kinds the draw put there.
 - The archive describes a third set of records that it does not hold. We split the first set instead ([amendment 4](docs/EVALUATION.md)).
 
 `python -m experiments.run_all` measures the present code again (several hours on our laptop). Results of older code are kept as they were. The protocol was committed before any result: [docs/EVALUATION.md](docs/EVALUATION.md). Departures from it are in [experiments/DEVIATIONS.md](experiments/DEVIATIONS.md).

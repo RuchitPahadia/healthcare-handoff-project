@@ -192,7 +192,8 @@ test('a whole session, from the consent tick to the export', async ({ page, cont
   // The export, as docs/STUDY_MODE.md says it is called.
   app.python('-m', 'app.study', 'export', '--out', join(folder, 'out'))
   expect(readdirSync(join(folder, 'out')).sort()).toEqual([
-    'answers.csv', 'participants.csv', 'ratings.csv', 'score_a.csv', 'score_b.csv', 'steps.csv',
+    'answers.csv', 'export.json', 'participants.csv', 'ratings.csv', 'score_a.csv', 'score_b.csv',
+    'steps.csv',
   ])
   const lines = (file: string) =>
     readFileSync(join(folder, 'out', file), 'utf8').trim().split(/\r?\n/)

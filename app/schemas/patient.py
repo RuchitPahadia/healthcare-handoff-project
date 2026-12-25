@@ -4,14 +4,15 @@ from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional
 from datetime import date
 
-from app.schemas.common import Id, StrictModel
+from app.schemas.common import Id, StrictModel, required_text
 
 
 class PatientCreate(BaseModel):
     """Request body for creating a patient."""
 
-    mrn: str = Field(..., min_length=1, max_length=100, description="Medical Record Number")
-    name: str = Field(..., min_length=1, max_length=255, description="Patient full name")
+    # without the spaces around it: "MRN-7 " would be a second patient beside "MRN-7"
+    mrn: required_text(100) = Field(..., description="Medical Record Number")
+    name: required_text(255) = Field(..., description="Patient full name")
     date_of_birth: Optional[date] = Field(None, description="Patient date of birth")
 
     model_config = ConfigDict(extra="forbid", json_schema_extra={

@@ -41,6 +41,8 @@ class Window:
         with self._lock:
             if self._events.get(key):
                 self._events[key].pop()
+            if not self._events.get(key):  # an empty one would push out somebody else's count
+                self._events.pop(key, None)
 
     def forget(self, key: str) -> None:
         with self._lock:

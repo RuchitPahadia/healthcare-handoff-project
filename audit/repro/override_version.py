@@ -16,7 +16,7 @@ for tasks in (0, 1, 3):
         check = w.start_check(url)
         answer = w.call("receiver", "POST", f"{url}/accept", {
             "override": True, "reason": "Emergency in the next bay", "expected_version": 999999})
-        after = ok(w.call("receiver", "GET", f"/checks/{check['id']}"))["status"]
-        seen[tasks] = answer.json()
-        print(f"hidden handoff with {tasks} tasks: {answer.status_code} {answer.json()}, check still {after}")
+        # an accepted handoff is the receiver's to read, so only a refusal is compared
+        seen[tasks] = answer.json() if answer.status_code != 200 else "accepted"
+        print(f"hidden handoff with {tasks} tasks: {answer.status_code} {seen[tasks]}")
 verdict(len({str(body) for body in seen.values()}) > 1)

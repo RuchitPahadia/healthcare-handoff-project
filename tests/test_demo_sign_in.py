@@ -35,6 +35,17 @@ def started(monkeypatch, *argv):
     return served[0]
 
 
+def test_the_server_does_not_believe_an_address_that_a_client_names(monkeypatch):
+    """Uvicorn takes X-Forwarded-For from this computer unless told not to. Then every guess
+    at a password could name a new address, and the limit of failed logins would be gone."""
+    given = {}
+    monkeypatch.chdir(main.ROOT)
+    monkeypatch.setattr(main, "run_migrations", lambda: None)
+    monkeypatch.setattr(uvicorn, "run", lambda server, **settings: given.update(settings))
+    main.main(["--no-web"])
+    assert given["proxy_headers"] is False
+
+
 def api_of(server):
     return next(r.app for r in server.routes if isinstance(r, Mount))
 

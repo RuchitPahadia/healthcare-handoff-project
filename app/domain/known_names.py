@@ -238,12 +238,33 @@ iv im sc po pr sl oral orally intravenous intravenously intramuscular subcutaneo
 subcutaneously rectal sublingual inhaled nebulised nebulized topical
 """.split())
 
+# the same way, said in other words: "PO" is "oral", and "IV" is neither
+SAME_ROUTE = {
+    "po": "oral", "orally": "oral", "intravenous": "iv", "intravenously": "iv",
+    "intramuscular": "im", "subcutaneous": "sc", "subcut": "sc", "subcutaneously": "sc",
+    "rectal": "pr", "sublingual": "sl", "nebulised": "inhaled", "nebulized": "inhaled"}
+
+# units that say the same
+UNIT_NAMES = {"unit": "units", "iu": "units"}
+# what a strength is per: how the word begins, what it is counted in, and how many of those
+PER_UNITS = (("mic", "mcg", 1), ("ml", "ml", 1), ("l", "ml", 1000), ("min", "minute", 1),
+             ("h", "hour", 1), ("da", "hour", 24), ("do", "dose", 1), ("pu", "dose", 1),
+             ("sp", "dose", 1), ("ac", "dose", 1))
+
+# names of which the letter A is a part: "Hepatitis A" is not "Hepatitis"
+NAMED_BY_LETTER = ("vitamin", "hepatitis", "influenza", "flu", "group", "type")
+
 # words of a test's name that may be left out, but not swapped for each other
 OPPOSITES = (("before", "after"), ("pre", "post"), ("morning", "evening"), ("am", "pm"),
              ("today", "tomorrow"))
 
 # written beside a generic name in brackets; not the same as any one medicine
 BRANDS_ONLY = ("Pabrinex",)
+
+# one letter apart and not the same; known only so that neither counts as a slip of the other
+LOOK_ALIKES = ("ureteroscopy", "urethroscopy", "urethrogram", "ureterogram", "myelogram",
+               "pyelogram", "ileum", "ilium", "peroneal", "perineal", "lactate", "lactase",
+               "mustard", "custard", "sulfite", "sulfide")
 
 # generic names in hospital use, and allergens a medicine might be mistaken for
 KNOWN_MEDICINES = _names("""

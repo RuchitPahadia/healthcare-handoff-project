@@ -28,13 +28,19 @@ def as_it_is():
 full = pytest.mark.usefixtures("as_it_is")
 
 
+@pytest.fixture
+def twenty_are_enough(monkeypatch):
+    """The FAKE data has 20 people. Below the limit the report draws no conclusion."""
+    monkeypatch.setattr(analysis, "ENOUGH_PEOPLE", 20)
+
+
 def found(result, facts, basis="record", rule="both", minus="N"):
     return next(r for r in result["recall"] if (r["facts"], r["basis"], r["rule"], r["minus"])
                 == (facts, basis, rule, minus))
 
 
 @full
-def test_it_finds_the_known_difference_on_the_asked_facts_only(tmp_path):
+def test_it_finds_the_known_difference_on_the_asked_facts_only(tmp_path, twenty_are_enough):
     result = compute(Fake().write(tmp_path))
 
     asked, unasked, every = (found(result, facts) for facts in ("asked", "unasked", "all"))
@@ -51,7 +57,7 @@ def test_it_finds_the_known_difference_on_the_asked_facts_only(tmp_path):
 
 
 @full
-def test_it_finds_no_difference_where_there_is_none(tmp_path):
+def test_it_finds_no_difference_where_there_is_none(tmp_path, twenty_are_enough):
     result = compute(Fake(NOTHING, FAKE_UNASKED).write(tmp_path))
 
     for facts in ("all", "asked", "unasked"):
@@ -63,7 +69,7 @@ def test_it_finds_no_difference_where_there_is_none(tmp_path):
     assert "above 0" not in recall and "below 0" not in recall
 
 
-def test_it_finds_a_loss_as_well(tmp_path):
+def test_it_finds_a_loss_as_well(tmp_path, twenty_are_enough):
     result = compute(Fake([-d for d in [2, 1, 1, 0, 1] * 4], NOTHING).write(tmp_path))
 
     assert found(result, "asked")["interval"][1] < 0
@@ -105,13 +111,23 @@ def test_the_same_data_gives_the_same_report(tmp_path):
     json.loads((tmp_path / "one" / "analysis.json").read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("people, title", [(20, "# Feasibility study"), (24, "# Study")])
+def test_fewer_than_24_people_give_an_interval_and_no_conclusion(tmp_path):
+    """With 5 people and no difference, 18% of such intervals leave 0 out."""
+    text = report(compute(Fake().write(tmp_path)))
+
+    assert "Asked facts: +15.0 points" in text and "Too few people to say whether" in text
+    assert "above 0" not in text and "below 0" not in text and "includes 0, so" not in text
+
+
+@pytest.mark.parametrize("people, title", [(20, "Feasibility study"), (24, "Study")])
 def test_fewer_than_24_people_are_called_a_feasibility_study(tmp_path, people, title):
     more = ([1, 0] * 12)[:people]
 
     text = report(compute(Fake(more, more).write(tmp_path)))
 
-    assert text.splitlines()[0].startswith(f"{title}: recall of {people} people")
+    # no export wrote these files, and the title says so before anything else
+    assert text.splitlines()[0] == f"# NOT STUDY DATA. {title}: recall of {people} people"
+    assert "no result of the study" in text.splitlines()[2]
 
 
 # ---------------------------------------------------------------- drop-outs
@@ -243,6 +259,84 @@ def test_the_sheet_of_another_export_is_refused(tmp_path):
 
     with pytest.raises(StudyRefused, match="does not hold the same answers"):
         compute(fake.write(tmp_path))
+
+
+def lost_lines(fake):
+    gone = {a["id"] for a in fake.of(ANSWERS, condition="N", question_number=1)}
+    for name in (ANSWERS, *SHEETS):
+        fake.drop(name, [r for r in fake.rows[name] if r["id"] in gone])
+
+
+def marks_twice(fake):
+    first = fake.rows[SHEETS[0]][0]
+    fake.rows[SHEETS[0]].append({**first, "right_by_record": 1 - first["right_by_record"]})
+
+
+def swapped(fake):
+    for row in fake.rows[ANSWERS]:
+        row["condition"] = {"N": "C", "C": "N"}[row["condition"]]
+
+
+def true_and_false(fake):
+    for row in fake.rows[ANSWERS]:
+        row["asked"] = "TRUE" if row["asked"] else "FALSE"
+
+
+@pytest.mark.parametrize("damage, words", [
+    (lost_lines, "do not fit together"),
+    (marks_twice, "score_a.csv holds answer .* more than once"),
+    (swapped, "do not fit together"),
+    (true_and_false, "something else than 0 or 1"),
+    (lambda fake: fake.rows[ANSWERS].append(fake.rows[ANSWERS][0]), "answers.csv holds answer"),
+    (lambda fake: fake.rows[STEPS].append(fake.rows[STEPS][0]), "steps.csv holds step"),
+    (lambda fake: fake.rows[PARTICIPANTS].append(fake.rows[PARTICIPANTS][0]), "participants.csv holds"),
+    (lambda fake: fake.rows[PARTICIPANTS].pop(0), "has participant 1, participants.csv has not"),
+    (lambda fake: fake.drop(STEPS, fake.of(STEPS, participant=1)), "do not fit together"),
+])
+def test_files_that_contradict_each_other_are_refused(tmp_path, damage, words):
+    """Each of these changed a mean before, or dropped somebody, without a word."""
+    fake = Fake()
+    damage(fake)
+
+    with pytest.raises(StudyRefused, match=words):
+        compute(fake.write(tmp_path))
+
+
+@pytest.mark.parametrize("mark", ["\u2028", "\u0085", "\v", "\f", "\x1c", "\r"])
+def test_a_line_separator_pasted_into_an_answer_is_a_part_of_it(tmp_path, mark):
+    fake = Fake()
+    fake.rows[ANSWERS][0]["answer"] = fake.rows[SHEETS[0]][0]["answer"] = f"aspirin{mark}75"
+
+    assert compute(fake.write(tmp_path / "a")) == compute(Fake().write(tmp_path / "b"))
+
+
+def test_an_answer_of_a_control_character_was_scored_like_any_other(tmp_path):
+    """The server keeps it as an answer, so it is on the sheets."""
+    fake = Fake()
+    fake.rows[ANSWERS][0]["answer"] = "\x1f"
+
+    assert compute(fake.write(tmp_path))["answers"] == {"all": 640, "empty": 0}
+
+
+def test_a_torn_line_is_refused_with_its_number(tmp_path):
+    folder = Fake().write(tmp_path)
+    lines = (folder / SHEETS[0]).read_text(encoding="utf-8-sig").splitlines()
+    lines[4] = lines[4].rsplit(",", 2)[0]
+    (folder / SHEETS[0]).write_text("\n".join(lines), encoding="utf-8")
+
+    with pytest.raises(StudyRefused, match="score_a.csv: row 5 has too many or too few"):
+        compute(folder)
+
+
+def test_a_sheet_in_another_encoding_is_refused_with_advice(tmp_path):
+    fake = Fake()
+    fake.rows[SHEETS[0]][0]["answer"] = "\u201caspirin\u201d"
+    folder = fake.write(tmp_path)
+    text = (folder / SHEETS[0]).read_text(encoding="utf-8-sig")
+    (folder / SHEETS[0]).write_text(text, encoding="cp1252")
+
+    with pytest.raises(StudyRefused, match="score_a.csv is not saved as UTF-8"):
+        compute(folder)
 
 
 def test_an_empty_answer_is_wrong_and_was_never_on_a_sheet(tmp_path):

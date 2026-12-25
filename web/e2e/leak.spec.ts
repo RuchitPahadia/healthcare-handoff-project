@@ -405,7 +405,9 @@ test('an open check shows nothing of it on the shift handover pages', async ({
   await settled(page)
   const sibling = await text(page)
   expect(words.filter((word) => sibling.includes(word))).toEqual([])
-  expect(new Set(named)).toEqual(new Set(['locked: check_id,id,locked,patient_name,status']))
+  // My tasks hold the same reduced entry, whether or not a task was offered there.
+  const reduced = 'check_id,id,locked,patient_name,status'
+  expect(new Set(named)).toEqual(new Set([`locked: ${reduced}`, `proposed: ${reduced}`]))
 
   app.sql(
     `UPDATE handoffs SET illness_severity = 'STABLE', priority = 'CRITICAL',

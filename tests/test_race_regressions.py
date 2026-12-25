@@ -13,7 +13,9 @@ from app.db.base import Base
 from app.db.database import get_db, make_engine
 from app.exceptions import BaseAPIException
 from app.main import app
+from app.models.user import RoleEnum
 from app.services.handoff_service import HandoffService
+from app.services.user_service import UserService
 from tests import helpers
 from tests.helpers import World
 
@@ -159,6 +161,30 @@ def test_the_person_who_accepts_is_always_the_receiver(lab):
             seen.append(f"before statement {at}: HTTP {r.status_code}, accepted by old receiver, assigned_to is someone else")
     print("\nSTOLEN ACCEPTS", seen)
     assert seen == []
+
+
+@pytest.mark.parametrize("role", ["intern", "admin"])
+def test_the_trail_of_roles_has_no_gap_when_two_admins_change_one_at_once(lab, role):
+    """Each entry has to name the role that it replaced, not one read before the other change."""
+    _, first = helpers.user(lab.client, "a@example.com", "admin")
+    second, _ = helpers.user(lab.client, "b@example.com", "admin")
+    person, _ = helpers.user(lab.client, "c@example.com", role)
+    template, broken, at = lab.save(), [], 0
+    while at < 80:
+        at += 1
+        lab.restore(template)
+        lab.arm(at, lambda: attempt(lab.sessions, lambda db: UserService(db).update_user(
+            person, second, role=RoleEnum.NURSE)))
+        lab.client.patch(f"/users/{person}", json={"role": "doctor"}, headers=first)
+        if lab.before is not None:
+            break
+        chain = lab.sql("SELECT json_extract(old_values, '$.role'), json_extract(new_values, '$.role') "
+                        "FROM audit_logs WHERE entity_id = ? AND action = 'UPDATE' ORDER BY created_at",
+                        person)
+        broken += [(at, chain)] if any(chain[i][0] != chain[i - 1][1]
+                                       for i in range(1, len(chain))) else []
+    lab.before = None
+    assert 5 < at < 80 and broken == []
 
 
 TABLES = ("users", "patients", "handoffs", "handoff_items", "escalation_events", "audit_logs")

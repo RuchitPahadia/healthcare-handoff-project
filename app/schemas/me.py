@@ -28,6 +28,6 @@ class UnopenedTask(BaseModel):
 
 
 class MyTasksResponse(BaseModel):
-    owned: List[Union[MyTask, LockedHandoff, UnopenedTask]]
+    owned: List[Union[MyTask, UnopenedTask]]
     proposed: List[Union[MyTask, LockedHandoff]]
     questions: List[MyQuestion]

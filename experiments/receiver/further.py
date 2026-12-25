@@ -39,10 +39,13 @@ class Cases:
 
     def __init__(self, n=LEARN_CASES, seed=LEARN_SEED):
         self.records, self.summaries, self.has = [], [], defaultdict(set)
+        self.deadlines = []  # minutes after "now"
         for i in range(n):
             case = T.case_of(seed, i)
             found = T.records_of(case)
             self.records.append(found)
+            self.deadlines.append(next(
+                r["due"] for r in found if r["kind"] == "DEADLINE").total_seconds() / 60)
             self.summaries.append(T.words(case["handoff"]["summary"]))
             for r in found:
                 for k, v in r.items():
@@ -90,6 +93,10 @@ class Model:
                 if have:
                     for i in cases.all - have:
                         self.base[i] -= params["titles"]
+        if "deadline" in params:  # attacker 7c of unopened.py: a loss for every two hours apart
+            for i, minutes in enumerate(cases.deadlines):
+                apart = abs(minutes - lists.minutes) / 120
+                self.base[i] -= params["deadline"] * min(apart, 4)
 
     def weights(self, evidence: list, options: list) -> list:
         """Log weights -> weights, the largest one 1."""

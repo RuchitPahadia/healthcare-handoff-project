@@ -105,10 +105,11 @@ def login(request: LoginRequest, http: Request, db: Session = Depends(get_db)):
     account = f"{address} {request.email.casefold()}"
     # Before the password is looked at, so a refusal says nothing about it. Counted as failed
     # until it turns out right: several at the same moment could all pass a mere look.
-    if not login_failures.take(account):
-        raise TooManyAttempts(login_failures.seconds)
+    # The address first: one that is refused already must not add accounts to what is remembered.
     if not address_failures.take(address):
-        login_failures.give_back(account)
+        raise TooManyAttempts(login_failures.seconds)
+    if not login_failures.take(account):
+        address_failures.give_back(address)
         raise TooManyAttempts(login_failures.seconds)
 
     repo = UserRepository(db)

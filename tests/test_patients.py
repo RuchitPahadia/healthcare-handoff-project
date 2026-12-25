@@ -53,6 +53,22 @@ def test_create_patient_unauthenticated(client):
     assert response.status_code == 401
 
 
+def test_spaces_around_a_record_number_make_no_second_patient(client, auth_headers):
+    """Two rows for one person would split their handoffs, and each half would look whole."""
+    first = _create_patient(client, auth_headers, "MRN-7", " Asha Rao ")
+    assert (first.status_code, first.json()["name"]) == (201, "Asha Rao")
+    for mrn in ("MRN-7 ", "  MRN-7", "\tMRN-7\n"):
+        again = _create_patient(client, auth_headers, mrn)
+        assert (again.status_code, again.json()["error"]) == (409, "MRN_ALREADY_EXISTS"), repr(mrn)
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\u200b", "\u2800 "])
+@pytest.mark.parametrize("field", ["mrn", "name"])
+def test_a_patient_needs_a_number_and_a_name_that_can_be_read(client, auth_headers, field, blank):
+    values = {"mrn": "MRN-8", "name": "Asha Rao", field: blank}
+    assert _create_patient(client, auth_headers, **values).status_code == 422
+
+
 def test_create_patient_without_date_of_birth(client, auth_headers):
     """Creating a patient without date_of_birth is valid (field is optional)."""
     response = client.post(

@@ -175,6 +175,8 @@ def test_every_section_has_a_job_or_is_kept_and_no_job_writes_over_a_kept_result
     names = {name for name, _ in run_all.SECTIONS}
     assert names == set(run_all.WEIGHTS) | set(run_all.KEPT)
     assert not set(run_all.WEIGHTS) & set(run_all.KEPT)
+    files = [run_all.FILES.get(name, name) for name in names]
+    assert len(set(files)) == len(files)
     assert set(run_all.WRITERS) | set(run_all.SCRIPTS) | {"model"} == set(run_all.WEIGHTS)
 
 
@@ -189,20 +191,19 @@ def test_without_the_records_e4_is_skipped_and_its_file_is_kept(tmp_path, monkey
 
 def test_a_job_writes_under_its_own_name(tmp_path, monkeypatch):
     monkeypatch.setattr(run_all.outside, "missing_data", lambda: [])
-    calls = {}
+    calls = []
 
     def command(module, *args):
-        calls[module] = args
+        calls.append((module, args))
         return subprocess.CompletedProcess(module, 0, "", "")
 
     monkeypatch.setattr(run_all, "command", command)
     for name in run_all.WRITERS:
         assert "ok" in run_all.run_job(name, tmp_path, False)
-    for name, module in run_all.WRITERS.items():
-        if module in run_all.KEPT.values():  # the same script wrote a kept result
-            assert calls[module] == ("--out", str(tmp_path), "--name", name)
-        else:
-            assert calls[module] == ("--out", str(tmp_path))
+    for (name, module), call in zip(run_all.WRITERS.items(), calls, strict=True):
+        # the same script wrote a kept result
+        named = ("--name", name) if module in run_all.KEPT.values() else ()
+        assert call == (module, ("--out", str(tmp_path), *named))
 
 
 @pytest.mark.parametrize("script, kept", [(e3, "e3"), (restart, "restart")])

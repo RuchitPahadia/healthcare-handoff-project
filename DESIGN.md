@@ -1,6 +1,6 @@
 ---
 name: HandoffPro
-description: A handoff app that shows who is responsible for the patient. That changes only after the receiver passes a short check or uses a logged override.
+description: A handoff app that shows who is responsible for the patient. A handoff moves that only after the receiver passes a short check or uses a logged override.
 colors:
   bg: "#F4F6F8"
   surface: "#FFFFFF"

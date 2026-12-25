@@ -9,6 +9,7 @@ We found no prior clinical handoff system in which the receiver cannot accept in
 What the code does, to be said with the claim:
 - The check passes only if **every first answer is right**. It asks 2 to 5 questions, so a receiver can have missed a fact that was not asked, and still accept. (Until 24 December 2026 one of four answers could be wrong.)
 - After 3 failed checks on the same content no new one starts.
+- **It can be passed without reading.** We had aimed for the best simulated attacker who never opens the handoff to pass under 1% of single checks. That target was missed everywhere: with typed answers and the lists as they were, 48 to 57% (README, Results 3).
 - Two other paths do not need a passed check: an **audited emergency override** by the receiver, with a typed reason, and an **admin reassignment**, which moves responsibility and that person's open tasks.
 
 ## The decision

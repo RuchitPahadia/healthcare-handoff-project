@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   answer, checkIsOpen, closeChecks, demoHandoffs, enter, openQuestion, passCheck, question, settled, startApp, type App,
 } from './app'
-import { inHours, sentHandoff } from './make'
+import { inHours, sentHandoff, submit } from './make'
 
 let app: App
 
@@ -226,6 +226,34 @@ test('declining a task needs a reason, and it stays with the sender', async ({ p
   const decline = page.getByRole('button', { name: 'Decline', exact: true })
   await expect(decline).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText('All decided')).toBeVisible()
+})
+
+test('a decision on a task that was changed meanwhile is not stored', async ({ page, context }) => {
+  const id = await sentHandoff(app, 'doctor1', 'doctor2', {
+    tasks: [{ title: 'Recheck the potassium at 18:00', item_type: 'OTHER' }],
+  })
+  await app.signIn(context, 'doctor2')
+  await page.goto(`${app.url}/handoffs/${id}`)
+  const decision = (task: string) => page.getByRole('group', { name: `Your decision on "${task}"` })
+  await expect(decision('Recheck the potassium at 18:00')).toBeVisible()
+
+  // the sender takes it back, rewrites the task and sends it again
+  const task = String(app.sql('SELECT id FROM handoff_items WHERE handoff_id = ?', id)[0].id)
+  await app.api('doctor1', 'POST', `/handoffs/${id}/return`, { reason: 'The task is wrong' })
+  await app.api('doctor1', 'PATCH', `/handoffs/${id}/items/${task}`, {
+    title: 'Stop the potassium infusion now',
+  })
+  await submit(app, 'doctor1', id)
+
+  const stored = () =>
+    app.sql('SELECT pending_decision AS it FROM handoff_items WHERE id = ?', task)[0].it
+  await decision('Recheck the potassium at 18:00').getByRole('button', { name: 'Accept' }).click()
+  await expect(page.getByText('Someone else changed this handoff')).toBeVisible()
+  await expect(decision('Stop the potassium infusion now')).toBeVisible()
+  expect(stored()).toBeNull()
+
+  await decision('Stop the potassium infusion now').getByRole('button', { name: 'Accept' }).click()
+  await expect.poll(stored).toBe('ACCEPT')
 })
 
 test('a handoff can be escalated and returned on a phone', async ({ page, context }) => {

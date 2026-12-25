@@ -272,8 +272,10 @@ def recipes(s: Scene) -> dict:
         ("POST", "/handoffs/{handoff_id}/readiness-check"): plain(f"{h}/readiness-check"),
         ("POST", "/handoffs/{handoff_id}/submit"): plain(f"{h}/submit", {}, stale),
         ("POST", "/handoffs/{handoff_id}/accept"): plain(
+            # an override that is in order goes through, whatever version it names: see
+            # test_an_override_during_a_check_does_not_tell_the_version
             f"{h}/accept", {}, stale, {"override": True, "reason": "short"},
-            {**stale, "override": True, "reason": "Stale override attempt"}),
+            {**stale, "override": True, "reason": "short"}),
         ("POST", "/handoffs/{handoff_id}/return"): plain(
             f"{h}/return", {"reason": "Wrong dose"}, {**stale, "reason": "Wrong dose"}, {}),
         ("POST", "/handoffs/{handoff_id}/reassign"): plain(
@@ -364,8 +366,7 @@ def test_the_other_handoffs_of_the_patient_are_hidden_too(client, db_session, ro
                and e["check_id"] == s.check["id"] for e in lists["locked"])
     mine = ok(s.call("GET", "/me/tasks"))
     assert mine["questions"] == []
-    stubs = [e for e in mine["owned"] + mine["proposed"] if e["id"] == other_id]
-    assert len(stubs) == (1 if part in ("receiver", "sender", "owner") else 0)
+    assert mine["owned"] == [] and mine["proposed"] == lists["locked"]
 
     locked = 0
     for (method, path), calls in recipes(s).items():

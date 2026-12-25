@@ -10,7 +10,7 @@ For a new session: read this first, then `audit/FINDINGS.md`. The branch is `fin
 | 1a. Lists hide the content until the handoff is opened | Done; the registered run is part 5 |
 | 1b. `docs/DEMO.md` | Done; walk through it again after part 3 |
 | 2. Audit | Done: 59 findings, 2 critical, 7 high, 25 medium, 25 low |
-| 3. Fix | Not started |
+| 3. Fix | Done: both critical, all high, 21 of 25 medium. F-13, 14, 17 and 19 are left for the user |
 | 4. Second look | Not started |
 | 5. Full test run | Not started |
 | 6. Documents | Not started |
@@ -38,6 +38,13 @@ For a new session: read this first, then `audit/FINDINGS.md`. The branch is `fin
 - G, the browser: no fault. Measured on 26 pages, two sizes, two themes; whole flow of sender and receiver by keyboard alone; settings, shortcuts, printing, injected and very long text, signing out in another tab. Scripts in `audit/repro/browser/`.
 - F, the history: `docs/EVALUATION.md` was only ever added to, apart from one line of Amendment 1 that was corrected in the minute it was committed. Amendment 3 has the wrong time, as deviation 34 says; its commit is before the code.
 - References (part 6, begun early): every link of `docs/RESEARCH.md` was opened or looked up in PubMed, Crossref, arXiv or DataCite, and title, authors and year match. Two links refuse robots (403); the document says so for one. What each source is said to state is not checked yet.
+
+## Part 3, 25 December 2026
+
+- Fixed with a test that failed before: F-01 to F-12, F-15, F-20, F-21, F-23, F-30 to F-34, F-56, F-57. Texts corrected: F-16, 18, 22, 24 to 29, 35, 38, 40, 45, 51 to 55. The rest is in `docs/KNOWN_ISSUES.md`. How each was shown is in `audit/FINDINGS.md`.
+- Decisions 116 to 125, deviations 45 to 48, Amendment 6 (`6579496`, before the code).
+- New names in `experiments.run_all`: `unopened` (with attacker 7c), `marking_audit`, `blind_audit`, `e1_audit`, `e3_audit`, `restart_audit`, `races_audit`. The files of before are kept and never written again. None of the new ones has been run yet: that is part 5.
+- Tests at this commit: 3,011 Python tests, 71 web unit tests, types, lint, build (143.87 kB gzipped by Vite's count) and 83 browser tests in two halves. Three Python and three browser tests failed first, because they described the old behaviour (an override with an old version is refused, no entry in "My tasks", no `export.json`). They were changed and run again alone.
 
 ### Plan for part 3 (decided 25 December, 20:35, after asking a second reviewer)
 

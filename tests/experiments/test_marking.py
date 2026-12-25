@@ -1,5 +1,6 @@
 import json
 
+from audit.repro import blind
 from experiments.receiver import marking
 
 
@@ -35,3 +36,18 @@ def test_writes_both_files_and_every_case_is_counted(tmp_path):
     assert total["right"]["total"] + total["wrong"]["total"] == total["cases"]
     assert sum(g["cases"] for g in report["groups"].values()) == total["cases"]
     assert "## Marking of typed answers" in (tmp_path / "marking.md").read_text(encoding="utf-8")
+
+
+def test_the_auditors_list_is_marked_as_the_check_marks_it(tmp_path):
+    marking.main(["--out", str(tmp_path), "--name", "blind_audit"])
+    report = json.loads((tmp_path / "blind_audit.json").read_text(encoding="utf-8"))
+    cases = json.loads(blind.CASES.read_text(encoding="utf-8"))
+    marks = {f"b{c['n']:03}": blind.marked(c) for c in cases}
+
+    assert report["total"]["cases"] == len(cases) == 195
+    assert set(report["groups"]) == {"names", "doses", "times"}
+    for label, bad, mark in (("right", "ids", False), ("wrong", "ids", True)):
+        here = [f"b{c['n']:03}" for c in cases if c["right"] is (label == "right")]
+        assert report["total"][label][bad] == [i for i in here if marks[i] is mark]
+        assert report["total"][label]["not_askable_ids"] == [i for i in here if marks[i] is None]
+    assert "An auditor wrote" in (tmp_path / "blind_audit.md").read_text(encoding="utf-8")

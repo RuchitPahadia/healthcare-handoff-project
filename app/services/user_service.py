@@ -72,11 +72,11 @@ class UserService:
         if actor_id not in {admin.id for admin in admins}:
             raise Forbidden()
 
-        if ward_id is not KEEP:
-            lock_row(self.db, User, user_id)  # so that the record names the ward they really left
+        lock_row(self.db, User, user_id)  # so that the record names what they really had
         user = self.repo.get(user_id)
         if not user:
             raise ResourceNotFound("User", user_id)
+        self.db.refresh(user)  # an admin was read before the lock
 
         def stored():
             return {"role": user.role.value, "is_active": user.is_active,

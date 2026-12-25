@@ -26,7 +26,7 @@ def run(name: str, change) -> None:
         result = analysis.compute(fake.write(folder / name))
         row = next(r for r in result["recall"] if r["facts"] == "all")
         end = f"mean {row['mean']:+.2f} points, {row['people']} people"
-        faults += name != "intact"
+        faults += name != "intact" and " in an answer" not in name  # those are to be analysed
     except StudyRefused as refused:
         end = f"refused: {str(refused)[:90]}"
     except Exception as error:
@@ -78,8 +78,10 @@ rng = random.Random(1)
 for people in (2, 3, 5, 12, 24):
     said = 0
     for _ in range(200):
-        low, high = analysis.interval([rng.gauss(0, 25) for _ in range(people)])
-        said += low > 0 or high < 0
+        values = [rng.gauss(0, 25) for _ in range(people)]
+        said += "The whole interval" in analysis._reading("All facts", {
+            "people": people, "mean": sum(values) / people, "interval": analysis.interval(values)}, "points")
     print(f"{people:3} people: {said / 2:.1f}%")
+    faults += said / 2 > 8
 shutil.rmtree(folder, ignore_errors=True)
 verdict(bool(faults))

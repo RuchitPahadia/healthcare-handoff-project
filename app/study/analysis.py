@@ -5,19 +5,23 @@ analysis.md and analysis.json. Everybody who gave consent is listed, counted or 
 """
 
 import csv
+import io
 import json
+from collections import Counter
 from pathlib import Path
 from random import Random
 from statistics import fmean, median
 from typing import Callable, Dict, List, Optional, Tuple
 
 from app.study.assign import C, N, R
-from app.study.place import StudyRefused
-from app.study.records import ANSWERS, PARTICIPANTS, RATINGS, SHEETS, STEPS
+from app.study.place import DATABASE, StudyRefused
+from app.study.records import (
+    ANSWERS, COLUMNS, PARTICIPANTS, RATINGS, RECORD, SHEETS, STEPS, digest)
 
 SEED = 20261228
 RESAMPLES = 10_000
 ENOUGH_PEOPLE = 24
+KEY_FACTS = 8  # of every case, and as many questions on every recall page
 CONDITION_NAMES = {N: "read and accept", C: "receiver check", R: "say it back"}
 FACTS = {
     "all": ("All facts", lambda a: True),
@@ -36,11 +40,25 @@ STOP_REASONS = {"": "", "NOT_GIVEN": "no reason given", "PARTICIPANT": "the part
 def _read(path: Path) -> List[dict]:
     if not path.is_file():
         raise StudyRefused(f"{path} is missing.")
-    text = path.read_text(encoding="utf-8-sig")
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        raise StudyRefused(f"{path.name} is not saved as UTF-8. Save it as \"CSV UTF-8\".")
     header = text.partition("\n")[0]
     # a spreadsheet may save with semicolons, depending on the country
     delimiter = ";" if header.count(";") > header.count(",") else ","
-    return list(csv.DictReader(text.splitlines(keepends=True), delimiter=delimiter))
+    # not splitlines(): a line separator pasted into an answer would tear its line apart
+    rows = list(csv.DictReader(io.StringIO(text, newline=""), delimiter=delimiter))
+    for number, row in enumerate(rows, 2):
+        if None in row or None in row.values():
+            raise StudyRefused(f"{path.name}: row {number} has too many or too few cells.")
+    return rows
+
+
+def _once(name: str, what: str, keys: list) -> None:
+    twice = [key for key, n in Counter(keys).items() if n > 1]
+    if twice:
+        raise StudyRefused(f"{name} holds {what} {twice[0]} more than once.")
 
 
 def _mark(value: Optional[str]) -> Optional[bool]:
@@ -49,7 +67,9 @@ def _mark(value: Optional[str]) -> Optional[bool]:
 
 def _sheet(path: Path, answers: List[dict]) -> Dict[str, Dict[str, bool]]:
     """{answer id: {"record": right, "sent": right}} of one scorer; an empty answer is wrong."""
-    rows = {row["id"]: row for row in _read(path)}
+    lines = _read(path)
+    _once(path.name, "answer", [row["id"] for row in lines])
+    rows = {row["id"]: row for row in lines}
     wanted = {a["id"]: a for a in answers if a["answer"]}
     if set(rows) != set(wanted):
         raise StudyRefused(f"{path.name} does not hold the same answers as {ANSWERS}. Score the "
@@ -72,11 +92,51 @@ def _sheet(path: Path, answers: List[dict]) -> Dict[str, Dict[str, bool]]:
 def _load(folder: Path) -> dict:
     answers = _read(folder / ANSWERS)
     for a in answers:
+        if any(a[name] not in ("0", "1") for name in ("asked", "came_up", "slip")):
+            raise StudyRefused(f"{ANSWERS}: answer {a['id']} has something else than 0 or 1 in "
+                               "asked, came_up or slip.")
         a.update({name: a[name] == "1" for name in ("asked", "came_up", "slip")})
-        a["answer"] = a["answer"].strip()
-    return {"participants": _read(folder / PARTICIPANTS), "steps": _read(folder / STEPS),
-            "ratings": _read(folder / RATINGS), "answers": answers,
-            "sheets": [_sheet(folder / name, answers) for name in SHEETS]}
+    data = {"participants": _read(folder / PARTICIPANTS), "steps": _read(folder / STEPS),
+            "ratings": _read(folder / RATINGS), "answers": answers}
+    _fit_together(data)
+    return {**data, "sheets": [_sheet(folder / name, answers) for name in SHEETS],
+            "not_study_data": _not_study_data(folder)}
+
+
+def _fit_together(data: dict) -> None:
+    """Refuse files that contradict each other. A lost or doubled line would change a mean, and
+    nothing in the report would show it."""
+    people = [p["participant"] for p in data["participants"]]
+    _once(PARTICIPANTS, "participant", people)
+    _once(ANSWERS, "answer", [a["id"] for a in data["answers"]])
+    _once(RATINGS, "participant", [r["participant"] for r in data["ratings"]])
+    page = lambda row: (row["participant"], row["case"], row["condition"])
+    _once(STEPS, "step", [(s["kind"], s["participant"], s["case"]) for s in data["steps"]])
+    for name, rows in ((STEPS, data["steps"]), (ANSWERS, data["answers"]), (RATINGS, data["ratings"])):
+        strangers = {row["participant"] for row in rows} - set(people)
+        if strangers:
+            raise StudyRefused(f"{name} has participant {min(strangers)}, {PARTICIPANTS} has not.")
+    questions = {}
+    for a in data["answers"]:
+        questions.setdefault(page(a), []).append(a["question_number"])
+    asked = {page(s): s["finished_s"] for s in data["steps"] if s["kind"] == "RECALL"}
+    for key in {*questions, *(k for k, finished in asked.items() if finished)}:
+        if key not in asked or sorted(questions.get(key, ())) != [str(n + 1) for n in range(KEY_FACTS)]:
+            raise StudyRefused(f"{ANSWERS} and {STEPS} do not fit together for participant {key[0]}, "
+                               f"{key[1]}, condition {key[2]}: each recall page has {KEY_FACTS} answers.")
+
+
+def _not_study_data(folder: Path) -> str:
+    """Why these numbers are not from the study's own database, or "" if they are."""
+    if not (folder / RECORD).is_file():
+        return f"There is no {RECORD}, so no export wrote these files."
+    record = json.loads((folder / RECORD).read_text(encoding="utf-8"))
+    changed = [name for name in COLUMNS if record["files"].get(name) != digest(folder / name)]
+    if changed:
+        return f"Changed since the export: {', '.join(changed)}."
+    if record["database"] != DATABASE.name:
+        return f"The data comes from {record['database'] or 'another database'}, not {DATABASE.name}."
+    return ""
 
 
 # ---------------------------------------------------------------- numbers
@@ -214,6 +274,7 @@ def compute(folder: Path) -> dict:
     recall = [row for other in others for row in _recall_differences(data, people, other)]
     counted = next(r["people"] for r in recall if r["facts"] == "all" and r["minus"] == N)
     return {
+        "not_study_data": data["not_study_data"],
         "people_counted": counted,
         "feasibility": counted < ENOUGH_PEOPLE,
         "settings": {"resamples": RESAMPLES, "seed": SEED},
@@ -257,6 +318,10 @@ def _reading(name: str, row: dict, unit: str) -> str:
     if row["interval"] is None:
         return f"- {name}: too few people for an interval."
     low, high = row["interval"]
+    if row["people"] < ENOUGH_PEOPLE:
+        # with 5 people and no difference, 18% of such intervals exclude 0
+        return (f"- {name}: {_signed(row['mean'])} {unit} ({_span(row['interval'])}). Too few "
+                "people to say whether there is a difference.")
     where = ("The interval includes 0, so no difference was found." if low <= 0 <= high
              else f"The whole interval is {'above' if low > 0 else 'below'} 0.")
     return f"- {name}: {_signed(row['mean'])} {unit} ({_span(row['interval'])}). {where}"
@@ -328,8 +393,10 @@ def _agreement_line(name: str, found: dict) -> str:
 def report(result: dict) -> str:
     kind = "Feasibility study" if result["feasibility"] else "Study"
     checks = result["checks"][0]
+    why = result["not_study_data"]
     lines = [
-        f"# {kind}: recall of {result['people_counted']} people", "",
+        f"# {'NOT STUDY DATA. ' if why else ''}{kind}: recall of {result['people_counted']} people",
+        "", *([f"**These numbers are no result of the study.** {why}", ""] if why else []),
         "Written by `python -m app.study analyse`. The rules were fixed in docs/STUDY_MODE.md "
         "before any data existed. "
         f"Intervals: bootstrap over people, {result['settings']['resamples']:,} resamples, seed "

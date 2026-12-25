@@ -1,6 +1,7 @@
 """Tests for the Alembic setup."""
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -10,7 +11,8 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, event, inspect
+from sqlalchemy.engine import Engine
 from sqlalchemy.pool import NullPool
 
 import app.models  # noqa: F401  (registers every table on Base.metadata)
@@ -96,3 +98,50 @@ def test_creating_the_app_does_not_touch_the_schema(monkeypatch):
 
     monkeypatch.setattr(Base.metadata, "create_all", fail)
     create_app()
+
+
+def test_an_upgrade_that_was_cut_off_is_finished_by_the_next(tmp_path, monkeypatch):
+    """What a killed process leaves is the file and its journal. Both are copied before every
+    statement of an upgrade from 0001, and every tenth copy is upgraded again."""
+    whole, copies = tmp_path / "whole.db", []
+
+    def use(path):
+        monkeypatch.setattr(settings, "database_url", f"sqlite:///{path.as_posix()}")
+
+    def copy(*_):
+        to = tmp_path / f"copy{len(copies)}.db"
+        shutil.copy(whole, to)
+        journal = Path(f"{whole}-journal")
+        if journal.exists():
+            shutil.copy(journal, f"{to}-journal")
+        copies.append(to)
+
+    use(whole)
+    command.upgrade(alembic_config(), "0001")
+    event.listen(Engine, "before_cursor_execute", copy)
+    try:
+        command.upgrade(alembic_config(), "head")
+    finally:
+        event.remove(Engine, "before_cursor_execute", copy)
+
+    assert len(copies) > 100
+    for path in copies[5::10]:
+        use(path)
+        command.upgrade(alembic_config(), "head")
+        engine = create_engine(settings.database_url, poolclass=NullPool)
+        assert schema_differences(engine) == []
+
+
+def test_two_starts_at_once_both_find_an_upgraded_database(tmp_path, monkeypatch):
+    url = f"sqlite:///{(tmp_path / 'two.db').as_posix()}"
+    monkeypatch.setattr(settings, "database_url", url)
+    command.upgrade(alembic_config(), "0001")
+
+    starts = [subprocess.Popen(
+        [sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT,
+        env={**os.environ, "DATABASE_URL": url}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True) for _ in range(2)]
+    said = [start.communicate(timeout=120)[0] for start in starts]
+
+    assert [start.returncode for start in starts] == [0, 0], said
+    assert schema_differences(create_engine(url, poolclass=NullPool)) == []

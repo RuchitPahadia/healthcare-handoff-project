@@ -1,18 +1,20 @@
 """Export and delete, on sessions that a test plays through the API. No such data is a result."""
 
+import contextlib
 import csv
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
 from app.models.audit_log import AuditLog
 from app.models.handoff import Handoff
+from app.study import __main__ as cli
 from app.study.analysis import compute, report
-from app.study.models import StudyAnswer, StudyRatings, StudyStep
+from app.study.models import StudyAnswer, StudyInfo, StudyRatings, StudyStep
 from app.study.place import StudyRefused
 from app.study.records import (
-    ANSWERS, COLUMNS, PARTICIPANTS, RATINGS, SHEET_COLUMNS, SHEETS, STEPS, delete, export)
+    ANSWERS, COLUMNS, PARTICIPANTS, RATINGS, RECORD, SHEET_COLUMNS, SHEETS, STEPS, delete, export)
 from tests.study.conftest import REASON, participant, seat
 
 
@@ -21,9 +23,9 @@ def read(folder, name) -> list:
         return list(csv.DictReader(file))
 
 
-def exported(seat, folder):
+def exported(seat, folder, database="a-test.db"):
     seat.db.expire_all()
-    export(seat.db, seat.plan.cases, folder)
+    export(seat.db, seat.plan.cases, folder, database)
     return folder
 
 
@@ -31,7 +33,7 @@ def test_every_file_with_its_columns(either, tmp_path):
     either.session(3)
     folder = exported(either, tmp_path / "out")
 
-    assert {p.name for p in folder.iterdir()} == {*COLUMNS, *SHEETS}
+    assert {p.name for p in folder.iterdir()} == {*COLUMNS, *SHEETS, RECORD}
     for name, columns in {**COLUMNS, SHEETS[0]: SHEET_COLUMNS, SHEETS[1]: SHEET_COLUMNS}.items():
         assert list(read(folder, name)[0]) == columns
     cases = 2 * either.conditions
@@ -155,7 +157,8 @@ def test_from_sessions_to_the_report(either, tmp_path):
     assert all(r["mean"] == pytest.approx(0) for r in every)
     assert result["checks"][0]["handoffs"] == 6 and result["checks"][0]["override"] == 0
     assert all(t["people"] == 3 for t in result["time"])
-    assert "# Feasibility study" in report(result)
+    assert "# NOT STUDY DATA. Feasibility study" in report(result)
+    assert "comes from a-test.db, not study.db" in report(result)
 
 
 # ---------------------------------------------------------------- delete
@@ -231,3 +234,31 @@ def test_seconds_are_counted_from_consent(two, tmp_path):
     row = read(exported(two, tmp_path / "out"), STEPS)[0]
 
     assert (row["opened_s"], row["finished_s"], row["seconds"]) == ("100.0", "161.5", "61.5")
+
+
+def test_only_an_unchanged_export_of_the_study_database_is_called_the_study(two, tmp_path):
+    """The rest is a try-out or made up, and the title of the report says so."""
+    two.session(3)
+    folder = exported(two, tmp_path / "out", "study.db")
+    score(folder, lambda *_: (1, 1))
+    title = lambda: report(compute(folder)).splitlines()[0]
+
+    assert title() == "# Feasibility study: recall of 1 people"
+
+    ratings = (folder / RATINGS).read_text(encoding="utf-8-sig")
+    (folder / RATINGS).write_text(ratings.replace("5", "6"), encoding="utf-8-sig")
+    assert title().startswith("# NOT STUDY DATA. ")
+    assert "Changed since the export: ratings.csv." in report(compute(folder))
+
+
+def test_an_export_after_the_cases_changed_is_refused(two, tmp_path, monkeypatch, capsys):
+    """It would put the new right answers beside answers to the old cases."""
+    two.session(3)
+    monkeypatch.setattr(cli, "_database", lambda: contextlib.nullcontext(two.db))
+    info = StudyInfo(id=1, conditions=2, content_hash="of other cases", made_at=datetime.utcnow())
+    monkeypatch.setattr(two.db, "get", lambda *_: info)
+
+    assert cli.main(["export", "--out", str(tmp_path / "out")]) == 1
+
+    assert "have changed since this study was started" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()

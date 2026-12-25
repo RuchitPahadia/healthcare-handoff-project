@@ -1,6 +1,8 @@
 """Taking the data out of the study database, and deleting one participant from it."""
 
 import csv
+import hashlib
+import json
 from pathlib import Path
 from typing import Dict, Iterable, List
 
@@ -18,6 +20,7 @@ from app.study.place import StudyRefused
 PARTICIPANTS, STEPS, RATINGS, ANSWERS = (
     "participants.csv", "steps.csv", "ratings.csv", "answers.csv")
 SHEETS = ("score_a.csv", "score_b.csv")
+RECORD = "export.json"  # what was written, so that the analysis knows where numbers come from
 
 COLUMNS = {
     PARTICIPANTS: ["participant", "conditions", "year_of_study", "status", "stop_reason", "seconds"],
@@ -72,9 +75,14 @@ def _step_row(step: StudyStep, consent) -> list:
             _plain(step.override_reason or ""), None if step.asked is None else len(step.asked)]
 
 
-def export(db: Session, cases: Dict[str, StudyCase], out: Path) -> List[str]:
-    """Write every file into ``out``. Refused if one is there: a sheet may be scored already."""
-    there = [name for name in (*COLUMNS, *SHEETS) if (out / name).exists()]
+def digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def export(db: Session, cases: Dict[str, StudyCase], out: Path, database: str = "") -> List[str]:
+    """Write every file into ``out``. Refused if one is there: a sheet may be scored already.
+    ``database`` is the name of the file the data comes from."""
+    there = [name for name in (*COLUMNS, *SHEETS, RECORD) if (out / name).exists()]
     if there:
         raise StudyRefused(f"{out} already holds {', '.join(there)}. Nothing was written. "
                            "Give --out a new folder.")
@@ -108,6 +116,10 @@ def export(db: Session, cases: Dict[str, StudyCase], out: Path) -> List[str]:
     to_score = [sheet_row(a) for a in sorted(answers, key=lambda a: a.id) if a.answer]
     for sheet in SHEETS:
         _write(out / sheet, SHEET_COLUMNS, to_score)
+    # not the sheets: they are there to be filled in
+    (out / RECORD).write_text(json.dumps(
+        {"database": database, "files": {name: digest(out / name) for name in COLUMNS}},
+        indent=1) + "\n", encoding="utf-8", newline="\n")
     return [*COLUMNS, *SHEETS]
 
 

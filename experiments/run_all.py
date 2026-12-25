@@ -1,14 +1,16 @@
 """Run every experiment and collect the results.
 
-    python -m experiments.run_all [--only typed_final,marking_final,...] [--dev] [--out DIR]
+    python -m experiments.run_all [--only unopened,marking_audit,...] [--dev] [--out DIR]
 
 WARNING: without --dev or --only, this runs E1 on the benchmark: the official run.
 
-e1, e3, restart and unread were measured on the check with four options for every question.
-typed is typed answers without the extra question for short handoffs; typed_extra and marking
-are from before amendment 3, and marking_first from before the first correction. Their files
-are kept and shown, and never written again: e1_typed, e3_typed, restart_typed, typed_final and
-marking_final are the same measurements on the check as it is now.
+Files from before a change of the rules are kept and shown, and never written again. e1, e3,
+restart and unread were measured on the check with four options for every question. typed is
+typed answers without the extra question for short handoffs; typed_extra and marking are from
+before amendment 3, and marking_first from before the first correction. e1_typed, e3_typed,
+restart_typed, typed_final, marking_final and races are from before the audit (amendment 6).
+On the check as it is now: unopened, marking_audit, blind_audit, e1_audit, e3_audit,
+restart_audit and races_audit.
 
 outside (E4) needs the records of docs/EVALUATION.md, Amendment 4, which are not in git: without
 them it is skipped and its file from before is kept.
@@ -45,37 +47,51 @@ SECTIONS = (
     ("unread", "Exploratory: passing without opening the handoff"),
     ("typed", "Amendment 2: passing without opening the handoff, before and after typed answers"),
     ("typed_extra", "Amendment 2: the same with one more question on short handoffs"),
-    ("typed_final", "Amendment 3: the same after the corrections, the check as it is now"),
-    ("unopened", "Amendment 5: the same before and after the lists hid what is not opened"),
+    ("typed_final", "Amendment 3: the same after the corrections, before the audit"),
+    ("unopened", "Amendments 5 and 6: the same before and after the lists hid what is not opened, "
+                 "the check as it is now"),
     ("marking_first", "Amendment 2: marking of typed answers, before the first correction"),
     ("marking", "Amendment 2: marking of typed answers, after it"),
-    ("marking_final", "Amendment 3: marking of typed answers, the rules as they are now"),
+    ("marking_final", "Amendment 3: marking of typed answers, before the audit"),
+    ("marking_audit", "Amendment 6: marking of typed answers, the rules as they are now"),
+    ("blind_audit", "Amendment 6: the same rules on a list written without knowing them"),
     ("e1_typed", "Amendment 2: E1 again, for its arm with the check"),
+    ("e1_audit", "Amendment 6: the same, the check as it is now"),
     ("e3_typed", "Amendment 2: E3 again, with typed answers"),
+    ("e3_audit", "Amendment 6: the same, the check as it is now"),
     ("restart_typed", "Amendment 2: guess and restart again, with typed answers"),
+    ("restart_audit", "Amendment 6: the same, the check as it is now"),
     ("model", "E2. Model exploration of app/domain/custody.py"),
     ("builds", "E2. The same harness on three builds"),
-    ("races", "E2. Simultaneous requests and crashes"),
+    ("races", "E2. Simultaneous requests and crashes, when requests were handled one by one"),
+    ("races_audit", "Amendment 6: the same on the app as it is now, with requests in threads"),
     ("outside", "E4. Records that somebody else wrote"))
 # working processes of each job: E1 has the original-rules worker; races runs two servers and
 # the worker that calls them; builds is given the whole limit because it is heavy
-WEIGHTS = {"e1_ablation": 2, "e1_revised": 2, "typed_final": 3, "unopened": 3, "marking_final": 1,
-           "e1_typed": 2, "e3_typed": 1, "restart_typed": 1, "model": 1, "builds": 3, "races": 3, "outside": 2}
+WEIGHTS = {"e1_ablation": 2, "e1_revised": 2, "unopened": 3, "marking_audit": 1,
+           "blind_audit": 1, "e1_audit": 2, "e3_audit": 1, "restart_audit": 1, "model": 1,
+           "builds": 3, "races_audit": 3, "outside": 2}
 WRITERS = {"e1_ablation": "experiments.benchmark.ablation",
            "e1_revised": "experiments.benchmark.revised",
-           "typed_final": "experiments.receiver.typed",
            "unopened": "experiments.receiver.unopened",
-           "marking_final": "experiments.receiver.marking",
-           "e1_typed": "experiments.benchmark.score", "e3_typed": "experiments.receiver.e3",
-           "restart_typed": "experiments.receiver.restart",
+           "marking_audit": "experiments.receiver.marking",
+           "blind_audit": "experiments.receiver.marking",
+           "e1_audit": "experiments.benchmark.score", "e3_audit": "experiments.receiver.e3",
+           "restart_audit": "experiments.receiver.restart",
            "outside": "experiments.outside.score"}  # these write <name>.json themselves
 # measured on code that has changed since, and kept as they are
 KEPT = {"e1": "experiments.benchmark.score", "e3": "experiments.receiver.e3",
         "restart": "experiments.receiver.restart", "unread": "experiments.receiver.unread",
         "typed": "experiments.receiver.typed", "typed_extra": "experiments.receiver.typed",
-        "marking_first": "experiments.receiver.marking", "marking": "experiments.receiver.marking"}
-SCRIPTS = {"builds": "experiments.custody.compare_builds", "races": "experiments.custody.races"}
-FILES = {"builds": "custody_builds", "races": "custody_races"}  # other jobs: <name>.json
+        "typed_final": "experiments.receiver.typed",
+        **dict.fromkeys(("marking_first", "marking", "marking_final"),
+                        "experiments.receiver.marking"),
+        "e1_typed": "experiments.benchmark.score", "e3_typed": "experiments.receiver.e3",
+        "restart_typed": "experiments.receiver.restart", "races": "experiments.custody.races"}
+SCRIPTS = {"builds": "experiments.custody.compare_builds",
+           "races_audit": "experiments.custody.races"}
+FILES = {"builds": "custody_builds", "races": "custody_races",
+         "races_audit": "custody_races_audit"}  # other jobs: <name>.json
 # The limits of the official searches: build, task bounds, states, seconds per bound.
 SEARCHES = (("original", (1, 2), 2000, 240), ("stabilised", (1, 2), 8000, 900),
             ("final", (1,), 30000, 780), ("final", (2,), 30000, 480))
@@ -87,17 +103,19 @@ DEPENDS_ON = {
     "e3": ("app/domain",), "restart": ("app/domain",), "unread": ("app",),
     **dict.fromkeys(("typed", "typed_extra", "typed_final"), ("app/domain", "app/services")),
     "unopened": ("app/domain", "app/services", "app/api"),
-    **dict.fromkeys(("marking_first", "marking", "marking_final"),
+    **dict.fromkeys(("marking_first", "marking", "marking_final", "marking_audit", "blind_audit"),
                     ("app/domain/answers.py", "app/domain/known_names.py")),
-    "e1_typed": ("app/domain/receiver_check.py", "app/domain/answers.py"),
-    "e3_typed": ("app/domain",), "restart_typed": ("app/domain",),
+    **dict.fromkeys(("e1_typed", "e1_audit"),
+                    ("app/domain/receiver_check.py", "app/domain/answers.py",
+                     "app/domain/known_names.py")),
+    **dict.fromkeys(("e3_typed", "e3_audit", "restart_typed", "restart_audit"), ("app/domain",)),
     "model": ("app/domain/custody.py", "app/domain/text.py", "app/domain/types.py"),
-    "builds": ("app",), "races": ("app",),
+    "builds": ("app",), "races": ("app",), "races_audit": ("app",),
     "outside": ("app/domain/gate.py", "app/domain/types.py", "app/domain/receiver_check.py",
                 "app/domain/answers.py", "experiments/outside")}
 TIMEOUT = 900
 # one call of compare_builds searches one SEARCHES entry, at most 2 x 900 s plus extraction
-TIMEOUTS = {"experiments.receiver.typed": 7200, "experiments.receiver.unopened": 7200,
+TIMEOUTS = {"experiments.receiver.unopened": 7200,
             "experiments.custody.explore_model": 3600,  # 2 tasks runs without a time limit
             "experiments.custody.compare_builds": 2400, "experiments.custody.races": 3600}
 
@@ -197,7 +215,7 @@ def not_run(report) -> list:
 def run_job(name: str, out: Path, dev: bool) -> str:
     began = time.perf_counter()
     target = out / f"{FILES.get(name, name)}.json"
-    if dev and name in ("e1_ablation", "e1_revised", "typed_final", "unopened", "marking_final",
+    if dev and name in ("e1_ablation", "e1_revised", "unopened", "marking_audit", "blind_audit",
                         "outside"):
         return f"{name}: skipped, it runs the real rules on the test cases"
     if name == "outside" and outside.missing_data():
@@ -206,7 +224,7 @@ def run_job(name: str, out: Path, dev: bool) -> str:
     if name in WRITERS:
         module = WRITERS[name]
         args = ["--out", str(out)] + (["--name", name] if module in KEPT.values() else [])
-        args += ["--dev"] if dev and name == "e1_typed" else []
+        args += ["--dev"] if dev and name == "e1_audit" else []
         done = command(module, *args)
         if done.returncode:  # no stale result may pass for this run's
             target.write_text(json.dumps({"meta": meta(MASTER_SEED), **parsed(done)}, indent=1),
@@ -275,7 +293,8 @@ def section(name: str, out: Path) -> str:
         return "Not run."
     data = json.loads(path.read_text(encoding="utf-8"))
     info = data.get("meta")
-    if info is None and name in SCRIPTS:  # the file the script itself wrote
+    by_script = name in SCRIPTS or name == "races"
+    if info is None and by_script:  # the file the script itself wrote
         data = {"report": data}
         head = (f"From `{path.name}`, written by the script itself: it records no date or seed. "
                 "The commit of each build is in the tables.")
@@ -285,7 +304,7 @@ def section(name: str, out: Path) -> str:
                 f"{' with uncommitted changes' if info.get('uncommitted_changes') else ''}, "
                 f"seed {info.get('seed')}, {info.get('date_utc')} UTC, "
                 f"Python {info.get('python')}.")
-    final = (data.get("report") or {}).get("final") if name in SCRIPTS else None
+    final = (data.get("report") or {}).get("final") if by_script else None
     commit = final.get("ref") if final else (info or {}).get("commit")
     changed = changed_since(commit, DEPENDS_ON[name]) if name in DEPENDS_ON and commit else []
     if changed:
@@ -293,7 +312,7 @@ def section(name: str, out: Path) -> str:
                  f"{', '.join(changed)}.**")
     if data.get("returncode"):
         body = "**FAILED.**\n\n```\n" + "\n".join(data.get("errors", [])) + "\n```"
-    elif name in {**WRITERS, **KEPT}:
+    elif name not in TABLES:
         markdown = import_module({**WRITERS, **KEPT}[name]).markdown
         body = markdown(data).split("\n", 2)[2]
     else:

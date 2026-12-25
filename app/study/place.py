@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "study-data"
+DATABASE = DATA / "study.db"  # another file is a try-out
 CASES = ROOT / "study" / "cases.json"
 CONSENT = ROOT / "study" / "consent.html"
 
@@ -30,7 +31,7 @@ def use_own_database() -> None:
     """Call before anything of the app is imported. A .env file never wins over this."""
     if "DATABASE_URL" not in os.environ:
         DATA.mkdir(exist_ok=True)
-        os.environ["DATABASE_URL"] = f"sqlite:///{(DATA / 'study.db').as_posix()}"
+        os.environ["DATABASE_URL"] = f"sqlite:///{DATABASE.as_posix()}"
     # nobody signs in, so no token has to outlive the process
     os.environ.setdefault("SECRET_KEY", secrets.token_urlsafe(48))
 
@@ -42,6 +43,14 @@ def content_hash(conditions: int) -> str:
     content = [json.loads(CASES.read_text(encoding="utf-8")),
                read_rows(assignment_file(conditions))]
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
+
+
+def require_same_content(info) -> None:
+    """The answers of a study belong to the cases and the list it was started with."""
+    if info.content_hash != content_hash(info.conditions):
+        raise StudyRefused(
+            "The cases or the assignment list have changed since this study was started. "
+            "Put them back, or move study-data/study.db away to start a new study.")
 
 
 def claim_database(engine, conditions: int) -> None:
@@ -70,7 +79,4 @@ def claim_database(engine, conditions: int) -> None:
             raise StudyRefused(
                 f"This study was started with {info.conditions} conditions, and one database "
                 f"holds one study. Start with --conditions {info.conditions}.")
-        if info.content_hash != content_hash(conditions):
-            raise StudyRefused(
-                "The cases or the assignment list have changed since this study was started. "
-                "Put them back, or move study-data/study.db away to start a new study.")
+        require_same_content(info)

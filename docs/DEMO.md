@@ -21,7 +21,7 @@ For the examiners. All people and patients are invented. `web/e2e/demo.spec.ts` 
 
 | Time | Who | Do | Say |
 |---|---|---|---|
-| 0:00 | Meera | Show **Needs you now**. | In many handoffs the message is sent and nobody can tell whether it arrived. Here responsibility moves only when the receiver has passed a short check, or has used an override that is logged. |
+| 0:00 | Meera | Show **Needs you now**. | In many handoffs the message is sent and nobody can tell whether it arrived. Here a handoff moves it only when the receiver has passed a short check, or has used an override that is logged. An administrator can also move it, with a reason, and that is logged too. |
 | 0:20 | Meera | **Edit draft** for Synthetic Patient One. Point at "Nothing stops sending". Choose **Send for review**. | Fixed rules look for gaps before sending. There is no AI in the app. Meera is still responsible. |
 | 0:50 | Rohan | Reload the page. Two handoffs wait. | He sees who, how ill and by when. The rest says "Open the handoff to read it", because our own tests showed that the check could be passed from the lists. |
 | 1:10 | Rohan | **Read handoff** for Synthetic Patient Two. Give them ten seconds to read it. **Start the check**. | The handoff is now hidden, in the lists and in other tabs too. |
@@ -66,5 +66,5 @@ The questions are drawn at random, so any of these can come. A time has to be en
 ## Questions that will come
 
 - **Does it make patients safer?** Not tested. No patient, nurse or doctor has used it.
-- **Can the check be passed without reading?** Yes, sometimes. See "What does the receiver check do?" in the README.
+- **Can the check be passed without reading?** Yes, and often. We had aimed for under 1% of single checks for an attacker who never opens the handoff. In our simulation the best one passed about half. That is why the lists now hide the content until the handoff is opened. See "What does the receiver check do?" in the README.
 - **Is it allowed in a hospital in India?** We do not claim that. `docs/DPDP_MAPPING.md` lists what is missing.

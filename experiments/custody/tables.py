@@ -101,4 +101,4 @@ def model(report: dict) -> str:
                              "accepted", "violations of I1 to I7", "seconds"], rows))
 
 
-TABLES = {"builds": builds, "races": races, "model": model}
+TABLES = {"builds": builds, "races": races, "races_audit": races, "model": model}

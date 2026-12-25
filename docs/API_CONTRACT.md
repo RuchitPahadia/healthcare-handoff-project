@@ -13,10 +13,10 @@ Shared by the backend and web lanes. Change it here first, then in code.
 - Errors: `{"error": CODE, "message": text, "details"?: object}`.
   401 = not signed in, invalid token, or inactive user. 403 = signed in but not allowed. 404 = not found. 409 = state or version conflict. 422 = invalid body. 413 `REQUEST_TOO_LARGE` = a body over 1,000,000 bytes (`MAX_BODY_BYTES`).
 - A field the call does not take is 422, on patients, handoffs (also their action bodies), tasks and checks. Spaces around a text are dropped, and do not make it new content. A text made only of combining marks has no visible character.
-- Abuse limits, counted per server process: after 10 failed logins for one account from one address, or 50 from one address, within 5 minutes, and after 20 signups from one address within an hour, the answer is 429 `TOO_MANY_ATTEMPTS` with `Retry-After`.
+- Abuse limits, counted per server process: after 10 failed logins for one account from one address, or 50 from one address, within 5 minutes, and after 20 signups from one address within an hour, the answer is 429 `TOO_MANY_ATTEMPTS` with `Retry-After`. The address is the one the connection comes from: `X-Forwarded-For` is not believed, so behind a proxy everybody shares one address.
 - `/docs`, `/redoc` and `/openapi.json` exist only in development (`DEBUG=True` or a SQLite database).
 - Lists: `{"total": int, "limit": int, "offset": int, "items": [...]}`; query `limit` (1-100, default 50), `offset` (0 to 2^63-1).
-- Concurrency: handoffs and items carry an integer `version`. Every write is compare-and-swap. Mutating bodies accept optional `expected_version`; if it is stale the answer is 409 `VERSION_CONFLICT` with `details.current_version`. Any change to an item also bumps its parent handoff's version.
+- Concurrency: handoffs and items carry an integer `version`. Every write is compare-and-swap. Mutating bodies accept optional `expected_version`; if it is stale the answer is 409 `VERSION_CONFLICT` with `details.current_version`. Any change to an item also bumps its parent handoff's version. An accept with `override: true` during the caller's own check pays no attention to `expected_version`: refusing it would say how many tasks and edits the hidden handoff has had.
 
 ## Auth and users
 | Call | Who | Notes |
@@ -50,7 +50,7 @@ Receivers and task assignees (create and update): an unknown id is 404 `USER_NOT
 Every email in a handoff or task has a name beside it: `created_by_name`, `assigned_to_name`, `responsible_name`, `owner_name`, `returned.by_name`, `escalation.by_name`. These, `name` in `GET /users` and the people in a receiver check come from one function (`app/services/people.py`), so the page and the check use the same words. Show them unchanged. If two accounts have names that read the same, active or not, both get their role added, as in "Meera Iyer (nurse)", and their address if the role is the same too. `display_name` is what the person typed and does not tell namesakes apart.
 
 ## Patients
-A duplicate MRN is 409 `MRN_ALREADY_EXISTS`.
+A duplicate MRN is 409 `MRN_ALREADY_EXISTS`. Spaces around an MRN or a name are dropped, and neither may be without a visible character (422).
 
 Patient: `{id, mrn, name, date_of_birth, created_by, created_at, updated_at}`; `date_of_birth` may be null.
 
@@ -84,7 +84,7 @@ Nothing escalates by itself: no scheduler runs, so an overdue task or deadline c
 
 The readiness gate also fails when the receiver's account is not active. `is_ready` is false in DRAFT (return sets it back); afterwards it is updated on submit and every item change, not on accept or resolve. It does not change by itself when a deadline passes or an account is deactivated, so use readiness-check for the current answer.
 
-Replacing the receiver of a draft moves the old receiver's tasks to the new one (audited as REASSIGN). `reason` and `action_taken` are trimmed and must then be 1-255 characters.
+Replacing the receiver of a draft offers every open task to the new one. Nobody owns a task by that, and no REASSIGN is recorded. `reason` and `action_taken` are trimmed and must then be 1-255 characters.
 
 submit, accept, resolve-escalation, complete and PATCH return the handoff; escalate returns `{escalation_event, handoff_status}`.
 
@@ -96,7 +96,7 @@ Handoff: `id, patient_id, patient_name, patient_mrn, created_by, created_by_emai
 | Call | Who |
 |---|---|
 | `GET /handoffs/{id}/items` | sender, receiver, admin: `{handoff_id, item_count, items: [...]}`; a task owner who is none of these gets only their own tasks, and `item_count` counts those |
-| `POST /handoffs/{id}/items` | sender, receiver, admin; never when COMPLETED (409) |
+| `POST /handoffs/{id}/items` | sender, receiver, admin; only in DRAFT and ACCEPTED (else 409) |
 | `GET /handoffs/{id}/items/{item_id}` | sender, receiver, admin, the item's assignee |
 | `PATCH /handoffs/{id}/items/{item_id}` `{status?, description?, due_date?, expected_version?}` | same as above, but only sender, receiver and admin may send `description` or `due_date`; never when COMPLETED (409) |
 
@@ -175,7 +175,7 @@ An escalation ends an open check (VOID). An accept with an override ends it as F
 ### Times in a check
 `timezone` is an IANA name such as `Asia/Kolkata`; the default is `UTC` and an unknown name is 422. Every time and date in that check's prompts, options and source lines is in that zone. A time is written `25 Dec 2026, 10:41 UTC+05:30` (`UTC` alone when the offset is zero), with the offset in force at that instant; a date is written `25 Dec 2026`, and a question about a date names the zone. The web app writes every time in exactly this form, in the browser's zone, and sends that zone, so that someone who read the page can recognise the answer word for word. A check that is already open or passed is returned as it was built, in its own zone.
 
-While a check is OPEN, that user gets 423 `CHECK_IN_PROGRESS` with `details: {check_id}` from `GET /handoffs/{id}`, its items and readiness check, and the same for every other handoff of that patient; see One lock for a patient. In lists and `/me/tasks` the entry holds only `id, patient_name, status, locked: true, check_id`. `GET /handoffs` gives these in `locked`, never in `items`; in `/me/tasks` they come first. No other response or error detail may show content of that handoff.
+While a check is OPEN, that user gets 423 `CHECK_IN_PROGRESS` with `details: {check_id}` from `GET /handoffs/{id}`, its items and readiness check, and the same for every other handoff of that patient; see One lock for a patient. In lists and `/me/tasks` the entry holds only `id, patient_name, status, locked: true, check_id`. `GET /handoffs` gives these in `locked`, never in `items`. In `/me/tasks` they stand first in `proposed`, the same ones as in `locked`, whether or not the caller has a task there; `owned` leaves their tasks out. No other response or error detail may show content of that handoff.
 
 ## Searching, filtering and order
 
@@ -222,14 +222,14 @@ Search words are patient names. The server's own log lines show addresses withou
 
 - `options` and `units` are empty lists and `timezone` is null where the table does not name them.
 - 422 and nothing is recorded: no form or more than one, a form that is not the one of the question (`WRONG_ANSWER_FORM`), an `amount` that is not one positive number (`UNREADABLE_AMOUNT`), a unit or time that cannot be read, an unknown option or an account that is not active (`UNKNOWN_OPTION`). These refusals never depend on the right answer and never repeat what was entered.
-- What counts as right is in `docs/EVALUATION.md`, Amendment 2, and in `app/domain/answers.py`. The answer is `{correct, source_line, check}` as before. It never says that an answer was nearly right, and no response, error or audit row holds the right answer or what was entered. The database keeps both, as it kept the option chosen.
+- What counts as right is in `docs/EVALUATION.md`, Amendments 2, 3 and 6, and in `app/domain/answers.py`. The answer is `{correct, source_line, check}` as before. It never says that an answer was nearly right, and no response, error or audit row holds the right answer or what was entered. The database keeps both, as it kept the option chosen.
 - "Name another ..." asks for a second medicine, allergy or test of the same kind. It accepts any true one that was not already named or shown in this check.
 - A check that was open or passed before this version keeps its questions, which are all `CHOICE`.
 
 ## One lock for a patient
 While a user has an OPEN check, **every handoff of that patient** is locked for that user, whatever part they have in it: sender, receiver, task owner or admin. Below, "locked" means this.
 - 423 `CHECK_IN_PROGRESS` with `details: {check_id}` from every call that names a locked handoff, reading or writing, and from `POST /handoffs` for that patient. `check_id` is the check on that handoff if there is one, else the open check on the patient. Exceptions: the calls of the check itself, and accept with `override: true`. Somebody who may not open the handoff at all gets 403, locked or not.
-- `locked` in `GET /handoffs` and the entries in `GET /me/tasks` hold one reduced entry for each locked handoff, with that `check_id`. Several entries may share one check. Questions to the sender (below) about a locked handoff are left out.
+- `locked` in `GET /handoffs` and `proposed` in `GET /me/tasks` hold one reduced entry for each locked handoff, with that `check_id`. Several entries may share one check. Questions to the sender (below) about a locked handoff are left out.
 - Starting a check while another one is open for the same patient: 423 with the `check_id` of the open one.
 - Accept with an override on a locked handoff works. It ends the check on that handoff only. If the handoff is still locked afterwards by a check on another one, the answer is the reduced entry instead of the handoff.
 - `GET /patients` stays as it is: it holds no handoff content.
@@ -290,7 +290,7 @@ A ward gives sight of its patients (name, MRN, date of birth) and of nothing els
 ## Shift handover
 One person hands several patients of their ward to one other person of the same ward. Each patient keeps their own handoff, with its own gate, check and acceptance. **There is no call that sends or accepts more than one.**
 
-**Session**: `{id, ward_id, ward_name, sender_id, sender_name, receiver_id, receiver_name, started_at, ended_at, version, total, done}`. `done` counts the handoffs that are accepted (also completed), accepted with an override, or returned by the receiver or an admin. The others are drafts that were never returned, drafts that the sender pulled back, and those waiting or escalated. The last return counts. A returned handoff that is sent again is not done.
+**Session**: `{id, ward_id, ward_name, sender_id, sender_name, receiver_id, receiver_name, started_at, ended_at, version, total, done}`. `done` counts the handoffs that are accepted (also completed), accepted with an override, or returned by the receiver. The others are drafts that were never returned, drafts that the sender pulled back, and those waiting or escalated. The last return counts. A returned handoff that is sent again is not done.
 
 **Session page**: a Session with `items: [entry of GET /handoffs]`, `locked: [reduced entry]` and `taken_out: [{handoff_id, patient_name, patient_mrn}]`, of handoffs the reader may still see. `items` is in the order of `sort=urgent`. Locked handoffs are in `locked` only, ordered by id, and take no part in the sorting. `total` and `done` count them by the status that `locked` shows anyway.
 

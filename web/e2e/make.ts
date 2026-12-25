@@ -34,7 +34,7 @@ export async function sentHandoff(app: App, from: Person, to: Person, content: C
 }
 
 /** Send a draft, giving every warning a reason. */
-async function submit(app: App, from: Person, id: string) {
+export async function submit(app: App, from: Person, id: string) {
   const { warnings } = (await app.api(from, 'POST', `/handoffs/${id}/readiness-check`, {})) as {
     warnings: { code: string; field: string }[]
   }

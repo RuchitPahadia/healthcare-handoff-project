@@ -224,3 +224,19 @@ registered run.
     the priority. That makes them stronger, and is written down in the addition to amendment 5, which
     was committed before the code (9e6eefd). `further.py` got two optional inputs for this, a seed
     and the guess at the priority. Without them it plays as before.
+
+## The audit (amendment 6)
+45. **The marking was corrected a third time**, two more than amendment 2 allowed. The registered
+    figures stay those of the first correction. The rerun is `marking_audit`; `blind_audit` holds
+    the list of an auditor who had read neither the rules nor our list.
+46. **Entry 25 is out of date.** The race and crash tests were made at commit 89e0401, where
+    requests were handled one after the other. Since c926bff (24 December 2026, 23:12) they run
+    in threads. `races_audit` is the same harness on the final code. The search through the real
+    API (`custody_builds`) is not made again: `app/domain/custody.py` has not changed.
+47. **The first E3 results were replaced** without a word here. They were committed as fc34899 at
+    08:11 on 24 December, measured at 6de3b9b. Changes to the check and to the simulator followed,
+    and the file was written again. 1,784 of the 26,274 numbers in it differ from the ones
+    published now. The old ones are in git.
+48. **25 of the 282 catches of the registered gate are warnings it also gives on the same handoff
+    without the fault**, all of them among the 50 "no rule was written for". The measure as
+    registered counts them. The present gate has none.

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app import policy
-from app.api.check_lock import locked_stub
+from app.api.check_lock import locked_entries
 from app.api.openings import unopened_ids
 from app.api.v1.serializers import item_responses, patient_names
 from app.db.database import get_db
@@ -21,33 +21,28 @@ router = APIRouter(prefix="/me", tags=["me"])
 
 
 def _entries(db: Session, user: CurrentUser, rows) -> list:
-    """`rows` are (item, handoff). A locked handoff gives one entry, under its own id.
+    """`rows` are (item, handoff). Tasks of a locked handoff are left out.
 
-    Locked entries come first, by handoff id: their place among the others would show when
-    the hidden task is due. For the same reason those of a handoff the user has not opened
-    come next, by id.
+    Those of a handoff the user has not opened come first, by id: their place among the
+    others would show when they are due.
     """
     locks = policy.open_checks(db, user.user_id, [h.id for _, h in rows])
+    rows = [(item, handoff) for item, handoff in rows if handoff.id not in locks]
     names = patient_names(db, {h.patient_id for _, h in rows})
-    closed = unopened_ids(db, user, [h for _, h in rows]) - set(locks)
-    full = iter(item_responses(
-        db, [i for i, h in rows if h.id not in locks and h.id not in closed]))
-    entries, stubbed = [], set()
+    closed = unopened_ids(db, user, [h for _, h in rows])
+    full = iter(item_responses(db, [i for i, h in rows if h.id not in closed]))
+    entries = []
     for item, handoff in rows:
         name = names.get(handoff.patient_id)
         if handoff.id in closed:
             entries.append(UnopenedTask(id=item.id, handoff_id=handoff.id, patient_name=name,
                                         handoff_status=handoff.status.value))
-        elif handoff.id not in locks:
+        else:
             entries.append(MyTask(
                 **next(full).model_dump(), patient_name=name,
                 handoff_status=handoff.status.value, handoff_assigned_to=handoff.assigned_to,
                 may_open=policy.is_participant(user, handoff)))
-        elif handoff.id not in stubbed:
-            stubbed.add(handoff.id)
-            entries.append(locked_stub(handoff, name, locks[handoff.id]))
-    return sorted(entries, key=lambda e: (0, e.id) if getattr(e, "locked", False)
-                  else (1, e.id) if getattr(e, "unopened", False) else (2, ""))
+    return sorted(entries, key=lambda e: (0, e.id) if getattr(e, "unopened", False) else (1, ""))
 
 
 def _questions(db: Session, user: CurrentUser) -> list:
@@ -96,6 +91,7 @@ def my_tasks(
     # what is offered in a handoff is read there first; a task somebody owns must not vanish
     offered = [entry for entry in _entries(db, current_user, proposed)
                if not getattr(entry, "unopened", False)]
+    # one entry for every locked handoff, always here: that it has a task, and whose, is hidden
     return MyTasksResponse(owned=_entries(db, current_user, owned),
-                           proposed=offered,
+                           proposed=locked_entries(db, current_user) + offered,
                            questions=_questions(db, current_user))

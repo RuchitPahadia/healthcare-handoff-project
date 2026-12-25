@@ -1,12 +1,12 @@
 """Passing without opening the handoff, before and after the lists stopped showing its content.
 
-Registered in docs/EVALUATION.md, Amendment 5.
+Registered in docs/EVALUATION.md, Amendments 5 and 6.
 
     python -m experiments.receiver.unopened --out experiments/results [--keep FOLDER --minutes 9]
 
 Both sides are played on the same code and the same handoffs, because only the lists changed
-and not the check. Attackers 1 to 6 are played by typed.py as it is; 6b, 7 and 7b are added
-here. "Before" is the best of 1 to 4, 6 and 7, and "after" the best of 1 to 4, 6b and 7b.
+and not the check. Attackers 1 to 6 are played by typed.py as it is; 6b, 7, 7b and 7c are added
+here. "Before" is the best of 1 to 4, 6 and 7, and "after" the best of 1 to 4, 6b, 7b and 7c.
 """
 
 import argparse
@@ -29,14 +29,17 @@ NAME = "unopened"
 WEIGHED_CASES = 1500  # attacker 7 goes through all of its learning cases for every question
 THRESHOLD = 0.6
 PARAMS = {"evidence": 5.0, "options": 1.0, "summary": 14.0, "titles": 1.5}
+WITH_DEADLINE = {**PARAMS, "deadline": 4.0}
 ADDED = {
     "lists_new": "6b. Attacker 6 with the new lists: severity, deadline and sender",
     "post": "7. Stronger list reader, with the old lists: weighs every learning case by all it has seen",
     "post_new": "7b. Attacker 7 with the new lists",
+    "post_due": "7c. Attacker 7b, and a learning case counts for less the further its deadline "
+                "is from the one shown",
 }
 ATTACKERS = {**T.ATTACKERS, **ADDED}
 ANYWAY = ("random", "commonest", "best", "restart")  # these read no list
-SIDES = {"before": (*ANYWAY, "lists", "post"), "after": (*ANYWAY, "lists_new", "post_new")}
+SIDES = {"before": (*ANYWAY, "lists", "post"), "after": (*ANYWAY, "lists_new", "post_new", "post_due")}
 MEASURES = {"single": ADDED, "all": ("lists_new",)}  # what is played here
 
 
@@ -54,15 +57,17 @@ def new_lists(world: SimpleNamespace) -> SimpleNamespace:
         elif record["kind"] == "DEADLINE":
             shown.append(record)
     severity = next(r["severity"] for r in shown if r["kind"] == "ILLNESS")
+    due = T.read_time(next(r["due"] for r in shown if r["kind"] == "DEADLINE"))
     guess = [{"kind": "ILLNESS", "priority": PRIORITY_OF[severity]}]
     return SimpleNamespace(**{
         **vars(world), "lists": shown, "hunch": guess, "guess": guess,
         "seen_in_lists": SimpleNamespace(
-            summary=frozenset(), titles=[], severity=world.seen_in_lists.severity)})
+            summary=frozenset(), titles=[], severity=world.seen_in_lists.severity,
+            minutes=(due - world.now).total_seconds() / 60)})
 
 
 def cell(job: tuple, steps: Path = None, until: float = float("inf")) -> dict:
-    """6b, 7 and 7b on one kind of handoff and one severity: {attacker: {measure: rate}}."""
+    """6b, 7, 7b and 7c on one kind of handoff and one severity: {attacker: {measure: rate}}."""
     seed, learning, single, everything, content, severity = job
     done = json.loads(steps.read_text(encoding="utf-8")) if steps and steps.exists() else {}
     weighed = learning[0], min(WEIGHED_CASES, learning[1])
@@ -80,17 +85,19 @@ def cell(job: tuple, steps: Path = None, until: float = float("inf")) -> dict:
             titles=[r["title"] for r in world.lists if r["kind"] == "TEST"])
         olds.append(world)
     news = [new_lists(world) for world in olds]
-    spec = F.spec_of("postL", "single", THRESHOLD, PARAMS)
+    specs = {"post": F.spec_of("postL", "single", THRESHOLD, PARAMS),
+             "post_new": F.spec_of("postL", "single", THRESHOLD, PARAMS),
+             "post_due": F.spec_of("postL", "single", THRESHOLD, WITH_DEADLINE)}
 
     def option_rng(handoff_id):
         return lambda ref, field: Random(f"{seed}:options:{handoff_id}:{ref}:{field}")
 
     def passes(attacker: str, measure: str, i: int) -> bool:
         rng = Random(f"{seed}:{attacker[:4]}:{measure}:{severity}:{content}:{i}")
-        world = (news if attacker.endswith("_new") else olds)[i]
+        world = (olds if attacker == "post" else news)[i]
         if attacker == "lists_new":
             return T.attack(app, ids[i], world, learned, "lists", measure, rng)
-        return F.attack(app, ids[i], world, few, cases, spec, rng)
+        return F.attack(app, ids[i], world, few, cases, specs[attacker], rng)
 
     with mock.patch.object(check_service, "_option_rng", option_rng), \
             mock.patch.object(views, "labels", lambda db: names), e3.cached_text():
@@ -104,7 +111,7 @@ def cell(job: tuple, steps: Path = None, until: float = float("inf")) -> dict:
                     raise T.OutOfTime(f"{content} {severity}: {len(done)} steps kept")
                 won = 0
                 for i in range(n):
-                    # the same questions for all three
+                    # the same questions for all
                     draws = Random(f"{seed}:unopened:{measure}:{severity}:{content}:{i}")
                     fake = SimpleNamespace(SystemRandom=lambda: draws,
                                            token_hex=lambda size: draws.randbytes(size).hex())
@@ -145,7 +152,7 @@ def play(jobs: list, processes: int, keep: str = "", until: float = float("inf")
 def markdown(report: dict) -> str:
     lines = ["## Passing without opening the handoff, before and after the lists hid its content "
              f"({report['name']})", "",
-             "Registered in docs/EVALUATION.md, Amendment 5. Simulated, not a finding about "
+             "Registered in docs/EVALUATION.md, Amendments 5 and 6. Simulated, not a finding about "
              "people. Shares with 95% Wilson intervals. **These are the attacks we know, not an "
              "upper bound.** They never open the handoff: somebody who opens it and does not "
              "read it has all of it back in the lists.", ""]
@@ -162,7 +169,7 @@ def markdown(report: dict) -> str:
               f" | {row['after']} {rates[row['after']]['rate']:.1%}"
               f" | {T.verdict(rates[row['after']])} |")
     with_all = [a for a in ATTACKERS if "all" in report["cells"][0]["attackers"][a]]
-    lines += ["", f"### All attempts ({report['all']:,} handoffs a cell; not played for 7 and 7b)", "",
+    lines += ["", f"### All attempts ({report['all']:,} handoffs a cell; not played for 7, 7b and 7c)", "",
               "| handoffs | patient | " + " | ".join(with_all) + " |",
               "|" + "---|" * (len(with_all) + 2)]
     for row in report["cells"]:
@@ -197,7 +204,8 @@ def main(argv=None) -> None:
     report = {"meta": meta(args.seed), "name": NAME, "single": args.single, "all": args.all,
               "learning": {"seed": args.learning_seed, "cases": args.learning_cases,
                            "weighed": min(WEIGHED_CASES, args.learning_cases)},
-              "attacker_7": {"params": PARAMS, "threshold": THRESHOLD}, "cells": cells}
+              "attacker_7": {"params": PARAMS, "threshold": THRESHOLD,
+                             "7c": WITH_DEADLINE}, "cells": cells}
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / f"{NAME}.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     (args.out / f"{NAME}.md").write_text(markdown(report), encoding="utf-8")

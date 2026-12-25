@@ -106,6 +106,61 @@ def test_the_lists_do_not_change_with_the_hidden_handoff(client, db_session, rol
     assert any(body["items"] and body["offset"] == 1 for body in lists.values())
 
 
+@pytest.mark.parametrize("tasks", [(), ("Ring the family",), ("Ring the family", "Chase the scan")])
+@pytest.mark.parametrize("owned", [False, True], ids=["offered", "one is theirs"])
+def test_my_tasks_does_not_say_whether_a_hidden_handoff_has_any(client, db_session, tasks, owned):
+    """The answer is the same for no task, tasks that are offered, and one they own."""
+    ward = Ward(client, db_session)
+    url = ward.create(tasks=tasks)
+    ward.submit(url)
+    if owned and tasks:
+        item = next(iter(ward.items(url).values()))
+        ok(ward.call("admin", "POST", f"{url}/items/{item['id']}/reassign",
+                     {"to": ward.ids["receiver"], "reason": "Cover"}))
+    check = ward.start_check(url)
+
+    assert ok(ward.call("receiver", "GET", "/me/tasks")) == {
+        "owned": [], "questions": [], "proposed": [{
+            "id": url.rsplit("/", 1)[1], "patient_name": "Synthetic Patient",
+            "status": "PENDING_REVIEW", "locked": True, "check_id": check["id"]}]}
+
+
+@pytest.mark.parametrize("on", ["this one", "another one"])
+@pytest.mark.parametrize("tasks", [(), ("Ring the family", "Chase the scan")])
+def test_an_override_during_a_check_does_not_tell_the_version(client, db_session, on, tasks):
+    """It works whatever version is named. Refusing a wrong one would say which is right."""
+    ward = Ward(client, db_session)
+    checked = ward.create(tasks=())
+    ward.submit(checked)
+    url = checked
+    if on == "another one":
+        url = ward.create(tasks=tasks)
+        ward.submit(url)
+    check = ward.start_check(checked)
+
+    accepted = ok(ward.call("receiver", "POST", f"{url}/accept", {
+        "override": True, "reason": "Emergency at the bedside", "expected_version": 1}))
+
+    if on == "another one":
+        assert accepted == {
+            "id": url.rsplit("/", 1)[1], "patient_name": "Synthetic Patient",
+            "status": "ACCEPTED", "locked": True, "check_id": check["id"]}
+    else:
+        assert accepted["status"] == "ACCEPTED"
+    assert ward.handoff(url, "sender")["responsible_id"] == ward.ids["receiver"]
+
+
+def test_an_override_outside_a_check_still_needs_the_right_version(client, db_session):
+    ward = Ward(client, db_session)
+    url = ward.create(tasks=())
+    ward.submit(url)
+
+    refused = ward.call("receiver", "POST", f"{url}/accept", {
+        "override": True, "reason": "Emergency at the bedside", "expected_version": 1})
+
+    assert (refused.status_code, refused.json()["error"]) == (409, "VERSION_CONFLICT")
+
+
 def test_locked_entries_are_ordered_by_id(client, db_session):
     ward, first, _ = scene(client, db_session, "doctor")
     others = [h.id for h in db_session.query(Handoff).filter(Handoff.id != first)]
@@ -170,8 +225,8 @@ def test_another_handoff_of_the_patient_is_hidden_with_all_it_has(client, db_ses
     stub = {"id": other_id, "patient_name": "Synthetic Patient", "status": "PENDING_REVIEW",
             "locked": True, "check_id": check["id"]}
     assert stub in lists["locked"] and len(lists["locked"]) == 2
-    assert [e for e in tasks["owned"] + tasks["proposed"] if e["id"] == other_id] == (
-        [stub] if part != "admin" else [])
+    assert tasks["proposed"] == lists["locked"]
+    assert not any(e["handoff_id"] == other_id for e in tasks["owned"])
     assert [q["id"] for q in tasks["questions"]] == [shown["id"]]
     assert ward.call("receiver", "GET", f"{other}/items").status_code == 423
     # owning a task does not open the questions at any time

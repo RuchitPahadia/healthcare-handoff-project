@@ -467,7 +467,7 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
                       onSubmit={(to, reason) =>
                         run(
                           'reassign',
-                          () => api.reassignHandoff(id, to, reason),
+                          () => api.reassignHandoff(id, to, reason, handoff.version),
                           'Responsibility and open tasks reassigned',
                         )
                       }

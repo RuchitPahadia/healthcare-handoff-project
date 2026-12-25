@@ -93,6 +93,7 @@ interface Paging {
 
 // The version the user was looking at; the server refuses the write if it moved on.
 const at = (version: number) => ({ expected_version: version })
+type Versioned = Pick<HandoffItem, 'id' | 'version'>
 
 // What the draft page writes as well as other pages.
 const writes = (config?: AxiosRequestConfig) => ({
@@ -192,8 +193,8 @@ export const api = {
   escalate: (id: string, reason: string) => post(`/handoffs/${id}/escalate`, { reason }),
   resolveEscalation: (id: string, actionTaken: string, version: number) =>
     post(`/handoffs/${id}/resolve-escalation`, { action_taken: actionTaken, ...at(version) }),
-  reassignHandoff: (id: string, to: string, reason: string) =>
-    post(`/handoffs/${id}/reassign`, { to, reason }),
+  reassignHandoff: (id: string, to: string, reason: string, version: number) =>
+    post(`/handoffs/${id}/reassign`, { to, reason, ...at(version) }),
 
   listQuestions: (handoffId: string) =>
     get<{ items: Question[] }>(`/handoffs/${handoffId}/questions`),
@@ -203,14 +204,19 @@ export const api = {
   listItems: (handoffId: string) => get<ItemCollection>(`/handoffs/${handoffId}/items`),
   updateItemStatus: (handoffId: string, itemId: string, status: ItemStatus, version: number) =>
     patch<HandoffItem>(`/handoffs/${handoffId}/items/${itemId}`, { status, ...at(version) }),
-  decideItem: (handoffId: string, itemId: string, decision: Decision, note?: string) =>
-    post(`/handoffs/${handoffId}/items/${itemId}/decision`, { decision, note }),
-  replyItem: (handoffId: string, itemId: string, note: string) =>
-    post(`/handoffs/${handoffId}/items/${itemId}/reply`, { note }),
-  proposeItem: (handoffId: string, itemId: string) =>
-    post(`/handoffs/${handoffId}/items/${itemId}/propose`),
-  reassignItem: (handoffId: string, itemId: string, to: string, reason: string) =>
-    post(`/handoffs/${handoffId}/items/${itemId}/reassign`, { to, reason }),
+  // The version of the task as it stands on the page: somebody may have changed it since.
+  decideItem: (handoffId: string, item: Versioned, decision: Decision, note?: string) =>
+    post(`/handoffs/${handoffId}/items/${item.id}/decision`, {
+      decision,
+      note,
+      ...at(item.version),
+    }),
+  replyItem: (handoffId: string, item: Versioned, note: string) =>
+    post(`/handoffs/${handoffId}/items/${item.id}/reply`, { note, ...at(item.version) }),
+  proposeItem: (handoffId: string, item: Versioned) =>
+    post(`/handoffs/${handoffId}/items/${item.id}/propose`, at(item.version)),
+  reassignItem: (handoffId: string, item: Versioned, to: string, reason: string) =>
+    post(`/handoffs/${handoffId}/items/${item.id}/reassign`, { to, reason, ...at(item.version) }),
   myTasks: () => get<MyTasks>('/me/tasks'),
 
   startCheck: (handoffId: string) =>

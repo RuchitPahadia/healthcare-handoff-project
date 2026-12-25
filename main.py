@@ -372,7 +372,9 @@ def main(argv=None) -> None:
 
     server = create_server(api_app=api_app, serve_web=not args.no_web,
                            only_page="/study" if args.study else None)
-    uvicorn.run(server, host=args.host, port=args.port)
+    # Uvicorn would believe the address that a program on this computer names in
+    # X-Forwarded-For, and every guess at a password could come from a new one.
+    uvicorn.run(server, host=args.host, port=args.port, proxy_headers=False)
 
 
 if __name__ == "__main__":

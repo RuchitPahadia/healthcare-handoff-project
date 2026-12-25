@@ -417,3 +417,69 @@ def test_a_remark_or_a_strength_is_not_part_of_the_name(field, written, entered)
 def test_another_strength_drug_or_numeral_is_still_wrong(field, written, entered):
     assert not same_name(field, written, entered)
     assert same_name(field, written, written)
+
+
+# ---------------------------------------------------------------- amendment 6
+# A strength or a route may be left out, not changed. Found by the final audit.
+
+@pytest.mark.parametrize("written, rights, wrongs", [
+    ("Digoxin 0.125", ["digoxin", "digoxin 0.125", "digoxin 0.125 mg", "digoxin 125 micrograms"],
+     ["digoxin 125 mg", "digoxin 0.25", "digoxin 125"]),
+    ("Bisoprolol 1.25", ["bisoprolol 1.25 mg"], ["bisoprolol 25 mg", "bisoprolol 25"]),
+    ("Morphine 10 mg/5 ml", ["morphine", "morphine 10 mg", "morphine 10 mg/5ml",
+                             "morphine 10 mg in 5 ml"],
+     ["morphine 10 mg/ml", "morphine 10 ml", "morphine 5 mg/10 ml"]),
+    ("Heparin 5000 units", ["heparin", "heparin 5,000 units", "heparin 5000 IU", "heparin 5000"],
+     ["heparin 5000 mg", "heparin 5000 ml"]),
+    ("Insulin 6 units/hour", ["insulin 6 units per hour", "insulin 6 units/h"],
+     ["insulin 6 units/day", "insulin 6 units/min"]),
+    ("Gentamicin 1 mg/l", ["gentamicin 1 mg/1000 ml"], ["gentamicin 1 mg/ml"]),
+    ("Adrenaline 1:1000", ["adrenaline 1 in 1000"], ["adrenaline 1:10,000", "adrenaline 1000 mg"]),
+    ("Sodium chloride 3%", ["sodium chloride", "saline 3%"], ["normal saline", "saline 0.9%"]),
+    ("Sodium chloride 0.45%", ["sodium chloride 0.45%"], ["normal saline"]),
+    ("Sodium chloride 0.45", [], ["normal saline"]),
+    ("Sodium chloride 0.9%", ["normal saline", "sodium chloride"], ["sodium chloride 9%"]),
+    ("Sodium chloride 500 ml", ["normal saline", "normal saline 500 ml"], ["normal saline 250 ml"]),
+    ("Sodium chloride", ["normal saline"], []),
+    ("Normal saline", ["sodium chloride 0.9%", "saline"], ["sodium chloride 3%"]),
+    ("Paracetamol (with codeine)", ["paracetamol with codeine", "co-codamol",
+                                    "codeine and paracetamol", "paracetamol (with codeine)"],
+     ["paracetamol", "codeine", "crocin"]),
+    ("Piperacillin (with tazobactam)", ["piperacillin tazobactam", "tazocin"],
+     ["piperacillin", "tazobactam"]),
+    ("Metformin (with food)", ["metformin"], ["food"]),
+    ("Paracetamol (without codeine)", ["paracetamol"], ["codeine"]),
+    ("Paracetamol (+ codeine)", ["co-codamol"], ["paracetamol"]),
+    ("Doxycycline (with milk)", ["doxycycline"], []),
+    ("Oral vancomycin", ["vancomycin", "PO vancomycin", "vancomycin orally"],
+     ["IV vancomycin", "vancomycin IM"]),
+    ("Vancomycin", ["IV vancomycin"], []),
+    ("Nebulised colistin", ["colistin", "inhaled colistin"], ["IV colistin"]),
+])
+def test_a_strength_a_route_or_half_a_combination_may_not_be_changed(written, rights, wrongs):
+    right(MEDICATION, written, *rights)
+    wrong(MEDICATION, written, *wrongs)
+
+
+@pytest.mark.parametrize("written, rights, wrongs", [
+    ("Vitamin A level", ["vitamin A", "vitamin a levels"], ["vitamin", "vitamin D", "vitamin B"]),
+    ("Hepatitis A IgM", ["hepatitis A IgM"], ["hepatitis IgM", "hepatitis B IgM"]),
+    ("Influenza A swab", ["influenza A swab"], ["influenza swab", "influenza B swab"]),
+    ("Vitamin D level", ["vitamin D"], ["vitamin A D", "vitamin"]),
+    ("Repeat a CT head", ["CT head"], []),
+])
+def test_the_letter_a_is_a_part_of_some_names(written, rights, wrongs):
+    right(TEST, written, *rights)
+    wrong(TEST, written, *wrongs)
+
+
+@pytest.mark.parametrize("field, one, other", [
+    (TEST, "Ureteroscopy", "Urethroscopy"), (TEST, "Urethrogram", "Ureterogram"),
+    (TEST, "Myelogram", "Pyelogram"), (TEST, "MRI ileum", "MRI ilium"),
+    (TEST, "Peroneal nerve study", "Perineal nerve study"), (TEST, "Lactate", "Lactase"),
+    (ALLERGY, "Mustard", "Custard"), (ALLERGY, "Sulfite", "Sulfide"),
+])
+def test_names_one_letter_apart_are_not_a_slip(field, one, other):
+    right(field, one, one.lower())
+    wrong(field, one, other)
+    wrong(field, other, one)

@@ -213,7 +213,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           held={handoff.status === 'PENDING_REVIEW'}
           disabled={disabled}
           onSave={(decision, note) =>
-            act(() => api.decideItem(handoffId, item.id, decision, note), 'Decision saved')
+            act(() => api.decideItem(handoffId, item, decision, note), 'Decision saved')
           }
         />
       )}
@@ -225,7 +225,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             submitLabel="Answer and offer again"
             variant="secondary"
             disabled={disabled}
-            onSubmit={(note) => act(() => api.replyItem(handoffId, item.id, note), 'Answer sent')}
+            onSubmit={(note) => act(() => api.replyItem(handoffId, item, note), 'Answer sent')}
           />
         </div>
       )}
@@ -236,7 +236,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
           size="sm"
           className="print:hidden"
           disabled={disabled}
-          onClick={() => void actHere(() => api.proposeItem(handoffId, item.id), 'Task offered')}
+          onClick={() => void actHere(() => api.proposeItem(handoffId, item), 'Task offered')}
         >
           Offer to the other person<span className="sr-only">: {item.title}</span>
         </Button>
@@ -250,7 +250,7 @@ export const TaskCard: React.FC<TaskCardProps> = ({
             label={`Reassign "${item.title}" (admin)`}
             disabled={disabled}
             onSubmit={(to, reason) =>
-              act(() => api.reassignItem(handoffId, item.id, to, reason), 'Task reassigned')
+              act(() => api.reassignItem(handoffId, item, to, reason), 'Task reassigned')
             }
           />
         </div>

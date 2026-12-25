@@ -4,8 +4,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main
+from app.auth import routes as auth_routes, throttle
 from app.config import Settings
 from app.domain.text import visible_length
+from app.main import app
 from tests import helpers
 
 PG = "postgresql://user:password@db.example:5432/handoff"
@@ -130,6 +132,26 @@ def test_right_passwords_are_not_counted(client):
     helpers.register(client, "busy@example.com")
     assert {_login(client, "busy@example.com", helpers.PASSWORD).status_code
             for _ in range(15)} == {200}
+
+
+def test_a_refused_address_cannot_make_the_app_forget_another_one(client, monkeypatch):
+    """The oldest account is forgotten when there are too many, so only guesses that are
+    looked at may add one."""
+    helpers.register(client, "victim@example.com")
+    monkeypatch.setattr(throttle, "MAX_KEYS", 150)
+    near, far = (TestClient(app, client=(ip, 1)) for ip in ("192.0.2.1", "192.0.2.2"))
+    assert [_login(near, "victim@example.com", "wrong").status_code for _ in range(11)][-1] == 429
+
+    codes = [_login(far, f"nobody{n}@example.com", "wrong").status_code for n in range(200)]
+
+    assert codes[-1] == 429
+    assert _login(near, "victim@example.com", "wrong").status_code == 429
+
+
+def test_a_right_password_leaves_nothing_behind(client):
+    helpers.register(client, "busy@example.com")
+    assert _login(client, "busy@example.com", helpers.PASSWORD).status_code == 200
+    assert not auth_routes.login_failures._events and not auth_routes.address_failures._events
 
 
 def test_signup_is_throttled(client):

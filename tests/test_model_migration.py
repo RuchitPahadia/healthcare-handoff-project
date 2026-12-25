@@ -73,6 +73,24 @@ def test_old_rows_are_given_an_owner_and_a_responsible_person(old_database):
     assert schema_differences(old_database) == []
 
 
+@pytest.mark.parametrize("by, holder, task", [
+    ("receiver", "receiver", ("other", None, "ACCEPTED")),
+    # somebody who received it before: the present receiver never took it over
+    ("other", "sender", ("sender", "receiver", "PROPOSED")),
+])
+def test_who_accepted_before_an_escalation_was_resolved_still_holds_it(old_database, by, holder, task):
+    """The app of 0001 cleared accepted_at then. The record of the accept stayed."""
+    run(old_database,
+        "INSERT INTO audit_logs (id, user_id, entity_type, entity_id, action, created_at) "
+        "VALUES ('b', :by, 'HANDOFF', 'pending', 'ACCEPT', :at)", by=by, at=WHEN)
+
+    command.upgrade(alembic_config(), "head")
+
+    assert rows(old_database, "SELECT id, responsible_id FROM handoffs")["pending"] == (holder,)
+    assert rows(old_database, "SELECT id, owner_id, proposed_to, transfer_state "
+                              "FROM handoff_items")["item_pending"] == task
+
+
 def test_downgrade_restores_the_old_shape_and_upgrades_again(old_database):
     command.upgrade(alembic_config(), "head")
     run(old_database,

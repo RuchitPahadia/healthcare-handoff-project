@@ -50,13 +50,15 @@ def visible_handoffs(user: "CurrentUser"):
     return true() if user.is_admin() else _involves(user.user_id)
 
 
-def visible_patients(user: "CurrentUser"):
-    """Filter for patients: those the user created, meets in a handoff or has in their ward."""
+def visible_patients(user: "CurrentUser", besides: str = ""):
+    """Filter for patients: those the user created, meets in a handoff or has in their ward.
+    `besides` is a handoff that does not count."""
     if user.is_admin():
         return true()
     return or_(
         Patient.created_by == user.user_id,
-        Patient.id.in_(select(Handoff.patient_id).where(_involves(user.user_id))),
+        Patient.id.in_(select(Handoff.patient_id).where(
+            _involves(user.user_id), Handoff.id != besides)),
         in_ward(Patient, user.ward_id),
     )
 
@@ -80,10 +82,11 @@ def require_creator(user: "CurrentUser") -> None:
         require_ward(user)
 
 
-def require_may_hand_over(db: Session, user: "CurrentUser", patient_id: str) -> None:
+def require_may_hand_over(db: Session, user: "CurrentUser", patient_id: str,
+                          besides: str = "") -> None:
     """A nurse or intern hands over patients of their own ward, also when they may see others."""
     require_creator(user)
-    allowed = (visible_patients(user) if user.has_role("doctor", "admin")
+    allowed = (visible_patients(user, besides) if user.has_role("doctor", "admin")
                else in_ward(Patient, user.ward_id))
     if db.query(Patient.id).filter(Patient.id == patient_id, allowed).first() is None:
         raise Forbidden("Not authorized for this patient")

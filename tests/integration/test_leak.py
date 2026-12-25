@@ -14,7 +14,9 @@ from fastapi.routing import APIRoute
 from starlette.routing import Route
 
 from app.main import app
+from app.models.handoff import Handoff
 from app.models.receiver_check import CheckStatusEnum, ReceiverCheck, ReceiverCheckQuestion
+from app.models.shift_session import ShiftSession
 from app.models.user import RoleEnum, User
 from app.services.people import labels
 from tests import helpers
@@ -115,10 +117,27 @@ class Scene:
         first = self.ask(self.url, "receiver", {"text": ASKED, "fact_id": fact})
         ok(ward.call("sender", "POST", f"{self.url}/questions/{first}/answer", {"text": ANSWER}))
         self.question_id = self.ask(self.url, "receiver", {"text": WAITING})
+        self.shift, self.own_shift = self.shifts()
         self.check = ward.start_check(self.url)
 
     def ask(self, url: str, who: str, body: dict) -> str:
         return ok(self.ward.call(who, "POST", f"{url}/questions", body), 201)["id"]
+
+    def shifts(self):
+        """The handoff is part of a shift handover. The receiver has sent another, still empty."""
+        ward, urls = self.ward, []
+        self.ward_id = ok(ward.call("admin", "POST", "/wards", {"name": "Ward 4"}), 201)["id"]
+        for who in ("sender", "receiver", "colleague"):
+            ok(ward.call("admin", "PATCH", f"/users/{ward.ids[who]}", {"ward_id": self.ward_id}))
+        ok(ward.call("admin", "PATCH", f"/patients/{ward.patient_id}", {"ward_id": self.ward_id}))
+        for key, sender, receiver in (("s1", "sender", "receiver"), ("s2", "receiver", "colleague")):
+            self.db.add(ShiftSession(id=key, ward_id=self.ward_id, sender_id=ward.ids[sender],
+                                     receiver_id=ward.ids[receiver]))
+            urls.append(f"/shift-sessions/{key}")
+        self.db.flush()
+        self.db.query(Handoff).filter(Handoff.id == self.handoff_id).update({"session_id": "s1"})
+        self.db.commit()
+        return urls
 
     def second_handoff(self, part: str):
         """(url, task id). `part` is receiver, sender, owner (of a task) or none."""
@@ -161,6 +180,8 @@ class Scene:
                     check["question"] = None
                 body.pop("source_line", None)
             seen = json.dumps(body, ensure_ascii=False)
+        # the name of this field of a shift handover holds "start", a right answer; its value stays
+        seen = seen.replace('"started_at":', "")
         seen = (seen + json.dumps(dict(response.headers))).casefold()
         secrets = self.secrets()
         if response.request.url.path in DOCUMENTATION:
@@ -185,6 +206,7 @@ def recipes(s: Scene) -> dict:
     question = s.check["question"]
     mine = helpers.handoff_body(s.ward.patient_id, other)
     stale = {"expected_version": 999}
+    picked = {"receiver_id": other, "patient_ids": [s.ward.patient_id]}
 
     def plain(url, *bodies):
         return [(url, body) for body in bodies or (None,)]
@@ -202,7 +224,8 @@ def recipes(s: Scene) -> dict:
             {"email": "receiver@example.com", "password": "wrong"}),
         ("GET", "/auth/me"): plain("/auth/me"),
         ("GET", "/auth/health"): plain("/auth/health"),
-        ("GET", "/users"): plain("/users") + plain("/users?limit=0"),
+        ("GET", "/users"): plain("/users") + plain("/users?limit=0")
+        + plain(f"/users?ward={s.ward_id}") + plain("/users?ward=nowhere"),
         ("PATCH", "/users/{user_id}"): [
             (f"/users/{me}", {"is_active": False}),
             (f"/users/{s.ward.ids['sender']}", {"is_active": False}),
@@ -214,6 +237,24 @@ def recipes(s: Scene) -> dict:
         + plain("/patients?q=nothing&offset=1") + plain("/patients?q=" + "x" * 201),
         ("GET", "/patients/{patient_id}"): plain(f"/patients/{s.ward.patient_id}")
         + plain("/patients/nobody"),
+        ("PATCH", "/patients/{patient_id}"): plain(
+            f"/patients/{s.ward.patient_id}", {"ward_id": s.ward_id}, {"ward_id": "nowhere"}, {}),
+        ("GET", "/wards"): plain("/wards"),
+        ("POST", "/wards"): plain("/wards", {"name": "Ward 5"}, {"name": "ward 4"}, {}),
+        ("GET", "/shift-sessions/candidates"): plain("/shift-sessions/candidates")
+        + plain("/shift-sessions/candidates?q=Synthetic&limit=1")
+        + plain("/shift-sessions/candidates?q=Axolotl"),
+        ("POST", "/shift-sessions"): plain("/shift-sessions", picked, {
+            **picked, "receiver_id": me}, {**picked, "patient_ids": ["nobody"]}, {}),
+        ("GET", "/shift-sessions"): plain("/shift-sessions") + plain("/shift-sessions?open=true"),
+        ("GET", "/shift-sessions/{session_id}"): plain(s.shift) + plain(s.own_shift)
+        + plain("/shift-sessions/nothing"),
+        ("POST", "/shift-sessions/{session_id}/patients"): [
+            (f"{url}/patients", {"patient_ids": [s.ward.patient_id]}) for url in (s.shift, s.own_shift)],
+        ("POST", "/shift-sessions/{session_id}/take-out"): [
+            (f"{url}/take-out", {"handoff_id": s.handoff_id}) for url in (s.shift, s.own_shift)],
+        ("POST", "/shift-sessions/{session_id}/end"): plain(f"{s.shift}/end", {}, stale)
+        + plain(f"{s.own_shift}/end", stale, {}),
         ("POST", "/handoffs"): plain("/handoffs", mine, {**mine, "assigned_to": me}, {}),
         ("GET", "/handoffs"): plain("/handoffs") + plain("/handoffs?status=PENDING_REVIEW")
         + plain(f"/handoffs?patient_id={s.ward.patient_id}") + plain("/handoffs?status=no")
@@ -388,3 +429,16 @@ def test_the_override_ends_the_check_before_it_shows_anything(scene):
 
     assert "CHECK_REQUIRED" in accepted["override"]["skipped"]
     assert scene.status() == CheckStatusEnum.FAILED.value
+
+
+def test_a_shift_handover_says_that_it_is_locked(scene):
+    """So that the recipes above do reach the hidden handoff."""
+    lock = {"check_id": scene.check["id"]}
+    page = ok(scene.call("GET", scene.shift))
+    assert (page["items"], [e["id"] for e in page["locked"]]) == ([], [scene.handoff_id])
+    for path, body in ((f"{scene.shift}/end", {}),
+                       (f"{scene.own_shift}/patients", {"patient_ids": [scene.ward.patient_id]}),
+                       ("/shift-sessions", {"receiver_id": scene.ward.ids["colleague"],
+                                            "patient_ids": [scene.ward.patient_id]})):
+        response = scene.call("POST", path, body)
+        assert (response.status_code, response.json()["details"]) == (423, lock), response.text

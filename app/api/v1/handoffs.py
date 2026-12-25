@@ -12,7 +12,6 @@ from app.api.v1.serializers import entries_for, handoff_response, patient_names
 from app import policy
 from app.db.database import get_db
 from app.db.unit_of_work import unit_of_work
-from app.db.versioning import lock_row
 from app.dependencies import (
     CurrentUser, caller_now, get_current_user, require_creator, require_role,
 )
@@ -78,9 +77,6 @@ def create_handoff(
         if not patient:
             raise ResourceNotFound("Patient", request.patient_id)
         policy.require_may_hand_over(db, current_user, patient.id)
-        # Again under the lock, before the new handoff itself gives sight of the patient.
-        lock_row(db, Patient, patient.id)
-        policy.require_may_hand_over(db, caller_now(db, current_user), patient.id)
         policy.require_patients_not_locked(db, current_user.user_id, [patient.id])
 
         handoff = service.create_handoff(
@@ -97,6 +93,10 @@ def create_handoff(
             allergy_status=request.allergy_status,
             facts=[(f.kind, stored_payload(f)) for f in request.facts],
         )
+        # Our write holds the lock now: a ward changed before it counts. The new handoff
+        # does not, as it gives sight of the patient itself.
+        policy.require_may_hand_over(
+            db, caller_now(db, current_user), patient.id, besides=handoff.id)
         response = handoff_response(db, handoff)
 
     return response

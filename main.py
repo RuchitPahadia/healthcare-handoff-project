@@ -221,10 +221,33 @@ def demo_api():
     return api_app
 
 
-def create_server(api_app=None, dist_dir: Optional[Path] = None, serve_web: bool = True):
-    """Wrap the API app: mount it at /api and serve the built web app at /."""
+def study_api(conditions: int):
+    """An API that holds the study and nothing else, on a database that study mode made."""
+    from sqlalchemy.orm import Session
+
+    from app.db.database import engine
+    from app.study import api, cases, place
+
+    try:
+        place.claim_database(engine, conditions)
+    except place.StudyRefused as refusal:
+        raise SystemExit(str(refusal))
+    run_migrations()
+    api_app = api.study_api(conditions)
+    with Session(engine, autoflush=False) as db:
+        cases.prepare(db, api_app.state.study_plan)
+        db.commit()
+    return api_app
+
+
+def create_server(api_app=None, dist_dir: Optional[Path] = None, serve_web: bool = True,
+                  only_page: Optional[str] = None):
+    """Wrap the API app: mount it at /api and serve the built web app at /.
+
+    With ``only_page`` every other page leads there.
+    """
     from fastapi import FastAPI
-    from fastapi.responses import FileResponse, JSONResponse
+    from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
     from app.middleware import NoStore
 
@@ -273,6 +296,8 @@ def create_server(api_app=None, dist_dir: Optional[Path] = None, serve_web: bool
             # HTML sent as a script would only fail in a confusing way.
             if url_path == "assets" or url_path.startswith("assets/"):
                 return not_found("No such file")
+            if only_page and not f"/{url_path}/".startswith(f"{only_page}/"):
+                return RedirectResponse(only_page)
             index = dist / "index.html"
             if not index.is_file():
                 return not_found("The web app is not built. Run 'python main.py --rebuild'.")
@@ -301,7 +326,18 @@ def parse_args(argv=None) -> argparse.Namespace:
     web.add_argument("--rebuild", action="store_true", help="rebuild the web app even if it looks current")
     web.add_argument("--no-web", action="store_true", help="serve only the API")
     parser.add_argument("--demo", action="store_true", help="load synthetic demo data before starting")
-    return parser.parse_args(argv)
+    parser.add_argument("--study", action="store_true",
+                        help="run the study of docs/STUDY_MODE.md, on a database of its own")
+    parser.add_argument("--conditions", type=int, choices=(2, 3),
+                        help="with --study: how many ways to accept are compared (default: 2)")
+    args = parser.parse_args(argv)
+    if args.conditions and not args.study:
+        parser.error("--conditions needs --study")
+    if args.study and args.demo:
+        parser.error("--study does not run together with --demo")
+    if args.study and args.host not in LOOPBACK_HOSTS:
+        parser.error("--study runs on this computer only, without another --host")
+    return args
 
 
 def main(argv=None) -> None:
@@ -314,18 +350,28 @@ def main(argv=None) -> None:
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
 
-    run_migrations()
+    api_app = None
+    if args.study:
+        from app.study.place import use_own_database
+
+        use_own_database()  # before anything reads the settings
+        api_app = study_api(args.conditions or 2)
+    else:
+        run_migrations()
     if args.demo:
         seed_demo()
     if not args.no_web:
         build_web(WEB_DIR, rebuild=args.rebuild)
 
-    api_app = None
     if args.demo and args.host in LOOPBACK_HOSTS:
         api_app = demo_api()
         print("Demo sign-in is on: the login page has a button for each demo account.", flush=True)
 
-    server = create_server(api_app=api_app, serve_web=not args.no_web)
+    if args.study:
+        print(f"Study mode is on. Open http://{args.host}:{args.port}/study", flush=True)
+
+    server = create_server(api_app=api_app, serve_web=not args.no_web,
+                           only_page="/study" if args.study else None)
     uvicorn.run(server, host=args.host, port=args.port)
 
 

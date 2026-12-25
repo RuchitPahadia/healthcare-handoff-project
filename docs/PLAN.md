@@ -71,7 +71,7 @@ PRN, STAT, NPO, q8h and similar shorthand are never flagged for being shorthand.
 
 Order for the receiver: read, decide each task, check, accept.
 
-**Changed on 25 December 2026** (`EVALUATION.md` amendment 2, `DECISIONS.md` 63 to 76): two or more questions are typed, a check hides every handoff of the patient, and short handoffs get one more question. The text below says how it is now.
+**Changed on 25 December 2026** (`EVALUATION.md` amendments 2 and 3, `DECISIONS.md` 63 to 79): two or more questions are typed, a check hides every handoff of the patient, and short handoffs get one more question. The text below says how it is now.
 
 1. `POST /handoffs/{id}/checks` starts a check bound to `content_version`, or returns the one already open (so a page refresh is safe). Starting, answering or finishing a check never bumps `content_version`.
 2. **While it is OPEN** that user, admin or not, gets only id, patient name, status and check id for that handoff, and for every other handoff of the same patient, from **every** endpoint: reads, lists, items, `/me/tasks`, mutation responses and error details. Direct reads answer 423 `CHECK_IN_PROGRESS`. The lock ends at PASSED, FAILED or VOID.

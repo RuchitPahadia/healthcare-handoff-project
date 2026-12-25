@@ -105,7 +105,7 @@ That first test showed one rule, about tasks due after the follow-up date, warni
 
 - **It surfaces only some of what was missed.** Take a handoff of 10 facts for an unstable patient, and a receiver who misses each fact with a chance of 20% and guesses an option right one time in four. Without a check, 2.0 missed facts go unnoticed on average; with our 4 questions, 1.3, if every correction it shows is taken in. (It was 1.4 when all four questions had options.)
 - **A plain read-back can do better.** In the same setting, a receiver who must go through all 10 points, but ticks one in four of the missed ones unread, is left with 0.5.
-- **It can still be passed without opening the handoff.** Until 25 December every question had four options. Now at least two answers must be typed: a name, a dose, or a date and time. We had aimed for the best attacker to pass fewer than 1% of single checks. **That target was missed everywhere.** Simulated, 2,000 handoffs per row, the first check on each:
+- **It can still be passed without opening the handoff.** Until 25 December every question had four options. Now at least two answers must be typed whenever two facts allow it: a name, a dose, or a date and time. We had aimed for the best attacker to pass fewer than 1% of single checks. **That target was missed everywhere.** Simulated, 2,000 handoffs per row, the first check on each:
 
 | Handoff | Patient | Best attacker, four options | Best attacker, typed answers | Best that has not read the lists, typed answers |
 |---|---|---|---|---|
@@ -116,7 +116,7 @@ That first test showed one rule, about tasks due after the follow-up date, warni
 | Only one fact | Watcher | 98.7% | **48.4%** | 0.7% |
 | Only one fact | Unstable | 99.1% | **48.4%** | 0.7% |
 
-- **The best attacker reads the lists, not the handoff.** They show the summary, the deadline and the offered tasks before the handoff is opened. In our made-up cases the summary nearly fixes the medicine, so this attacker is stronger here than on real handoffs; by how much is not known. A search for better attacks after these results found one that passes 66 to 72% of typical handoffs, also from the lists ([exploratory](experiments/results/further.md)).
+- **The best attacker reads the lists, not the handoff.** They show the summary, the deadline and the offered tasks before the handoff is opened. In our made-up cases the summary often gives the medicine away, so this attacker is stronger here than on real handoffs; by how much is not known. A search for better attacks after these results found one that passes 66 to 72% of typical handoffs, also from the lists ([exploratory](experiments/results/further.md)).
 - **Over all attempts the best attacker nearly always gets through.** Each failed check shows the lines it asked about. Within three failed checks and two free restarts it passed at least 99% of the time, before and after ([all attempts](experiments/results/typed_final.md)).
 - **One more question on short handoffs did not help.** Handoffs with fewer than two medicines or allergies now get one, as planned for a missed target. The best attacker passed exactly as often.
 

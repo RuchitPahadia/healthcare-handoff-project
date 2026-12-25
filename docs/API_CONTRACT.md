@@ -275,7 +275,7 @@ A ward is `{id, name}`. An account and a patient each have at most one. Nobody h
 | `POST /patients` | always | with a ward, else 403 |
 | `POST /handoffs` | for a patient they may see | with a ward, and only for a patient of that ward, else 403 |
 
-A ward gives sight of its patients (name, MRN, date of birth) and of nothing else. Handoffs stay with their sender, receiver, responsible person, task owners and admins. The ward is read from the database on every request, and again once a write holds its lock.
+A ward gives sight of its patients (name, MRN, date of birth) and of nothing else. Handoffs stay with their sender, receiver, responsible person, task owners and admins. The ward is read from the database on every request, and again once a write holds its lock. **No ward never matches no ward:** somebody without one gets nothing from these rules, and a patient without one belongs to nobody's ward.
 
 ## Shift handover
 One person hands several patients of their ward to one other person of the same ward. Each patient keeps their own handoff, with its own gate, check and acceptance. **There is no call that sends or accepts more than one.**
@@ -300,4 +300,5 @@ One person hands several patients of their ward to one other person of the same 
 - While its session is open, the receiver of such a draft cannot be changed: 409 `HANDOFF_IN_SESSION`. Take it out first.
 - Session rows have a version like handoffs. Two changes that read the same version cannot both succeed: 409 `VERSION_CONFLICT`.
 - Audit rows: `SESSION_START`, `SESSION_ADD`, `SESSION_TAKE_OUT`, `SESSION_END`, entity `SHIFT_SESSION`, with the ids of the patients and handoffs. Each draft also has its own `CREATE`.
+- **Next patient** in the web app goes by the order of `items`, never by position, because a severity that is set moves the patient. For the sender: the first draft that was never sent, then the first that was returned. For the receiver: the first one waiting for review. Never the one that is open.
 - A Session page and a session list take the same number of database queries for 5 patients as for 20.

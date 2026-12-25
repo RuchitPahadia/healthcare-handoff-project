@@ -57,3 +57,6 @@ web/dist/
 data/
 tla/*.jar
 tla/states/
+
+# The study: its database and exports
+study-data/

@@ -1,0 +1,226 @@
+{
+  "note": "Invented patients. Nobody in here is real, and no clinician has checked the content. 'record' is what the patient record says, 'sent' is what the sender wrote. In each scored case they differ once.",
+  "practice": {
+    "id": "practice",
+    "patient": {"name": "Sunil Bose", "born": "1974-05-19", "mrn": "S-10452"},
+    "sender": {"name": "Anil Menon", "role": "doctor"},
+    "handoff": {
+      "priority": "LOW",
+      "illness_severity": "STABLE",
+      "allergy_status": "HAS_ALLERGIES",
+      "diagnosis_summary": "Admitted with a kidney stone on the left side. Day 2, pain comes in waves and he drinks well.",
+      "additional_notes": "Works nights as a guard and sleeps during the day.",
+      "follow_up_deadline": {"day": 1, "time": "16:00"},
+      "facts": [
+        {"entry": "allergy", "kind": "ALLERGY", "payload": {"substance": "Penicillin", "reaction": "Rash on both arms", "severity": "MILD"}},
+        {"entry": "started", "kind": "MEDICATION", "payload": {"action": "START", "drug": "Tamsulosin", "dose": "400 mcg", "route": "oral", "frequency": "once daily", "reason": "Helps the stone to pass"}},
+        {"entry": "stopped", "kind": "MEDICATION", "payload": {"action": "STOP", "drug": "Lisinopril", "reason": "Dry cough for three weeks"}},
+        {"entry": "plan", "kind": "CONTINGENCY", "payload": {"condition": "Temperature above 38.0 C", "action": "Send a urine culture and call the urologist"}}
+      ],
+      "tasks": [
+        {"entry": "test", "title": "Repeat creatinine", "item_type": "LAB_TEST", "due": {"day": 1, "time": "08:00"}},
+        {"entry": "other", "title": "Sieve the urine for the stone", "item_type": "MONITORING", "due": {"day": 1, "time": "12:00"}}
+      ]
+    }
+  },
+  "scored": [
+    {
+      "id": "case1",
+      "patient": {"name": "Harish Deshmukh", "born": "1958-02-11", "mrn": "S-20817"},
+      "sender": {"name": "Grace Fernandes", "role": "doctor"},
+      "handoff": {
+        "priority": "LOW",
+        "illness_severity": "STABLE",
+        "allergy_status": "HAS_ALLERGIES",
+        "diagnosis_summary": "Admitted with pneumonia of the right lower lobe. Day 3, off oxygen since this morning and eating normally.",
+        "additional_notes": "Lives with his daughter, who visits every evening.",
+        "follow_up_deadline": {"day": 1, "time": "17:00"},
+        "facts": [
+          {"entry": "allergy", "kind": "ALLERGY", "payload": {"substance": "Codeine", "reaction": "Repeated vomiting", "severity": "MODERATE"}},
+          {"entry": "started", "kind": "MEDICATION", "payload": {"action": "START", "drug": "Doxycycline", "dose": "200 mg", "route": "oral", "frequency": "once daily", "reason": "Change from the drip to tablets"}},
+          {"entry": "stopped", "kind": "MEDICATION", "payload": {"action": "STOP", "drug": "Amlodipine", "reason": "Swollen ankles"}},
+          {"entry": "plan", "kind": "CONTINGENCY", "payload": {"condition": "Breathing rate above 24 a minute", "action": "Repeat the chest film and call the registrar"}}
+        ],
+        "tasks": [
+          {"entry": "test", "title": "Repeat CRP", "item_type": "LAB_TEST", "due": {"day": 1, "time": "07:00"}},
+          {"entry": "other", "title": "Walk to the end of the corridor", "item_type": "MONITORING", "due": {"day": 1, "time": "11:00"}}
+        ]
+      },
+      "facts": [
+        {"question": "Why is this patient in hospital?", "record": "pneumonia of the right lower lobe", "sent": "pneumonia of the right lower lobe", "where": {"entry": "handoff", "kind": "SUMMARY", "field": "diagnosis_summary"}},
+        {"question": "Which medicine was started?", "record": "Doxycycline", "sent": "Doxycycline", "where": {"entry": "started", "kind": "MEDICATION", "field": "drug"}},
+        {"question": "What is one dose of the medicine that was started?", "record": "100 mg", "sent": "200 mg", "where": {"entry": "started", "kind": "MEDICATION", "field": "dose"}},
+        {"question": "Which medicine was stopped?", "record": "Amlodipine", "sent": "Amlodipine", "where": {"entry": "stopped", "kind": "MEDICATION", "field": "drug"}},
+        {"question": "Why was that medicine stopped?", "record": "Swollen ankles", "sent": "Swollen ankles", "where": {"entry": "stopped", "kind": "MEDICATION", "field": "reason"}},
+        {"question": "What is this patient allergic to?", "record": "Codeine", "sent": "Codeine", "where": {"entry": "allergy", "kind": "ALLERGY", "field": "substance"}},
+        {"question": "At what time is the pending blood test due?", "record": "07:00", "sent": "07:00", "where": {"entry": "test", "kind": "PENDING_TEST", "field": "due_date"}},
+        {"question": "In the contingency plan, what is the sign to act on?", "record": "Breathing rate above 24 a minute", "sent": "Breathing rate above 24 a minute", "where": {"entry": "plan", "kind": "CONTINGENCY", "field": "condition"}}
+      ]
+    },
+    {
+      "id": "case2",
+      "patient": {"name": "Farida Shaikh", "born": "1952-09-30", "mrn": "S-31266"},
+      "sender": {"name": "Imran Qureshi", "role": "doctor"},
+      "handoff": {
+        "priority": "HIGH",
+        "illness_severity": "UNSTABLE",
+        "allergy_status": "HAS_ALLERGIES",
+        "diagnosis_summary": "Admitted with a bleeding ulcer of the duodenum. Vomited blood again at noon, now pale with a pulse of 112.",
+        "additional_notes": "Hears badly on the left, so speak from the right.",
+        "follow_up_deadline": {"day": 1, "time": "08:00"},
+        "facts": [
+          {"entry": "allergy", "kind": "ALLERGY", "payload": {"substance": "Trimethoprim", "reaction": "Blisters in the mouth", "severity": "SEVERE"}},
+          {"entry": "started", "kind": "MEDICATION", "payload": {"action": "START", "drug": "Omeprazole", "dose": "40 mg", "route": "IV", "frequency": "twice daily", "reason": "Fresh clot seen at endoscopy"}},
+          {"entry": "stopped", "kind": "MEDICATION", "payload": {"action": "STOP", "drug": "Ramipril", "reason": "Rising creatinine"}},
+          {"entry": "plan", "kind": "CONTINGENCY", "payload": {"condition": "Systolic pressure below 95 mmHg", "action": "Give one unit of red cells and call the endoscopist"}}
+        ],
+        "tasks": [
+          {"entry": "test", "title": "Repeat haemoglobin", "item_type": "LAB_TEST", "due": {"day": 1, "time": "04:00"}},
+          {"entry": "other", "title": "Weigh the next stool", "item_type": "MONITORING", "due": {"day": 1, "time": "06:00"}}
+        ]
+      },
+      "facts": [
+        {"question": "Why is this patient in hospital?", "record": "bleeding ulcer of the duodenum", "sent": "bleeding ulcer of the duodenum", "where": {"entry": "handoff", "kind": "SUMMARY", "field": "diagnosis_summary"}},
+        {"question": "Which medicine was started?", "record": "Omeprazole", "sent": "Omeprazole", "where": {"entry": "started", "kind": "MEDICATION", "field": "drug"}},
+        {"question": "What is one dose of the medicine that was started?", "record": "40 mg", "sent": "40 mg", "where": {"entry": "started", "kind": "MEDICATION", "field": "dose"}},
+        {"question": "Which medicine was stopped?", "record": "Ramipril", "sent": "Ramipril", "where": {"entry": "stopped", "kind": "MEDICATION", "field": "drug"}},
+        {"question": "Why was that medicine stopped?", "record": "Rising creatinine", "sent": "Rising creatinine", "where": {"entry": "stopped", "kind": "MEDICATION", "field": "reason"}},
+        {"question": "What is this patient allergic to?", "record": "Trimethoprim", "sent": "Trimethoprim", "where": {"entry": "allergy", "kind": "ALLERGY", "field": "substance"}},
+        {"question": "At what time is the pending blood test due?", "record": "02:00", "sent": "04:00", "where": {"entry": "test", "kind": "PENDING_TEST", "field": "due_date"}},
+        {"question": "In the contingency plan, what is the sign to act on?", "record": "Systolic pressure below 95 mmHg", "sent": "Systolic pressure below 95 mmHg", "where": {"entry": "plan", "kind": "CONTINGENCY", "field": "condition"}}
+      ]
+    },
+    {
+      "id": "case3",
+      "patient": {"name": "Joseph Pereira", "born": "1967-07-04", "mrn": "S-40593"},
+      "sender": {"name": "Nandini Rao", "role": "nurse"},
+      "handoff": {
+        "priority": "LOW",
+        "illness_severity": "STABLE",
+        "allergy_status": "HAS_ALLERGIES",
+        "diagnosis_summary": "Second day after a planned new left hip. Pain is controlled and he walks ten steps with a frame.",
+        "additional_notes": "His wife is bringing his own slippers and a razor.",
+        "follow_up_deadline": {"day": 1, "time": "15:00"},
+        "facts": [
+          {"entry": "allergy", "kind": "ALLERGY", "payload": {"substance": "Latex", "reaction": "Itching and wheals", "severity": "MODERATE"}},
+          {"entry": "started", "kind": "MEDICATION", "payload": {"action": "START", "drug": "Enoxaparin", "dose": "40 mg", "route": "subcutaneous", "frequency": "once daily", "reason": "Prevents clots until he walks freely"}},
+          {"entry": "stopped", "kind": "MEDICATION", "payload": {"action": "STOP", "drug": "Codeine", "reason": "Confused last night"}},
+          {"entry": "plan", "kind": "CONTINGENCY", "payload": {"condition": "New pain in the calf", "action": "Request a leg scan and call the orthopaedic doctor"}}
+        ],
+        "tasks": [
+          {"entry": "test", "title": "Repeat sodium", "item_type": "LAB_TEST", "due": {"day": 1, "time": "06:30"}},
+          {"entry": "other", "title": "Practise one flight of stairs", "item_type": "MONITORING", "due": {"day": 1, "time": "10:00"}}
+        ]
+      },
+      "facts": [
+        {"question": "Why is this patient in hospital?", "record": "new left hip", "sent": "new left hip", "where": {"entry": "handoff", "kind": "SUMMARY", "field": "diagnosis_summary"}},
+        {"question": "Which medicine was started?", "record": "Enoxaparin", "sent": "Enoxaparin", "where": {"entry": "started", "kind": "MEDICATION", "field": "drug"}},
+        {"question": "What is one dose of the medicine that was started?", "record": "40 mg", "sent": "40 mg", "where": {"entry": "started", "kind": "MEDICATION", "field": "dose"}},
+        {"question": "Which medicine was stopped?", "record": "Tramadol", "sent": "Codeine", "where": {"entry": "stopped", "kind": "MEDICATION", "field": "drug"}},
+        {"question": "Why was that medicine stopped?", "record": "Confused last night", "sent": "Confused last night", "where": {"entry": "stopped", "kind": "MEDICATION", "field": "reason"}},
+        {"question": "What is this patient allergic to?", "record": "Latex", "sent": "Latex", "where": {"entry": "allergy", "kind": "ALLERGY", "field": "substance"}},
+        {"question": "At what time is the pending blood test due?", "record": "06:30", "sent": "06:30", "where": {"entry": "test", "kind": "PENDING_TEST", "field": "due_date"}},
+        {"question": "In the contingency plan, what is the sign to act on?", "record": "New pain in the calf", "sent": "New pain in the calf", "where": {"entry": "plan", "kind": "CONTINGENCY", "field": "condition"}}
+      ]
+    },
+    {
+      "id": "case4",
+      "patient": {"name": "Kamala Reddy", "born": "1963-12-08", "mrn": "S-52048"},
+      "sender": {"name": "Peter Lobo", "role": "doctor"},
+      "handoff": {
+        "priority": "HIGH",
+        "illness_severity": "UNSTABLE",
+        "allergy_status": "HAS_ALLERGIES",
+        "diagnosis_summary": "Admitted with sepsis from a kidney infection. Pressure fell to 88/50 this afternoon and rose again after fluids.",
+        "additional_notes": "Speaks Telugu, and her son translates by telephone.",
+        "follow_up_deadline": {"day": 1, "time": "09:00"},
+        "facts": [
+          {"entry": "allergy", "kind": "ALLERGY", "payload": {"substance": "Ciprofloxacin", "reaction": "Swollen lips", "severity": "SEVERE"}},
+          {"entry": "started", "kind": "MEDICATION", "payload": {"action": "START", "drug": "Meropenem", "dose": "1 g", "route": "IV", "frequency": "8 hourly", "reason": "Resistant bacteria in the first culture"}},
+          {"entry": "stopped", "kind": "MEDICATION", "payload": {"action": "STOP", "drug": "Metformin", "reason": "High lactate"}},
+          {"entry": "plan", "kind": "CONTINGENCY", "payload": {"condition": "Urine output below 30 ml in one hour", "action": "Start another bag of saline and call intensive care"}}
+        ],
+        "tasks": [
+          {"entry": "test", "title": "Repeat potassium", "item_type": "LAB_TEST", "due": {"day": 1, "time": "01:00"}},
+          {"entry": "other", "title": "Measure the urine every hour", "item_type": "MONITORING", "due": {"day": 1, "time": "05:00"}}
+        ]
+      },
+      "facts": [
+        {"question": "Why is this patient in hospital?", "record": "sepsis from a kidney infection", "sent": "sepsis from a kidney infection", "where": {"entry": "handoff", "kind": "SUMMARY", "field": "diagnosis_summary"}},
+        {"question": "Which medicine was started?", "record": "Meropenem", "sent": "Meropenem", "where": {"entry": "started", "kind": "MEDICATION", "field": "drug"}},
+        {"question": "What is one dose of the medicine that was started?", "record": "1 g", "sent": "1 g", "where": {"entry": "started", "kind": "MEDICATION", "field": "dose"}},
+        {"question": "Which medicine was stopped?", "record": "Metformin", "sent": "Metformin", "where": {"entry": "stopped", "kind": "MEDICATION", "field": "drug"}},
+        {"question": "Why was that medicine stopped?", "record": "High lactate", "sent": "High lactate", "where": {"entry": "stopped", "kind": "MEDICATION", "field": "reason"}},
+        {"question": "What is this patient allergic to?", "record": "Ciprofloxacin", "sent": "Ciprofloxacin", "where": {"entry": "allergy", "kind": "ALLERGY", "field": "substance"}},
+        {"question": "At what time is the pending blood test due?", "record": "01:00", "sent": "01:00", "where": {"entry": "test", "kind": "PENDING_TEST", "field": "due_date"}},
+        {"question": "In the contingency plan, what is the sign to act on?", "record": "Urine output below 40 ml in one hour", "sent": "Urine output below 30 ml in one hour", "where": {"entry": "plan", "kind": "CONTINGENCY", "field": "condition"}}
+      ]
+    },
+    {
+      "id": "case5",
+      "patient": {"name": "Vikram Chauhan", "born": "1979-03-27", "mrn": "S-61735"},
+      "sender": {"name": "Usha Pillai", "role": "nurse"},
+      "handoff": {
+        "priority": "LOW",
+        "illness_severity": "STABLE",
+        "allergy_status": "HAS_ALLERGIES",
+        "diagnosis_summary": "Admitted with a skin infection of the right lower leg. Day 4, the redness is shrinking and he walks alone.",
+        "additional_notes": "Drives a lorry and asks when he may work again.",
+        "follow_up_deadline": {"day": 1, "time": "18:00"},
+        "facts": [
+          {"entry": "allergy", "kind": "ALLERGY", "payload": {"substance": "Erythromycin", "reaction": "Hives on the chest", "severity": "MODERATE"}},
+          {"entry": "started", "kind": "MEDICATION", "payload": {"action": "START", "drug": "Gliclazide", "dose": "80 mg", "route": "oral", "frequency": "once daily", "reason": "High fasting glucose on two mornings"}},
+          {"entry": "stopped", "kind": "MEDICATION", "payload": {"action": "STOP", "drug": "Naproxen", "reason": "Heartburn after each dose"}},
+          {"entry": "plan", "kind": "CONTINGENCY", "payload": {"condition": "Redness past the pen line", "action": "Mark the new edge and call the medical registrar"}}
+        ],
+        "tasks": [
+          {"entry": "test", "title": "Repeat white cell count", "item_type": "LAB_TEST", "due": {"day": 1, "time": "14:00"}},
+          {"entry": "other", "title": "Show him how to check his feet", "item_type": "OTHER", "due": {"day": 1, "time": "16:30"}}
+        ]
+      },
+      "facts": [
+        {"question": "Why is this patient in hospital?", "record": "skin infection of the right lower leg", "sent": "skin infection of the right lower leg", "where": {"entry": "handoff", "kind": "SUMMARY", "field": "diagnosis_summary"}},
+        {"question": "Which medicine was started?", "record": "Gliclazide", "sent": "Gliclazide", "where": {"entry": "started", "kind": "MEDICATION", "field": "drug"}},
+        {"question": "What is one dose of the medicine that was started?", "record": "80 mg", "sent": "80 mg", "where": {"entry": "started", "kind": "MEDICATION", "field": "dose"}},
+        {"question": "Which medicine was stopped?", "record": "Naproxen", "sent": "Naproxen", "where": {"entry": "stopped", "kind": "MEDICATION", "field": "drug"}},
+        {"question": "Why was that medicine stopped?", "record": "Heartburn after each dose", "sent": "Heartburn after each dose", "where": {"entry": "stopped", "kind": "MEDICATION", "field": "reason"}},
+        {"question": "What is this patient allergic to?", "record": "Clindamycin", "sent": "Erythromycin", "where": {"entry": "allergy", "kind": "ALLERGY", "field": "substance"}},
+        {"question": "At what time is the pending blood test due?", "record": "14:00", "sent": "14:00", "where": {"entry": "test", "kind": "PENDING_TEST", "field": "due_date"}},
+        {"question": "In the contingency plan, what is the sign to act on?", "record": "Redness past the pen line", "sent": "Redness past the pen line", "where": {"entry": "plan", "kind": "CONTINGENCY", "field": "condition"}}
+      ]
+    },
+    {
+      "id": "case6",
+      "patient": {"name": "Ritu Sarkar", "born": "1991-10-16", "mrn": "S-73904"},
+      "sender": {"name": "Tara Mathew", "role": "doctor"},
+      "handoff": {
+        "priority": "HIGH",
+        "illness_severity": "UNSTABLE",
+        "allergy_status": "HAS_ALLERGIES",
+        "diagnosis_summary": "Admitted with a severe asthma attack. Three nebulisers since this morning and she still speaks in short phrases.",
+        "additional_notes": "Her sister looks after the two children at home.",
+        "follow_up_deadline": {"day": 1, "time": "07:30"},
+        "facts": [
+          {"entry": "allergy", "kind": "ALLERGY", "payload": {"substance": "Aspirin", "reaction": "Wheeze within minutes", "severity": "SEVERE"}},
+          {"entry": "started", "kind": "MEDICATION", "payload": {"action": "START", "drug": "Prednisolone", "dose": "50 mg", "route": "oral", "frequency": "once daily", "reason": "Little change after three nebulisers"}},
+          {"entry": "stopped", "kind": "MEDICATION", "payload": {"action": "STOP", "drug": "Sertraline", "reason": "Poor sleep"}},
+          {"entry": "plan", "kind": "CONTINGENCY", "payload": {"condition": "Oxygen saturation below 92%", "action": "Change to a mask with a bag and call intensive care"}}
+        ],
+        "tasks": [
+          {"entry": "test", "title": "Repeat blood gas", "item_type": "LAB_TEST", "due": {"day": 1, "time": "03:30"}},
+          {"entry": "other", "title": "Record the peak flow twice", "item_type": "MONITORING", "due": {"day": 1, "time": "06:30"}}
+        ]
+      },
+      "facts": [
+        {"question": "Why is this patient in hospital?", "record": "severe asthma attack", "sent": "severe asthma attack", "where": {"entry": "handoff", "kind": "SUMMARY", "field": "diagnosis_summary"}},
+        {"question": "Which medicine was started?", "record": "Prednisolone", "sent": "Prednisolone", "where": {"entry": "started", "kind": "MEDICATION", "field": "drug"}},
+        {"question": "What is one dose of the medicine that was started?", "record": "50 mg", "sent": "50 mg", "where": {"entry": "started", "kind": "MEDICATION", "field": "dose"}},
+        {"question": "Which medicine was stopped?", "record": "Sertraline", "sent": "Sertraline", "where": {"entry": "stopped", "kind": "MEDICATION", "field": "drug"}},
+        {"question": "Why was that medicine stopped?", "record": "Nausea", "sent": "Poor sleep", "where": {"entry": "stopped", "kind": "MEDICATION", "field": "reason"}},
+        {"question": "What is this patient allergic to?", "record": "Aspirin", "sent": "Aspirin", "where": {"entry": "allergy", "kind": "ALLERGY", "field": "substance"}},
+        {"question": "At what time is the pending blood test due?", "record": "03:30", "sent": "03:30", "where": {"entry": "test", "kind": "PENDING_TEST", "field": "due_date"}},
+        {"question": "In the contingency plan, what is the sign to act on?", "record": "Oxygen saturation below 92%", "sent": "Oxygen saturation below 92%", "where": {"entry": "plan", "kind": "CONTINGENCY", "field": "condition"}}
+      ]
+    }
+  ]
+}

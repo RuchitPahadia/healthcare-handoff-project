@@ -189,7 +189,7 @@ def test_a_job_writes_under_its_own_name(tmp_path, monkeypatch):
     for name in run_all.WRITERS:
         assert "ok" in run_all.run_job(name, tmp_path, False)
     for name, module in run_all.WRITERS.items():
-        if module in run_all.KEPT.values() or name == "typed":
+        if module in run_all.KEPT.values():  # the same script wrote a kept result
             assert calls[module] == ("--out", str(tmp_path), "--name", name)
         else:
             assert calls[module] == ("--out", str(tmp_path))

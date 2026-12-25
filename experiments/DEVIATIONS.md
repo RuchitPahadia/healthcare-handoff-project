@@ -144,3 +144,27 @@ that was kept. They fill gaps and change no question, metric, seed or sample siz
     `unread.py` reports both rules side by side.
 25. **E2 was not run again.** The custody rules and services did not change after commit 89e0401.
     The two changes above are in `app/domain/gate.py` and `app/domain/receiver_check.py`.
+
+## Amendment 2 (typed answers)
+Written on 25 December 2026, 26 and 27 before the registered run, 28 to 32 after its results.
+
+26. **E3 and the restart attack with typed answers.** Only a question with options can be
+    guessed, so the formulas have a second number, c: how many of the b questions have options.
+    The guessing strategy leaves a typed question unanswered. b counts the facts asked about,
+    not the questions, because a short handoff can be asked about one fact twice.
+27. **What an attacker does when unsure.** An unanswerable typed question is answered "I am not
+    sure". Attackers 3, 4 and 6 also use it after a miss, because it shows the line for certain.
+28. **The registered run was made in parts.** The laptop ran out of memory and stopped it once.
+    Finished steps are kept in a file and the same command goes on. No step depends on another:
+    each has its own seed. The first two cells came out the same, byte for byte, in both tries.
+29. **"Before" was played once.** `typed_extra` takes it from `typed.json`: same code, seeds and
+    handoffs.
+30. **The attackers were not told about the extra question.** Attackers 3, 4 and 6 read the
+    severity from the number of questions, and a short handoff now has one more. Attacker 6
+    sees the severity in the lists, so the best figure does not depend on this. The figures of 3
+    and 4 on handoffs with one fact may be slightly too low.
+31. **E1's arm with the check** changes only in which record the check would ask about. The gate
+    is the one of the registered run.
+32. **Neither of the two rounds of changes was used** (`docs/DECISIONS.md`, 76). One fault in
+    the lists of the app was fixed after the run (75). It is not part of the check, no attacker
+    of the simulation used it, and the rules in `app/domain` are those of commit 112a99c.

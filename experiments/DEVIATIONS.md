@@ -213,4 +213,5 @@ registered run.
     changed, so the check and the marking are the same. The seed, the cells, their sizes, the
     attackers and the target stay as registered, so this is no new method and no amendment. The
     earlier report is kept as `results/typed_final_2a6545a.json` and `.md`. Any difference is
-    reported here.
+    reported here. *Result, added after the run at commit 7eeae29:* every number is the same; only
+    the commit and the date differ.

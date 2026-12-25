@@ -333,7 +333,9 @@ def test_no_response_log_or_audit_row_holds_an_answer(api, caplog, body):
 
 @pytest.mark.parametrize("when", ["INSERT", "UPDATE"])
 def test_a_database_error_logs_no_answer(api, caplog, when):
-    """An error message of the database library would hold the values bound to the query."""
+    """An error message of the database library would hold the values bound to the query, and
+    PostgreSQL puts values into its own words too: the log names the kind of error and the place.
+    """
     caplog.set_level(logging.DEBUG)
     handoff_id = api.handoff()
     api.db.query(HandoffFact).filter_by(handoff_id=handoff_id,
@@ -351,5 +353,7 @@ def test_a_database_error_logs_no_answer(api, caplog, when):
                         f"/checks/{check['id']}/answers", headers=api.receiver,
                         json={"question_id": question_id, "text": ENTERED}))
     assert response.status_code == 500
-    assert "broken" in caplog.text  # the error was logged, without its values
+    assert "Unhandled exception" in caplog.text and "IntegrityError" in caplog.text
+    assert "check_service.py" in caplog.text
+    assert "broken" not in caplog.text
     assert_quiet(api, caplog, response)

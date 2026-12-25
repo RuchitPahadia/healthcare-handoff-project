@@ -31,6 +31,8 @@ GOAL = "Future_Goal/TaskToBeCompleted/ExpectedOutcome"
 APPOINTMENT = "Appointment/"
 MEDICINE, DOSAGE = "Medication_Medicine", "Medication_Dosage"
 MEDICINE_STATUS = "Medication_Status"
+# other people's names: a doctor may share the patient's family name
+OTHERS = ("PatientIntroduction_UnderDr", APPOINTMENT + "Procedure_ClinicianGivenNames")
 GENDER, ALERT = "PatientIntroduction_Gender", "Future_Alert/Warning/AbnormalResult"
 GENDERS = {"he": "male", "his": "male", "him": "male", "male": "male", "man": "male",
            "gentleman": "male", "she": "female", "her": "female", "female": "female",
@@ -78,7 +80,8 @@ class Record:
         self.facts, self.tasks, self.allergy_status = [], [], "UNKNOWN"
         names = {w for p in self.pieces if p.heading in NAMES
                  for w in re.findall(r"\w[\w'-]+", p.text)}
-        self.texts = [self.without(names, p.text) for p in self.pieces]
+        self.texts = [p.text if p.heading.startswith(OTHERS) else self.without(names, p.text)
+                      for p in self.pieces]
 
     @staticmethod
     def without(names: set, text: str) -> str:
@@ -179,9 +182,8 @@ class Record:
                 if n in groups:
                     continue
                 if groups:
-                    start = self.pieces[n].start
-                    groups[min(groups, key=lambda a: (rules.gap(start, self.pieces[a]), a))
-                           ].append(n)
+                    # it follows what it describes: the one before it, else the next
+                    groups[max((a for a in groups if a < n), default=min(groups))].append(n)
                 else:
                     self.write(n, "additional", "Appointment detail")
             for anchor, details in groups.items():
@@ -202,9 +204,12 @@ class Record:
             for n in [anchor] + details:
                 self.write(n, "additional", "Plan")
             return
-        times = " ".join(self.texts[n] for n in [anchor] + details
+        # a status attached to the task says nothing about when it is due
+        timed = [anchor] + [n for n in details
+                            if self.pieces[n].heading.endswith(("_Time", "_Day"))]
+        times = " ".join(self.texts[n] for n in timed
                          if self.pieces[n].heading.endswith("_Time"))
-        due = rules.due_time(words, times)
+        due = rules.due_time("; ".join(self.texts[n] for n in timed), times)
         self.tasks.append({
             "id": f"t{len(self.tasks) + 1}", "title": title, "item_type": rules.item_type(words),
             "description": extra or None,
@@ -221,7 +226,9 @@ class Record:
             if number in self.placed or not (heading or "allerg" in text.lower()):
                 continue
             sentence = records.join(self.words[piece.sentence]).lower()
-            if re.search(r"\b(no|nil)( known)?( drug)? allerg|\bnkd?a\b", sentence):
+            if (re.search(r"\b(no|nil)( known)?( drug)? allerg|\bnkd?a\b|"
+                          r"\ballerg\w* ?:? (nil|none)\b", sentence)
+                    or re.fullmatch(r"(nil|none)( known)?\.?", text, re.I)):
                 self.allergy_status = "NONE_KNOWN"
                 self.write(number, "additional", "Allergies")
                 continue

@@ -76,6 +76,9 @@ def test_words_are_joined_as_text():
     (["she started vomiting , given", ("zedamol", MED)], []),
     (["please stop the", ("zedamol", MED)], []),
     (["started on", ("zedamol", MED)], [("zedamol", "START")]),
+    (["she started vomiting after", ("zedamol", MED)], []),
+    (["pain reduced with", ("zedamol", MED)], []),
+    (["increased pain given", ("zedamol", MED)], []),
 ])
 def test_a_change_goes_to_the_medicine_it_speaks_of(parts, expected):
     record = run(sentence(*parts))
@@ -95,7 +98,7 @@ def test_a_change_word_in_the_status_piece_counts():
 def test_two_different_changes_of_one_medicine_make_no_entry():
     record = run(sentence("we started and stopped", ("zedamol", MED)),
                  sentence(("quillin", MED), "was held then increased"))
-    assert medicines(record) == [("zedamol", "STOP")]  # "started and": another clause
+    assert medicines(record) == [("zedamol", "STOP")]  # "started and stopped": the nearer word
     assert "quillin" in record.medicines.render()
 
 
@@ -137,6 +140,7 @@ def test_a_time_with_nothing_to_attach_to_is_a_note():
     ("check blood", "LAB_TEST"), ("tell the doctor", "OTHER"), ("physio to review", "CONSULTATION"),
     ("monitor the drain", "MONITORING"), ("chart the insulin", "MEDICATION"),
     ("follow up in clinic", "FOLLOW_UP"), ("let us know", "OTHER"), ("liver US", "LAB_TEST"),
+    ("watch blood pressure", "OTHER"), ("blood BPs", "MONITORING"),
 ])
 def test_item_type_by_whole_words(text, kind):
     assert rules.item_type(text) == kind
@@ -145,6 +149,8 @@ def test_item_type_by_whole_words(text, kind):
 @pytest.mark.parametrize("words, time_words, due", [
     ("review today", "", "01 15:00"),
     ("scan this afternoon", "", "01 17:00"),
+    ("seen at 2.30pm", "", "01 14:30"),
+    ("round at 10.30am", "", "01 10:30"),
     ("study tonight", "", "01 23:00"),
     ("bloods tomorrow", "", "02 15:00"),
     ("bloods tom ; pm", "", "02 17:00"),
@@ -192,6 +198,29 @@ def test_the_patients_name_goes_nowhere():
     assert case["handoff"]["summary"] == "Status: is comfortable"
     assert "Zora" not in str(case) and "Quell" not in str(case)
     assert record.account()[GIVEN]["reasons"] == {"identity, not part of the form": 1}
+
+
+@pytest.mark.parametrize("word", ["nil", "none known"])
+def test_allergies_recorded_as_nil(word):
+    record = run(sentence("Allergies :", (word, ALLERGY)))
+    assert record.allergy_status == "NONE_KNOWN" and record.facts == []
+
+
+def test_a_doctor_who_shares_the_patients_name_keeps_it():
+    record = run(sentence(("Quell", LAST)),
+                 sentence(("Quell", "PatientIntroduction_UnderDr_Lastname")))
+    assert record.additional.render() == "UnderDr: Quell"
+
+
+def test_a_detail_belongs_to_what_was_said_before_it():
+    record = run(sentence(("knee scan", WHAT), ("2 pm", TIME), "then", ("eye test", WHAT)))
+    assert [t["description"] for t in record.tasks] == ["2 pm", None]
+
+
+def test_a_status_does_not_set_or_cancel_a_due_time():
+    record = run(sentence(("urine daily", STATE), ("knee scan", WHAT), ("urine daily", STATE),
+                          ("tomorrow", DAY)))
+    assert record.tasks[0]["due_date"] == "2026-07-02T15:00:00Z"
 
 
 def test_what_the_record_does_not_say_stays_empty():

@@ -16,7 +16,12 @@ CHANGES = {"started": "START", "restarted": "START", "commenced": "START",
            "held": "HOLD", "withheld": "HOLD", "hold": "HOLD",  # "hold" only as "on hold"
            "increased": "INCREASE", "decreased": "DECREASE", "reduced": "DECREASE"}
 NEGATIONS = {"not", "n't", "never", "no", "be"}  # "be": "to be started"
-CLAUSE_ENDS = {",", ";", ".", "and", "but"}
+# the only words that may stand between a change word and the medicine it speaks of
+AFTER = {"on", "the", "a", "an", "him", "her", "his", "them", "with", "dose", "of", "some",
+         "regular", "to"}  # "started him on X"
+BEFORE = {"was", "were", "is", "are", "has", "have", "had", "been", "now", "also", "then"}
+RELATIVE = {",", "which"}  # "X, which was stopped", when the status is a piece of its own
+NOT_AFTER_A_DOSE_CHANGE = {"with"}  # "pain reduced with X" is not a smaller dose of X
 LIST_JOINS = {",", "and"}
 
 DOSE = re.compile(r"\d\s*(mg|mcg|g|ml|mls|l|units?|tabs?|puffs?)\b", re.I)
@@ -47,28 +52,34 @@ def nearest(position: int, candidates: list):
 def changed(words: list, position: int, medicines: list, statuses: list) -> list:
     """The medicines of a sentence that one change word speaks of.
 
-    Inside a medicine piece it is that piece; inside a status piece the nearest medicine.
-    Otherwise the first medicine after it in the same clause, else the last one before it,
-    and those listed with that one by "and" or a comma.
+    Inside a medicine piece it is that piece. Otherwise the first medicine after it, else
+    the last one before it, and only when nothing but linking words stands between them.
+    Those listed with that one by "and" or a comma go with it.
     """
     for medicine in medicines:
         if medicine.start <= position < medicine.end:
             return [medicine]
-    if any(s.start <= position < s.end for s in statuses):
-        return [m for m in [nearest(position, medicines)] if m]
+    in_status = any(s.start <= position < s.end for s in statuses)
+    forward = AFTER
+    if CHANGES[words[position].lower()] in ("INCREASE", "DECREASE"):
+        forward = AFTER - NOT_AFTER_A_DOSE_CHANGE
+    # "was held then increased" speaks twice of one medicine
+    backward = BEFORE | set(CHANGES) | (RELATIVE if in_status else set())
+    end = position - 1 if words[position].lower() == "hold" else position  # "on hold"
 
-    def same_clause(medicine):
-        low, high = sorted((position, medicine.start if medicine.start > position
-                            else medicine.end - 1))
-        return not any(words[i].lower() in CLAUSE_ENDS for i in range(low + 1, high)
-                       if not any(m.start <= i < m.end for m in medicines))
+    def only(low, high, allowed):
+        return {w.lower() for w in words[low:high]} <= allowed
 
     def listed(first, second):
         between = [w.lower() for w in words[first.end:second.start]]
         return bool(between) and set(between) <= LIST_JOINS
 
-    after = [i for i, m in enumerate(medicines) if m.start > position and same_clause(m)]
-    before = [i for i, m in enumerate(medicines) if m.end <= position and same_clause(m)]
+    after = [i for i, m in enumerate(medicines)
+             if m.start > position and only(position + 1, m.start, forward)]
+    before = [i for i, m in enumerate(medicines)
+              if m.end <= position and only(m.end, end, backward)]
+    if in_status:  # a status is about what was named before it
+        after = []
     if not after and not before:
         return []
     step = 1 if after else -1
@@ -87,7 +98,7 @@ def changed(words: list, position: int, medicines: list, statuses: list) -> list
 
 # the first kind whose words are found, as whole words
 TYPES = (
-    ("LAB_TEST", r"bloods?|urine|urinalysis|mcs|biopsy|results?|cultures?|levels|ecg|echo|ct|"
+    ("LAB_TEST", r"bloods?(?! (?:pressure|bps?|sugars?)\b)|urine|urinalysis|mcs|biopsy|results?|cultures?|levels|ecg|echo|ct|"
                  r"mri|x-?ray|scans?|ultrasound|doppler|colonoscopy|endoscopy|tests?|study|"
                  r"studies|work up|(?-i:US)"),
     ("MEDICATION", r"medications?|medicines?|meds|doses?|warfarin|antibiotics|insulin"),
@@ -135,11 +146,11 @@ def days_named(text: str) -> set:
 def clock_times(text: str, time_words: str) -> set:
     """(hour, minute) named with am, pm or a colon; a bare 830 only in a piece about time."""
     found = set()
-    for hour, minute, half in re.findall(r"\b(\d{1,2})(?::(\d\d))? ?(am|pm)\b", text):
+    for hour, minute, half in re.findall(r"(?<![\d.:])(1[0-2]|0?[1-9])(?:[:.](\d\d))? ?(am|pm)\b", text):
         found.add((int(hour) % 12 + (12 if half == "pm" else 0), int(minute or 0)))
-    for hour, minute in re.findall(r"\b(\d{1,2}):(\d\d)\b(?! ?[ap]m)", text):
+    for hour, minute in re.findall(r"(?<![\d.:])(\d{1,2}):(\d\d)\b(?! ?[ap]m)", text):
         found.add((int(hour), int(minute)))
-    for hour, minute in re.findall(r"(?<![:\d])(\d{1,2})(\d\d)\b(?! ?[ap]m)", time_words):
+    for hour, minute in re.findall(r"(?<![\d.:])(\d{1,2})(\d\d)\b(?! ?[ap]m)", time_words):
         found.add((int(hour), int(minute)))
     return found
 

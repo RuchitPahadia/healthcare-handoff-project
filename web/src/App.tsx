@@ -17,7 +17,10 @@ import { HandoffEditorPage } from './pages/HandoffEditorPage'
 import { MissedFactsPage } from './pages/MissedFactsPage'
 import { MyTasksPage } from './pages/MyTasksPage'
 import { MorePage } from './pages/MorePage'
+import { NewShiftPage } from './pages/NewShiftPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { ShiftPage } from './pages/ShiftPage'
+import { ShiftsPage } from './pages/ShiftsPage'
 import { SettingsPage } from './pages/SettingsPage'
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -37,6 +40,9 @@ const PAGES: Record<string, React.FC> = {
   '/handoffs/:id': HandoffDetailPage,
   '/handoffs/:id/edit': EditRedirect,
   '/checks/:id': CheckPage,
+  '/shifts': ShiftsPage,
+  '/shifts/new': NewShiftPage,
+  '/shifts/:id': ShiftPage,
   '/patients': PatientsPage,
   '/tasks': MyTasksPage,
   '/missed-facts': MissedFactsPage,

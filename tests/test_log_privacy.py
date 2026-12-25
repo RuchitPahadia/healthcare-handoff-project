@@ -1,4 +1,4 @@
-"""Search words are patient names: no log may hold a query string."""
+"""Search words and the text of a crash can hold patient names: no log may show them."""
 
 import logging
 import os
@@ -71,6 +71,42 @@ def test_a_real_server_never_logs_the_search_words(tmp_path, server):
     assert status == 401
     assert f'"GET {path} HTTP/1.1" 401' in printed, printed
     assert "Zebraword" not in printed, printed
+
+
+CRASHING = """
+from app.main import app
+
+@app.get("/crash")
+def crash(q: str):
+    try:
+        raise KeyError(q)
+    except KeyError as exc:
+        raise ValueError(f"no patient called {q}") from exc
+"""
+
+
+def test_a_crash_is_logged_with_its_place_but_without_its_text(tmp_path):
+    """By a real server: the app logs a crash, and so does uvicorn."""
+    (tmp_path / "crashing.py").write_text(CRASHING, encoding="utf-8")
+    port = free_port()
+    env = {**os.environ, "DATABASE_URL": f"sqlite:///{(tmp_path / 'log.db').as_posix()}",
+           "PYTHONUNBUFFERED": "1", "PYTHONPATH": str(ROOT)}
+    with open(tmp_path / "output.txt", "w+b") as output:
+        process = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "crashing:app", "--app-dir", str(tmp_path),
+             "--port", str(port)], cwd=ROOT, env=env, stdout=output, stderr=subprocess.STDOUT)
+        try:
+            status = ask(process, f"http://127.0.0.1:{port}/crash?q=Zebraword")
+        finally:
+            stop(process)
+        output.seek(0)
+        printed = output.read().decode("utf-8", "replace")
+
+    assert status == 500
+    assert "Zebraword" not in printed, printed
+    # enough to find the fault: the kinds of error, the file and the line
+    assert "ValueError" in printed and "KeyError" in printed, printed
+    assert "crashing.py" in printed and "in crash" in printed, printed
 
 
 @pytest.mark.parametrize("name,message,args,shown", [

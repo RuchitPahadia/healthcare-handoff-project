@@ -14,7 +14,7 @@ import os
 from app.config import settings
 from app.exceptions import BaseAPIException
 from app.limits import LimitInFlight
-from app.log_privacy import keep_queries_out_of_logs
+from app.log_privacy import keep_crash_text_out_of_logs, keep_queries_out_of_logs
 from app.middleware import NO_STORE, BodyLimit, NoStore
 from app.auth.routes import router as auth_router
 from app.api.v1.patients import router as patients_router
@@ -36,6 +36,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 # at import, so that it holds for "python main.py" and for "uvicorn app.main:app"
 keep_queries_out_of_logs()
+keep_crash_text_out_of_logs()
 
 
 def create_app() -> FastAPI:
@@ -126,7 +127,7 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(Exception)
     async def general_exception_handler(request, exc: Exception):
-        logger.error(f"Unhandled exception: {exc}", exc_info=True)
+        logger.error("Unhandled exception", exc_info=exc)
         return JSONResponse(
             status_code=500,
             content={

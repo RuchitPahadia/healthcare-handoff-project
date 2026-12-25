@@ -5,8 +5,9 @@ import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Field } from '../components/common/Field'
 import { AS_TYPED } from '../utils/answers'
 import { study, type Ratings as Given, type Screen } from './api'
-import { Frame, StepTitle, useStep } from './Frame'
+import { Frame, StepTitle } from './Frame'
 import { clock, puzzle } from './puzzles'
+import { useStep } from './useStep'
 
 const Puzzles: React.FC = () => {
   const [now, setNow] = useState(() => puzzle())

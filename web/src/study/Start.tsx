@@ -5,7 +5,8 @@ import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Field } from '../components/common/Field'
 import { AS_TYPED } from '../utils/answers'
 import { CONSENT_FORM, study, type Screen } from './api'
-import { Frame, StepTitle, useStep } from './Frame'
+import { Frame, StepTitle } from './Frame'
+import { useStep } from './useStep'
 
 export const Start: React.FC<{ now: Screen<'START'> }> = ({ now }) => {
   const { send, busy, error } = useStep()

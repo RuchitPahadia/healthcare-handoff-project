@@ -1,21 +1,11 @@
 // The frame of every page of the study: no menu, no way back, and the button to stop.
 import React, { useEffect, useRef, useState } from 'react'
-import { errorCode, errorMessage } from '../api/errors'
 import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Footer } from '../components/common/Layout'
 import { Modal } from '../components/common/Modal'
-import { announceCheck } from '../hooks/useReloadOnCheck'
 import { study, type StopReason } from './api'
-
-/**
- * On to the present step with a full page load: nothing of the last one stays in memory.
- * Other tabs load again as well, so none keeps a handoff on screen.
- */
-export function goOn() {
-  announceCheck()
-  window.location.replace('/study')
-}
+import { useStep } from './useStep'
 
 const STOP_REASONS: [StopReason, string][] = [
   ['NOT_GIVEN', 'No reason given'],
@@ -23,37 +13,6 @@ const STOP_REASONS: [StopReason, string][] = [
   ['TIME', 'No time left'],
   ['TECHNICAL', 'Technical problem'],
 ]
-
-/**
- * One write, then on to the next step. The button stays off until the new page is there.
- * `send` resolves to the error to show, or ''.
- */
-export function useStep() {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const running = useRef(false)
-
-  const send = async (request: () => Promise<unknown>, after = goOn) => {
-    if (running.current) return ''
-    running.current = true
-    setBusy(true)
-    setError('')
-    try {
-      await request()
-      after()
-      return ''
-    } catch (err) {
-      // Done in another tab already: show where the session is now.
-      if (errorCode(err) === 'NOT_THIS_STEP') goOn()
-      const failure = errorMessage(err)
-      setError(failure)
-      setBusy(false)
-      running.current = false
-      return failure
-    }
-  }
-  return { send, busy, error }
-}
 
 const StopForm: React.FC = () => {
   const [reason, setReason] = useState<StopReason>('NOT_GIVEN')

@@ -67,36 +67,37 @@ const Session: React.FC = () => {
   )
 }
 
-/** The app's own check page, with the study's calls behind it. */
-const Check: React.FC = () => {
-  const place = useMemo<CheckPlace>(() => {
-    let step = 0
-    return {
-      get: () =>
-        Promise.all([study.now(), study.getCheck()]).then(
-          ([now, check]) => {
-            if ('step' in now) step = now.step
-            return check
-          },
-          (error: unknown) => {
-            if (errorStatus(error) !== 409) throw error
-            window.location.replace('/study')
-            return never()
-          },
-        ),
-      answer: study.answerCheck,
-      reopen: () => study.reopenCheck(step),
-      override: (_, reason) => study.override(step, reason),
-      attemptsLeft: () =>
-        study.now().then((now) => (now.screen === 'READ' ? now.attempts_left : null)),
-      handoffPage: () => '/study',
-      passed: { text: 'You have not accepted yet.', link: 'Go on to accept' },
-      noneLeft: 'No attempts are left for this handoff. Use the emergency override to accept.',
-      back: { to: '/study', label: 'Back to the study' },
-    }
-  }, [])
-  return <CheckView place={place} extra={<StopButton />} />
+/** The study's calls, for the app's own check page. */
+const checkPlace = (): CheckPlace => {
+  let step = 0
+  return {
+    get: () =>
+      Promise.all([study.now(), study.getCheck()]).then(
+        ([now, check]) => {
+          if ('step' in now) step = now.step
+          return check
+        },
+        (error: unknown) => {
+          if (errorStatus(error) !== 409) throw error
+          window.location.replace('/study')
+          return never()
+        },
+      ),
+    answer: study.answerCheck,
+    reopen: () => study.reopenCheck(step),
+    override: (_, reason) => study.override(step, reason),
+    attemptsLeft: () =>
+      study.now().then((now) => (now.screen === 'READ' ? now.attempts_left : null)),
+    handoffPage: () => '/study',
+    passed: { text: 'You have not accepted yet.', link: 'Go on to accept' },
+    noneLeft: 'No attempts are left for this handoff. Use the emergency override to accept.',
+    back: { to: '/study', label: 'Back to the study' },
+  }
 }
+
+const Check: React.FC = () => (
+  <CheckView place={useMemo(() => checkPlace(), [])} extra={<StopButton />} />
+)
 
 const StudyPages: React.FC = () => (
   <Routes>

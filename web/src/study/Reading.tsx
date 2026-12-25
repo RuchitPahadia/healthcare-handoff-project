@@ -11,7 +11,8 @@ import { formatDateTime, ITEM_STATUS_LABELS, ITEM_TYPE_LABELS } from '../utils/f
 import { personName } from '../utils/people'
 import { ageText } from '../utils/time'
 import { study, type Condition, type Screen } from './api'
-import { Frame, StepTitle, useStep } from './Frame'
+import { Frame, StepTitle } from './Frame'
+import { useStep } from './useStep'
 
 const WHAT_TO_DO: Record<Condition, string> = {
   N: 'Read the handoff. When you are ready, choose "Accept".',

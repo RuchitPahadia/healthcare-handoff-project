@@ -166,6 +166,20 @@ registered run.
     and 4 on handoffs with one fact may be slightly too low.
 31. **E1's arm with the check** changes only in which record the check would ask about. The gate
     is the one of the registered run.
-32. **Neither of the two rounds of changes was used** (`docs/DECISIONS.md`, 76). One fault in
-    the lists of the app was fixed after the run (75). It is not part of the check, no attacker
-    of the simulation used it, and the rules in `app/domain` are those of commit 112a99c.
+32. **The first search for further ways led to no change of the check** (`docs/DECISIONS.md`,
+    76). One fault in the lists of the app was fixed after the run (75). It is not part of the
+    check, and no attacker of the simulation used it.
+33. **The list of misspellings was changed 49 seconds after its first commit**, although the
+    protocol says that it is not. The second commit (92cc509) dropped "Elastaplaster", moved
+    two cases between the groups for one and two slips, and came before the first commit of the
+    marking rules (e5ae62c). The figures are over the second version: 322 cases, not 323.
+
+## Amendment 3 (corrections after the final review)
+34. **The time in the amendment is wrong.** It says 07:35; git shows that it was committed at
+    07:26, three minutes before the code.
+35. **One more fault was found while writing the tests**: "1:10,000" passed for "1:1000". It is
+    corrected with the other strengths, and the amendment does not name it.
+36. **What changed.** Of 2,000 handoffs for an unstable patient, attackers 3, 4 and 6 each pass
+    one fewer (6: 989 to 988 single checks). Every other cell, the marking list (36 of 185 refused,
+    0 of 136 accepted), E1's arm with the check, E3 and the restart experiment are the same in
+    every figure. Those three files hold the new run; the earlier one is in git (commit 76b4ca7).

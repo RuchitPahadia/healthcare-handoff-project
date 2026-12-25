@@ -13,7 +13,7 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 
 ## Receiver check
 - **Time zones.** The page uses the browser's time zone data and the check uses the server's. In a few zones the two can differ if the browser's data is old, so someone who did read could be marked wrong on a time.
-- **A right name with two wrong letters is refused.** One is allowed, in names of 6 letters or more. On our hand-written list 36 of 185 right answers are refused, 32 of them for a second wrong letter (`experiments/results/marking.md`).
+- **A right name with two wrong letters is refused.** One is allowed, in names of 6 letters or more. On our hand-written list 36 of 185 right answers are refused, 32 of them for a second wrong letter (`experiments/results/marking_final.md`).
 - **A slip that lies between two medicines counts for the written one.** "Prednisolne" is one letter from prednisolone and one from prednisone. It is refused only if what was typed is itself another known name.
 - **Some wrong or right names are marked the wrong way.** Accepted, and should not be: a class for a drug in brackets that is on none of our lists, "clorazepam", which is on none of our lists, for lorazepam or clonazepam, and "24 hour ECG" for "Repeat 12-lead ECG". Refused, and should not be: "vit K" for "phytomenadione (vitamin K)", "NaCl 0.9%", "venous gas" and "urine MC&S". The marking rules were corrected twice already, and these came up as single cases, so they stay.
 - **A time in the hour that a clock change repeats counts for both readings.** The receiver's browser says which time zone applies, so somebody could pick a zone with a clock change near the deadline. In a simulation on 217 handoffs near such a change, each with one medicine and nothing else, this passed 4 instead of none.
@@ -28,7 +28,7 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 - **A check that was closed early, or that a later change voided, has no time** in the history or the median.
 - **Another browser or device keeps showing a handoff opened before the check** until it is loaded again. Tabs of the same browser load again by themselves, except a draft that the receiver is writing about the same patient.
 - **An escalation or a return by the sender, or an escalation by an admin, closes an open check as void**, even if an answer was already wrong, so that attempt is not counted. Together with such a helper a receiver gets as many attempts as they like. The receiver cannot cause this alone, and the helper could as well tell them the answers.
-- **The lists give much of the answer away before a check.** They show the summary and the deadline, and a receiver sees the titles and times of the tasks offered to them. Somebody who only reads those passes about half of all first checks in our simulation (`experiments/results/typed_extra.md`). In our made-up cases the summary nearly fixes the medicine; how far it does on real handoffs is not known.
+- **The lists give much of the answer away before a check.** They show the summary and the deadline, and a receiver sees the titles and times of the tasks offered to them. Somebody who only reads those passes about half of all first checks in our simulation (`experiments/results/typed_final.md`). In our made-up cases the summary nearly fixes the medicine; how far it does on real handoffs is not known.
 
 ## Handoffs and tasks
 - **The due date of a draft task can be changed but not removed.**

@@ -111,7 +111,7 @@ That first test showed one rule, about tasks due after the follow-up date, warni
 |---|---|---|---|---|
 | Typical | Stable | 97.6% | **57.3%** | 12.2% |
 | Typical | Watcher | 96.2% | **53.5%** | 7.4% |
-| Typical | Unstable | 94.1% | **49.5%** | 4.3% |
+| Typical | Unstable | 94.1% | **49.4%** | 4.3% |
 | Only one fact | Stable | 98.9% | **48.4%** | 0.7% |
 | Only one fact | Watcher | 98.7% | **48.4%** | 0.7% |
 | Only one fact | Unstable | 99.1% | **48.4%** | 0.7% |

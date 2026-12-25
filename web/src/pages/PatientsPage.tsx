@@ -122,7 +122,9 @@ export const PatientsPage: React.FC = () => {
         {data && !isLoading && !data.any && (
           <p>
             No patients yet.{' '}
-            {mayCreate ? 'Add one with "New patient".' : 'A doctor or an admin can add one.'}
+            {mayCreate
+              ? 'Add one with "New patient".'
+              : 'A doctor or an admin can add one, or an admin can add you to a ward.'}
           </p>
         )}
         <div role="status">

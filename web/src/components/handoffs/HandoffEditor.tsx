@@ -5,7 +5,7 @@ import { errorMessage } from '../../api/errors'
 import { useAuth } from '../../hooks/useAuth'
 import { useDebounced } from '../../hooks/useDebounced'
 import { useResource } from '../../hooks/useResource'
-import type { Patient, Priority, Severity as SeverityValue } from '../../types'
+import type { Patient, Priority, Severity as SeverityValue, User } from '../../types'
 import { MAX_SEARCH } from '../../utils/filters'
 import {
   fromLocalInput,
@@ -15,6 +15,7 @@ import {
   PRIORITY_LABELS,
   SEVERITY_LABELS,
 } from '../../utils/format'
+import { ownWardOnly } from '../../utils/permissions'
 import { Button } from '../common/Button'
 import { ErrorMessage } from '../common/ErrorMessage'
 import { Field } from '../common/Field'
@@ -51,16 +52,23 @@ export const SeverityChoice: React.FC<{
   )
 }
 
+type Choice = Pick<Patient, 'id' | 'name' | 'mrn'>
+
+/** The patients to offer: for a nurse or intern, those of their own ward. */
+const patientsFor = (user: User, q?: string): Promise<{ total: number; items: Choice[] }> =>
+  (ownWardOnly(user) ? api.shiftCandidates : api.listPatients)({ q, limit: 100 })
+
 function PatientSelect({
   value,
   onChange,
 }: {
-  value: Patient | null
-  onChange: (patient: Patient | null) => void
+  value: Choice | null
+  onChange: (patient: Choice | null) => void
 }) {
+  const { user } = useAuth()
   const [query, setQuery] = useState('')
   const q = useDebounced(query).trim()
-  const load = useCallback(() => api.listPatients({ q: q || undefined, limit: 100 }), [q])
+  const load = useCallback(() => patientsFor(user!, q || undefined), [user, q])
   const { data, error } = useResource(load)
   const found = (data?.items ?? []).toSorted((a, b) => a.name.localeCompare(b.name))
   // Keep the current choice listed even when the search no longer matches it.
@@ -121,7 +129,7 @@ export const HandoffEditor: React.FC<{
   onCancel: () => void
 }> = ({ onSaved, onCancel }) => {
   const { user } = useAuth()
-  const [patient, setPatient] = useState<Patient | null>(null)
+  const [patient, setPatient] = useState<Choice | null>(null)
   const [receiver, setReceiver] = useState<PickedUser | null>(null)
   const [priority, setPriority] = useState<Priority>('MEDIUM')
   const [severity, setSeverity] = useState<SeverityValue | ''>('')

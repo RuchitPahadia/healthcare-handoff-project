@@ -19,7 +19,7 @@
 
 ## Results, the poor ones too
 
-- **The check can be passed without opening the handoff.** The best simulated attacker passes 11.6 to 17.5% of first checks on typical handoffs (60.6 to 68.2% before the lists hid the content) and nearly always gets through with all attempts. The aim was under 1%.
+- **The check can be passed without opening the handoff.** The best simulated attacker passes 11.6 to 17.5% of first checks on typical handoffs (60.6 to 68.2% before the lists hid the content). Over all attempts a weaker attacker already passes 92 to 95%; the best one was not played there. The aim was under 1% of first checks. Whoever opens the page without reading it has the old lists back.
 - **Honest readers pay for it.** Somebody who misses one fact in ten fails the first check 27 to 38% of the time (13 to 26% with four options).
 - **The gate misses about four planted faults in five** (229 of 1,200 found) and warns needlessly about 220 of 600 clean handoffs. The aim was under 60.
 - **A plain read-back may do as well or better** in our own model.

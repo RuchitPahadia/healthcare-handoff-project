@@ -61,7 +61,7 @@ def _read(path: Path) -> List[dict]:
         if None in row or None in row.values():
             raise StudyRefused(f"{path.name}: row {number} has too many or too few cells.")
         for column in NUMBERS.get(path.name, ()):
-            if not re.fullmatch(r"\s*([0-9]+(\.[0-9]+)?)?\s*", row[column]):
+            if not re.fullmatch(r"\s*(-?[0-9]+(\.[0-9]+)?)?\s*", row[column]):
                 raise StudyRefused(f'{path.name}: row {number} has "{row[column]}" as {column}, '
                                    "which is not a number.")
     return rows

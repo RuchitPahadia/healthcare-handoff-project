@@ -66,5 +66,5 @@ The questions are drawn at random, so any of these can come. A time has to be en
 ## Questions that will come
 
 - **Does it make patients safer?** Not tested. No patient, nurse or doctor has used it.
-- **Can the check be passed without reading?** Yes, and often. We had aimed for under 1% of single checks for an attacker who never opens the handoff. In our simulation the best one passes 12 to 18% of first checks, and nearly always gets through if it uses all its attempts. It was 54 to 68% while the lists showed the summary before a handoff was opened, so they no longer do. See "What does the receiver check do?" in the README.
+- **Can the check be passed without reading?** Yes, and often. We had aimed for under 1% of single checks for an attacker who never opens the handoff. In our simulation the best one passes 12 to 18% of first checks, and an attacker who uses all attempts nearly always gets through. It was 54 to 68% while the lists showed the summary before a handoff was opened, so they no longer do. See "What does the receiver check do?" in the README.
 - **Is it allowed in a hospital in India?** We do not claim that. `docs/DPDP_MAPPING.md` lists what is missing.

@@ -238,6 +238,29 @@ iv im sc po pr sl oral orally intravenous intravenously intramuscular subcutaneo
 subcutaneously rectal sublingual inhaled nebulised nebulized topical
 """.split())
 
+# "(with food)" and "(with caution)" beside a medicine are remarks. Any other "(with ...)" that
+# is no medicine we know is not certain, so its name is not asked by typing
+REMARK_WORDS = FORMS | ROUTE_WORDS | frozenset("""
+food meal meals milk water breakfast lunch dinner supper snack juice plenty full glass
+caution care of or a the before after each every
+""".split())
+
+# further words that name nothing in a bracket without "with": "(rash as a child)"
+NOTE_WORDS = frozenset("""
+allergy allergic reaction severe mild moderate home own regular usual supply as child
+childhood sliding scale
+""".split())
+
+# a brand with more in it than the name before the bracket. "Amoxicillin (Augmentin)" may mean
+# either, but this pair is in our own lists (check_pools.DRUGS), where it means the infusion
+BRAND_BESIDE = (("thiamine", "pabrinex"),)
+
+# another strength of a salt solution, said in words
+PART_WORDS = frozenset("""
+half quarter third thirds fifth fifths tenth tenths double twice strength hypertonic hypotonic
+diluted dilute concentrated strong weak seminormal
+""".split())
+
 # the same way, said in other words: "PO" is "oral", and "IV" is neither
 SAME_ROUTE = {
     "po": "oral", "orally": "oral", "intravenous": "iv", "intravenously": "iv",
@@ -266,7 +289,8 @@ BRANDS_ONLY = ("Pabrinex",)
 # one letter apart and not the same; known only so that neither counts as a slip of the other
 LOOK_ALIKES = ("ureteroscopy", "urethroscopy", "urethrogram", "ureterogram", "myelogram",
                "pyelogram", "ileum", "ilium", "peroneal", "perineal", "lactate", "lactase",
-               "mustard", "custard", "sulfite", "sulfide")
+               "mustard", "custard", "sulfite", "sulfide", "coumarin", "lodine", "lustra",
+               "sodium nitrite", "sodium nitrate", "sodium chlorite")
 
 # generic names in hospital use, and allergens a medicine might be mistaken for
 KNOWN_MEDICINES = _names("""

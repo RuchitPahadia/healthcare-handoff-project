@@ -37,9 +37,10 @@ def upgrade() -> None:
     # an UPDATE of the status is how the first version of the app wrote an accept
     accept = entry.format("a.user_id = handoffs.assigned_to AND (CAST(a.new_values AS TEXT) "
                           "LIKE '%\"status\": \"ACCEPTED\"%' OR") + " IN ('ACCEPT', 'ACCEPT_OVERRIDE'))"
-    # a downgrade to the first version turns a RETURN into an UPDATE too
+    # since it was accepted. A downgrade to the first version turns a RETURN into an UPDATE too
     returned = (entry.format("(CAST(a.new_values AS TEXT) LIKE '%\"status\": \"DRAFT\"%' AND")
-                + " = 'UPDATE' OR CAST(a.action AS VARCHAR(20)) = 'RETURN')")
+                + " = 'UPDATE' OR CAST(a.action AS VARCHAR(20)) = 'RETURN') "
+                  f"AND a.created_at >= (SELECT MAX(a.created_at) {accept})")
     op.execute(
         "INSERT INTO handoff_openings (handoff_id, user_id, content_version, opened_at) "
         "SELECT id, assigned_to, content_version, "

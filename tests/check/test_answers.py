@@ -86,7 +86,7 @@ def test_every_word_is_needed_except_a_strength_or_a_form():
     wrong(M, "sodium chloride 0.9%", "sodium", "chloride")
     wrong(M, "soluble insulin", "soluble")
     right(M, "calcium gluconate 10%", "calcium gluconate", "calcium gluconate 10 %")
-    right(M, "paracetamol", "paracetamol 1g", "paracetamol 500 mg tablets", "paracetamol500mg",
+    right(M, "paracetamol", "paracetamol 1g", "paracetamol 500 mg tablets",
           "paracetamol 250mg/5ml suspension")
     right(M, "salbutamol inhaler", "salbutamol")
     right(M, "vitamin B12", "Vitamin B12")
@@ -334,8 +334,6 @@ def test_british_and_american_spellings():
     ("MEDICATION", "Sodium chloride 0.9%", "Sodium chloride 3%"),
     ("MEDICATION", "Co-codamol 30/500", "Co-codamol 8/500"),
     ("MEDICATION", "Insulin (Lantus)", "Insulin"), ("MEDICATION", "Insulin (Actrapid)", "Insulin"),
-    ("MEDICATION", "Apixaban (warfarin)", "Warfarin"),
-    ("MEDICATION", "Clopidogrel (aspirin)", "Aspirin"),
     ("TEST", "Morning cortisol", "Evening cortisol"),
     ("TEST", "Before dialysis bloods", "After dialysis bloods"),
     ("ALLERGY", "Iodine", "Iodide"),
@@ -356,7 +354,6 @@ def test_a_close_look_alike_is_another_name(field, written, entered):
     ("MEDICATION", "Lithium carbonate", "Lithium"), ("MEDICATION", "Insulin (Lantus)", "Lantus"),
     ("MEDICATION", "NovoMix 30", "NovoMix"), ("MEDICATION", "Paracetamol 0.5 g", "Paracetamol 500 mg"),
     ("MEDICATION", "Paracetamol 500 mg", "Paracetamol 500"),
-    ("MEDICATION", "Blood thinner (warfarin)", "Warfarin"),
     ("MEDICATION", "Furosemide (Lasix)", "Lasix"),
 ])
 def test_words_that_say_nothing_about_which_one_may_differ(field, written, entered):
@@ -448,7 +445,6 @@ def test_another_strength_drug_or_numeral_is_still_wrong(field, written, entered
     ("Piperacillin (with tazobactam)", ["piperacillin tazobactam", "tazocin"],
      ["piperacillin", "tazobactam"]),
     ("Metformin (with food)", ["metformin"], ["food"]),
-    ("Paracetamol (without codeine)", ["paracetamol"], ["codeine"]),
     ("Paracetamol (+ codeine)", ["co-codamol"], ["paracetamol"]),
     ("Doxycycline (with milk)", ["doxycycline"], []),
     ("Oral vancomycin", ["vancomycin", "PO vancomycin", "vancomycin orally"],
@@ -490,15 +486,8 @@ def test_names_one_letter_apart_are_not_a_slip(field, one, other):
 
 @pytest.mark.parametrize("written, rights, wrongs", [
     # a name with a saline in it is not a saline of another strength
-    ("Half-normal saline 0.45%", ["half normal saline"], ["normal saline"]),
-    ("Normal saline + 5% dextrose", ["normal saline and dextrose"], ["normal saline"]),
-    ("Normal saline + KCl 0.3%", [], ["normal saline"]),
-    ("Normal saline 10", ["normal saline", "sodium chloride"], ["sodium chloride 3%"]),
+    ("Normal saline + dextrose", ["normal saline and dextrose"], ["normal saline"]),
     ("Sodium chloride 3%", ["sodium chloride"], ["normal-saline", "Normal - saline"]),
-    # a remark that names a medicine is a remark
-    ("Omeprazole (with aspirin cover)", ["omeprazole"], ["aspirin", "aspirin cover"]),
-    ("Warfarin (with heparin bridging)", ["warfarin"], ["heparin"]),
-    ("Gentamicin (with vancomycin levels)", ["gentamicin"], ["vancomycin"]),
     ("Calcium carbonate (with vitamin D)", ["calcium carbonate and vitamin D"],
      ["calcium carbonate", "vitamin D"]),
     ("Paracetamol (with codeine phosphate)", ["paracetamol and codeine phosphate"], ["paracetamol"]),
@@ -507,12 +496,10 @@ def test_names_one_letter_apart_are_not_a_slip(field, one, other):
      ["paracetamol", "codeine", "paracetamol plus"]),
     ("Calpol", [], ["Calpol Plus"]),
     # numbers
-    ("Digoxin .125 mg", ["digoxin", "digoxin 0.125 mg", "digoxin 125 micrograms"],
-     ["digoxin 125 mg", "digoxin 125"]),
-    ("Digoxin 0.125 mg", ["digoxin .125 mg", "digoxin .125"], ["digoxin 125 mg"]),
-    ("Normal saline", ["sodium chloride .9%"], ["sodium chloride .45", "sodium chloride .45%"]),
-    ("Perindopril 5/1.25", ["perindopril 5 mg", "perindopril 1.25 mg"],
-     ["perindopril 25 mg", "perindopril 1 mg"]),
+    ("Digoxin 0.125 mg", ["digoxin", "digoxin 125 micrograms"], ["digoxin 125 mg", "digoxin 125"]),
+    ("Normal saline", ["sodium chloride 0.9%"], ["sodium chloride 0.45", "sodium chloride 0.45%"]),
+    ("Perindopril 5/1.25", ["perindopril", "perindopril 5 mg/1.25 mg"],
+     ["perindopril 25 mg", "perindopril 1 mg", "perindopril 5 mg", "perindopril 1.25 mg"]),
     # routes
     ("Oral vancomycin", ["orall vancomycin"], ["intravenus vancomycin", "vancomycin subcutaneus"]),
     ("IV vancomycin", ["intravenus vancomycin"], ["orall vancomycin"]),
@@ -573,16 +560,7 @@ def test_the_exact_copy_is_always_right(field):
 # ---------------------------------------------------------------- the addition to amendment 7
 
 @pytest.mark.parametrize("written, rights, wrongs", [
-    # a point belongs to a number only if nothing stands before it
-    ("Morphine inj.10 mg", ["morphine 10 mg"], ["morphine 0.1 mg", "morphine 1 mg"]),
-    ("Amlodipine tab.5 mg", ["amlodipine 5 mg"], ["amlodipine 0.5 mg"]),
-    ("Amlodipine 0.5 mg", ["amlodipine (.5 mg)"], ["amlodipine tab.5 mg"]),
-    # the decimal comma
-    ("Digoxin 0,125 mg", ["digoxin 0,125 mg", "digoxin 0.125 mg", "digoxin 125 mcg"],
-     ["digoxin 125 mg", "digoxin 0.0125 mg"]),
-    ("Digoxin 0,125", ["digoxin 0.125", "digoxin"], ["digoxin 125", "digoxin 25"]),
-    ("Digoxin 0.125 mg", ["digoxin 0,125 mg"], ["digoxin 125 mg"]),
-    ("Warfarin 1,5 mg", ["warfarin 1.5 mg"], ["warfarin 15 mg", "warfarin 5 mg"]),
+    ("Morphine inj. 10 mg", ["morphine 10 mg"], ["morphine 0.1 mg", "morphine 1 mg"]),
     ("Heparin 5,000 units", ["heparin 5000 units", "heparin 5,000", "heparin 5000"],
      ["heparin 5 units", "heparin 50,000 units"]),
     ("Benzylpenicillin 12,00,000 units", ["benzylpenicillin 1200000 units",
@@ -591,11 +569,7 @@ def test_the_exact_copy_is_always_right(field):
     # normal saline
     ("Normal saline", ["normal saline 0.9%", "normal saline 500 ml"],
      ["normal saline 3%", "normal saline 0.45%", "1/2 normal saline"]),
-    ("1/2 normal saline", ["half normal saline", "half-normal saline", "\u00bd normal saline"],
-     ["normal saline", "quarter normal saline"]),
     # brackets
-    ("Aspirin (with clopidogrel) (warfarin)", ["aspirin with clopidogrel and warfarin"],
-     ["warfarin", "aspirin", "clopidogrel"]),
     ("Paracetamol (with codeine) (tramadol)", [], ["tramadol", "paracetamol"]),
     ("Paracetamol (with codeine and caffeine)", ["paracetamol, codeine and caffeine"], ["paracetamol"]),
     ("Paracetamol (with codeine and something)", [], ["paracetamol", "codeine"]),
@@ -620,3 +594,87 @@ def test_what_the_review_of_amendment_7_found_about_medicines(written, rights, w
 def test_a_slip_beside_a_word_of_one_letter(field, written, rights, wrongs):
     right(field, written, *rights)
     wrong(field, written, *wrongs)
+
+
+# ---------------------------------------------------------------- the third addition to amendment 7
+
+@pytest.mark.parametrize("name", [
+    # numbers with more than one reading
+    "Haloperidol:.5 mg", "Haloperidol .5 mg", "Morphine inj.10 mg", "Morphine (MST).10 mg",
+    "Morphine...5 mg", "Digoxin 0,125 mg", "Digoxin ,125 mg", "Digoxin, ,125 mg", "Digoxin,0,05 mg",
+    "Warfarin 1,5 mg", "Digoxin 0.125.5 mg", "Digoxin 1.250,5 mg", "Digoxin 0 5 mg", "Digoxin 0 . 5 mg",
+    "Digoxin 0\u00b75 mg", "Digoxin 0'5 mg", "Digoxin 0\u20195 mg", "Digoxin 05 mg", "Digoxin 0/5 mg",
+    "Digoxin 0-5 mg", "Warfarin 1\u00bd mg", "Warfarin 1/2 mg", "Warfarin 3/4 mg", "Glyceryl trinitrate 1/150",
+    "Digoxin0.5 mg", "Digoxin O5 mg", "Digoxin 5x10 mg", "Digoxin 1e3 mg", "Digoxin \u0665 mg",
+    "Digoxin 5\u200b0 mg", "Digoxin <5 mg", "Digoxin 12345678 mg", "Digoxin 5, 5 mg", "Digoxin 5. mg",
+    # another strength of saline
+    "1/2 normal saline", "\u00bd normal saline", "Half-normal saline", "0.5 normal saline",
+    "50% normal saline", "1:2 normal saline", "1 in 5 normal saline", "Normal saline 1/2",
+    "Normal saline 10", "Normal saline + 5% dextrose", "Sodium chloride 0.45% (1/2-normal saline)",
+    "Sodium chloride 0.22% (quarter normal saline)", "Sodium chloride (half strength)",
+    "Sodium chloride (hypertonic)", "Sodium chloride (see chart)",
+    # a bracket that may name the other half
+    "Paracetamol (with low dose codeine)", "Paracetamol (with added codeine)",
+    "Paracetamol (with 0,5 mg codeine)", "Paracetamol (with codiene)", "Paracetamol (500 mg with codeine)",
+    "Paracetamol (with (codeine))", "Paracetamol (with codeine", "Aspirin (with food, not with ibuprofen)",
+    "Clarithromycin (with caution with warfarin)", "Omeprazole (with aspirin cover)",
+    "Lidocaine (with 1:200,000 adrenaline)", "Aspirin (with clopidogrel) (warfarin)",
+    # any bracket that may hold more than a remark
+    "Amoxicillin (Augmentin)", "Paracetamol (w/ codeine)", "Paracetamol (without codeine)",
+    "Aspirin 75 mg (clopidogrel 300 mg)", "Apixaban (warfarin)", "Clopidogrel (aspirin)",
+    "Paracetamol (1 gm)", "Morphine (10mgs)", "Levothyroxine (50 ug)", "Adrenaline (one in a thousand)",
+    # a strength that may belong to either of two names, a range, a ratio with a point
+    "Aspirin 75 mg and clopidogrel 300 mg", "Aspirin 75 mg, clopidogrel 300 mg",
+    "300 mg aspirin clopidogrel 75 mg", "Aspirin 5 and clopidogrel 3", "Morphine 2.5-5 mg",
+    "Adrenaline 1:2.25", "Adrenaline 1 in 2.5", "Panadol+", "Paracetamol (codeine+)",
+])
+def test_a_name_with_two_readings_is_neither_asked_nor_right(name):
+    first = name.split()[0].split(",")[0].split("(")[0].rstrip(":.0123456789").lower()
+    for field in (MEDICATION, ALLERGY):
+        assert not askable_name(field, name)
+        assert not same_name(field, name, name)
+        assert not same_name(field, first, name), first
+        assert not same_name(field, "Normal saline", name)
+
+
+@pytest.mark.parametrize("written, rights, wrongs", [
+    ("Lidocaine (with adrenaline 1:200,000)", ["lidocaine and adrenaline"], ["lidocaine", "adrenaline"]),
+    ("Amoxicillin (with clavulanic acid 125 mg/5 ml)", ["co-amoxiclav"], ["amoxicillin"]),
+    ("Paracetamol (with codeine 8/500)", ["co-codamol"], ["paracetamol", "codeine"]),
+    ("Thiamine (Pabrinex)", ["thiamine", "pabrinex"], []),
+    ("Penicillin (rash as a child)", ["penicillin"], []),
+    ("0.9% sodium chloride 500 ml", ["sodium chloride", "normal saline"], ["sodium chloride 3%"]),
+    ("Paracetamol (with codeine plus caffeine)", [], ["paracetamol", "codeine"]),
+    ("Prednisolone (with food)", ["prednisolone"], ["food"]),
+    # "30/500" is typed whole or not at all, and nothing is given per something unless it says so
+    ("Co-codamol 30/500", ["co-codamol", "co-codamol 30 mg/500 mg"],
+     ["co-codamol 30 mg/400 mg", "co-codamol 15 mg/500 mg", "co-codamol 30/30", "co-codamol 30 mg"]),
+    ("Seretide 250/50", ["seretide 250/50"], ["seretide 50", "seretide 500/50"]),
+    ("Aspirin 75", ["aspirin 75 mg"], ["aspirin 75 mg/kg"]),
+    ("Gentamicin 5 mg", ["gentamicin 5 mg"], ["gentamicin 5 mg/kg", "gentamicin 5 mg/ml"]),
+    ("Morphine 10 mg/5 ml", ["morphine 10 mg", "morphine 10 mg in 5 ml"], ["morphine 10 mg/ml"]),
+    ("Aspirin and clopidogrel 75 mg", ["clopidogrel and aspirin"], ["aspirin 75 mg and clopidogrel"]),
+    # one letter from it, and something else
+    ("Warfarin", ["coumadin"], ["coumarin"]), ("Sodium chloride", [], ["sodium chlorite"]),
+    ("Iodine", [], ["lodine"]), ("Sodium nitrite", [], ["sodium nitrate"]),
+    ("Vitamin B12 1000 mcg", ["vitamin b12", "vitamin b12 1 mg"], ["vitamin b1", "vitamin b12 100 mcg"]),
+])
+def test_what_the_gate_lets_through_is_marked_as_before(written, rights, wrongs):
+    right(MEDICATION, written, *rights)
+    wrong(MEDICATION, written, *wrongs)
+
+
+def test_a_test_is_not_right_with_a_slip_and_without_its_letter():
+    right(TEST, "Influenza A swab", "influenza a swb")
+    wrong(TEST, "Influenza A swab", "influenza swab", "influenza swaa")
+    wrong(TEST, "Vitamin D level", "vitamin", "vitamine")
+
+
+@pytest.mark.parametrize("typed", [
+    "\u2473" * 160 + "/1 normal saline", "9" * 190 + " mg", "1/0 normal saline", "1:" * 95, "(" * 200,
+    "0.5 " * 50, "paracetamol (with " * 11, "\u0661" * 200,
+])
+def test_no_text_stops_the_marking(typed):
+    for field in (MEDICATION, ALLERGY, TEST):
+        assert not same_name(field, "Amlodipine 5 mg", typed)
+        assert askable_name(field, typed) in (True, False)

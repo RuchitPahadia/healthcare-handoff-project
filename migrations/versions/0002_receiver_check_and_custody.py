@@ -30,12 +30,15 @@ IS_ACCEPT = ("(CAST(a.action AS VARCHAR(20)) IN ('ACCEPT', 'ACCEPT_OVERRIDE') "
 WAS_ACCEPTED = ("(accepted_at IS NOT NULL OR (status != 'DRAFT' AND EXISTS (SELECT 1 "
                 "FROM audit_logs a WHERE a.entity_type = 'HANDOFF' AND a.entity_id = handoffs.id "
                 f"AND {IS_ACCEPT} AND a.user_id = handoffs.assigned_to)))")
-# whoever the audit trail names last as responsible. Only a database that was taken down to 0001
-# has such entries: that version did not know the word
-NAMED = ("(SELECT u.id FROM users u WHERE (SELECT CAST(a.new_values AS TEXT) FROM audit_logs a "
-         "WHERE a.entity_type = 'HANDOFF' AND a.entity_id = handoffs.id "
-         "AND CAST(a.new_values AS TEXT) LIKE '%\"responsible_id\": \"%' "
-         "ORDER BY a.created_at DESC LIMIT 1) LIKE '%\"responsible_id\": \"' || u.id || '\"%')")
+# whoever the last entry of the audit trail that says so makes responsible: it names them, or they
+# accepted. The app of 0001 wrote no name, and there only the receiver could accept, so the
+# author of such an entry is the one. A database that was never above 0001 has no names
+NAMES = "CAST(a.new_values AS TEXT) LIKE '%\"responsible_id\": \"%'"
+LAST_HOLDER = ("(SELECT u.id FROM users u WHERE (SELECT CASE WHEN " + NAMES + " THEN "
+               "CAST(a.new_values AS TEXT) ELSE '\"responsible_id\": \"' || a.user_id || '\"' END "
+               "FROM audit_logs a WHERE a.entity_type = 'HANDOFF' AND a.entity_id = handoffs.id "
+               f"AND ({NAMES} OR {IS_ACCEPT}) ORDER BY a.created_at DESC LIMIT 1) "
+               "LIKE '%\"responsible_id\": \"' || u.id || '\"%')")
 
 
 def _enums():
@@ -80,7 +83,7 @@ def upgrade() -> None:
     # alone: resolving an escalation cleared it, and the audit record of the accept stays.
     op.execute(
         "UPDATE handoffs SET responsible_id = "
-        f"COALESCE({NAMED}, CASE WHEN {WAS_ACCEPTED} THEN assigned_to ELSE created_by END)"
+        f"COALESCE({LAST_HOLDER}, CASE WHEN {WAS_ACCEPTED} THEN assigned_to ELSE created_by END)"
     )
 
     with op.batch_alter_table('handoffs') as batch:

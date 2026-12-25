@@ -9,7 +9,7 @@
 
 Scripts are run from the project folder with `.venv/Scripts/python -m audit.repro.<name>`. They end with `FAULT` or `OK`. Those under `audit/repro/browser/` are explained in the README there.
 
-**59 findings:** 2 critical, 7 high, 25 medium, 25 low. The second look (part 4) added 30: 6 high, 10 medium, 14 low.
+**59 findings:** 2 critical, 7 high, 25 medium, 25 low. The second look (part 4) added 44: 16 high, 12 medium, 16 low.
 
 | Number | Severity | Where | What is wrong | Shown by | State |
 |---|---|---|---|---|---|
@@ -98,7 +98,7 @@ The texts were checked against the stored results again before they were changed
 
 ## Second look (part 4)
 
-26 December 2026. Six fresh reviewers repeated the steps of every fixed finding on commit `77e206d` and looked for new faults in the audit's own changes. What they found stands here only if I showed it again. A seventh reviewer read the corrections before they were committed (F-85 to F-89). **30 more findings:** 6 high, 10 medium, 14 low. "Ours" means that the audit made the fault itself in part 3, or that its fix did not work.
+26 December 2026. Six fresh reviewers repeated the steps of every fixed finding on commit `77e206d` and looked for new faults in the audit's own changes. What they found stands here only if I showed it again. A seventh reviewer read the corrections before they were committed (F-85 to F-89), and three more read each following round (F-90 to F-103). **44 more findings:** 16 high, 12 medium, 16 low. "Ours" means that the audit made the fault itself in part 3 or 4, or that its fix did not work.
 
 | Number | Severity | Where | What is wrong | Ours | Shown by | State |
 |---|---|---|---|---|---|---|
@@ -132,8 +132,24 @@ The texts were checked against the stored results again before they were changed
 | F-87 | High | `app/domain/answers.py` | "Warfarin" counts as right for "Aspirin (with clopidogrel) (warfarin)": after the first bracket had joined the name, the second counted as another name of it. | yes | `tests/check/test_answers.py` | fixed |
 | F-88 | High | `migrations/versions/0002_…py` | A database taken down to the first version and up again forgot every admin's reassignment, although the audit trail names the person. The receiver or the sender became responsible again. | no | `tests/test_model_migration.py` | fixed |
 | F-89 | Low | `app/study/analysis.py` | A missing column, an empty time or a word where a number belongs crashed the analysis instead of being refused by name. | partly | `tests/study/test_analysis.py` | fixed |
+| F-90 | High | `app/domain/answers.py` | "Haloperidol 5 mg" counts as right for "Haloperidol:.5 mg", and "warfarin-.5 mg" for "Warfarin 5 mg": a leading point was read only after a space or a bracket. Amendment 7 had set this rule, so the rule was wrong too. | yes | `tests/check/test_strength_grid.py` | fixed |
+| F-91 | High | `app/domain/answers.py` | "Normal saline" (0.9%) counts as right for "Sodium chloride 0.45% (1/2-normal saline)" and "0.18% (1/5 normal saline)". | yes | `tests/check/test_strength_grid.py` | fixed |
+| F-92 | High | `migrations/versions/0002_…py` | The fix of F-88 went too far. If a database was taken down to the first version and somebody accepted a handoff there, the way up made the sender responsible again, because the trail names the sender in an older entry. | yes | `tests/test_migration_histories.py` | fixed |
+| F-93 | Medium | `app/domain/answers.py` | "Clarithromycin" is refused for "Clarithromycin (with caution with warfarin)": any medicine in the bracket made it a combination. | yes | `tests/check/test_answers.py` | fixed: not asked by typing |
+| F-94 | Medium | `migrations/versions/0007_…py` | A receiver who had accepted no longer counts as having opened a handoff if its sender had edited the draft before sending it. | yes | `tests/test_model_migration.py` | fixed |
+| F-95 | High | `app/domain/answers.py` | F-85 was not fixed after a comma or a full stop: "digoxin 0.005 g" (5 mg) counts as right for "Digoxin,0,05 mg". Found by my own grid, not by a reviewer. | no | `tests/check/test_strength_grid.py` | fixed |
+| F-96 | Low | `app/domain/answers.py` | "Influenza swaa" counts as right for "Influenza A swab". | yes | `tests/check/test_answers.py` | fixed |
+| F-97 | Low | `app/study/analysis.py` | One time below zero, which the export writes if the clock was set back during a step, stopped the whole analysis. | yes | `tests/study/test_analysis.py` | fixed |
+| F-98 | High | `app/domain/answers.py` | More odd spellings of a strength or a half: "normal saline" is right for "0.5 normal saline", "digoxin 125 mg" for "Digoxin ,125 mg", "paracetamol" for "Paracetamol (with low dose codeine)". | no | `tests/check/test_answers.py` | fixed |
+| F-99 | High | `app/domain/answers.py` | A bracket that does not begin with "with" was left out, whatever it held: "paracetamol" is right for "Paracetamol (w/ codeine)", "aspirin 300 mg" for "Aspirin 75 mg (clopidogrel 300 mg)". | no | `tests/check/test_answers.py` | fixed |
+| F-100 | High | `app/domain/answers.py` | So was a strength in it that the rules cannot read: "paracetamol 500 mg" is right for "Paracetamol (1 gm)", "morphine 100 mg" for "Morphine (10mgs)". | no | `tests/check/test_answers.py` | fixed |
+| F-101 | High | `app/domain/answers.py` | Strengths were compared without the medicine they belong to: "aspirin 300 mg and clopidogrel 75 mg" is right for "Aspirin 75 mg and clopidogrel 300 mg", and "co-codamol 30/30" or "seretide 50" for one that is written "30/500" or "250/50". | no | `tests/check/test_answers.py` | fixed |
+| F-102 | High | `app/domain/answers.py` | "Gentamicin 5 mg/kg" is right for "Gentamicin 5 mg". | no | `tests/check/test_answers.py` | fixed |
+| F-103 | High | `app/domain/known_names.py` | Some other substances one letter away passed as a slip: "sodium nitrate" for "Sodium nitrite", "sodium chlorite" for "Sodium chloride", "coumarin" for "Warfarin". | no | `tests/check/test_answers.py` | fixed for the pairs that were found |
 
 The seventh reviewer also found faults in corrections that had not been committed yet, so they are no findings of their own: "inj.10 mg" read as 0.10 mg, "normal saline 3%" right for "Normal saline", "paracetamol" right for "Paracetamol (with codeine and caffeine)", the exact copy of "Paracetamol (with codeine) from own supply" and "abdominl xray" refused, and a returned handoff counted as opened after a way down and up. All are corrected, each with a test (addition to Amendment 7).
+
+**Why the rounds came to an end.** Each correction taught the rules one more odd spelling, and each review found the next. Since the third addition to Amendment 7 the rules read less instead: a gate lets only names through that have one meaning, and what a review still finds makes the gate narrower. The tenth reviewer attacked the gate and found F-99 to F-103. The version after that is not read by another reviewer. Instead, a comparison on about 11,000 written names shows that it accepts nothing and asks for nothing that the reviewed version did not: a gap that is left is an older one. Two faults of versions that were never committed are no findings of their own: "morphine 0.1 mg" for "Morphine (MST).10 mg", and a crash on 160 circled numbers.
 
 **What changed in the marking**, on the 429 answers that the reviewer wrote (not blind: the reviewer had seen the tests of Amendment 6): of 219 wrong answers that can be asked, 63 were accepted before the audit and 6 are now (one of them, "62,5 mcg" for 62.5 micrograms, is right since the decimal comma counts); of 193 right ones, 32 were refused before and 27 are now. On about 6,000 names drawn from the lists, the same names are asked as before the audit.
 

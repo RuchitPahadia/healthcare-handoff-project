@@ -1,11 +1,13 @@
 """Amendments 6 and 7: the marking accepts nothing that the one before the audit refused, but
-for the kinds that Amendment 7 and its addition name; the check can ask for the same names as
-before (it asks for none whose exact copy would be wrong). Old and new are asked about every pair of a few
-hundred names, and about 6,000 written names drawn from the lists in 28 forms. Last come the 429
-cases of the reviewer who found the faults of Amendment 6 (second_look_cases.json). They are not
-blind: the reviewer had seen the tests of Amendment 6.
+for two kinds that Amendment 7 names. Old and new are asked about every pair of a few hundred
+names, and about 6,000 written names drawn from the lists in 28 forms. Since the third addition
+to Amendment 7 a gate decides which names are asked by typing at all: how many it stops is
+printed, and it may stop none that our lists, made-up handoffs or demo data hold. Last come the
+429 cases of the reviewer who found the faults of Amendment 6 (second_look_cases.json). They
+are not blind: the reviewer had seen the tests of Amendment 6.
 
-usage: stricter [commit of the old rules, default 6579496]
+usage: stricter [commit of the old rules, default 6579496] [-v: every pair newly refused]
+                [-a: every name no longer asked]
 """
 
 import json
@@ -103,18 +105,34 @@ def drawn() -> dict:
     return found
 
 
-def foreseen(written: str, entered: str) -> bool:
-    """What Amendment 7 says is newly right. "5/1.25" for "5 mg 1.25 mg" is the same reading the
-    other way round, which it does not say (experiments/DEVIATIONS.md)."""
-    return bool(re.search(r"[0-9]\.[0-9]+/[0-9]|/[0-9]+\.[0-9]", written + "|" + entered)
-                or re.search(r"(?<![0-9])\.[0-9]", written + "|" + entered)  # ".125"
-                or re.search(r"[(\[]\s*plus\b", written, re.I))
-
-
-def no_comma(text: str) -> str:
-    """The number that a comma stands in, written without one, and not by the app's own code."""
+def as_before(text: str) -> str:
+    """What Amendment 7 says is newly right, in words that the rules before it could read:
+    "5,000" is 5000, "(plus codeine)" is "(with codeine)", and "5/1.25" is 5 mg and 1.25 mg."""
     text = re.sub(r"\b([1-9][0-9]{0,2}),([0-9]{3})\b(?!,)", r"\1\2", text)
-    return re.sub(r"\b([0-9]+),([0-9]+)\b(?!,)", r"\1.\2", text)
+    text = re.sub(r"([(\[]\s*)plus\b", r"\1with", text, flags=re.I)
+    return re.sub(r"\b([0-9.]+)/([0-9.]*\.[0-9]+)(?![0-9])", r"\1 mg \2 mg", text)
+
+
+def ours() -> dict:
+    """{field: names}: the lists, 3,000 made-up handoffs and the demo data, as they stand."""
+    from app import seed
+    from app.domain import check_pools as pools, known_names as names
+    from experiments.receiver import typed as T
+
+    groups = names.OTHER_NAMES
+    found = {"MEDICATION": {*names.KNOWN_MEDICINES, *names.BRANDS_ONLY, *pools.DRUGS,
+                            *(n for g in groups for n in g)},
+             "ALLERGY": {*names.DRUG_CLASSES, *pools.ALLERGENS,
+                         *(n for g in names.ALLERGEN_OTHER_NAMES for n in g)}}
+    records = [r for i in range(3000) for r in T.case_of(T.LEARNING_SEED, i)["handoff"].get("facts", ())]
+    for record in records:
+        for key, field in (("drug", "MEDICATION"), ("substance", "ALLERGY")):
+            if record["payload"].get(key):
+                found[field].add(record["payload"][key])
+    text = Path(seed.__file__).read_text(encoding="utf-8")
+    for key, field in (("drug", "MEDICATION"), ("substance", "ALLERGY")):
+        found[field] |= set(re.findall(rf'"{key}": "([^"]+)"', text))
+    return {field: sorted(texts) for field, texts in found.items()}
 
 
 def ask(folder: Path, questions: Path) -> dict:
@@ -137,34 +155,42 @@ if __name__ == "__main__":
                 f: [[c["written"], c["written"], c["entered"]] for c in reviewer if c["field"] == f]
                 for f in FIELDS}}), encoding="utf-8")
         old, new = ask(old_code, questions), ask(ROOT, questions)
-        # a pair with a comma may be right if the same pair without it was: ask the old rules
-        commas = {f: [p for p in new[f]["accepted"] if p not in old[f]["accepted"]
-                      and no_comma("|".join(p)) != "|".join(p)] if f != "TEST" else [] for f in FIELDS}
+        # a pair may be newly right if the old rules accepted it in the words of as_before
+        more = {f: [p for p in new[f]["accepted"] if p not in old[f]["accepted"]] for f in FIELDS}
         questions.write_text(json.dumps({
             "every pair": {f: [] for f in FIELDS}, "reviewer": {f: [] for f in FIELDS},
-            "drawn": {f: [[no_comma(t) for t in p] for p in commas[f]] for f in FIELDS}}),
+            "drawn": {f: [[as_before(t) for t in p] for p in more[f]] for f in FIELDS}}),
             encoding="utf-8")
-        plain = ask(old_code, questions)
-        same_without = {f: {tuple(p) for p in commas[f] if [no_comma(t) for t in p]
-                            in plain[f]["accepted"]} for f in FIELDS}
+        reworded = ask(old_code, questions)
+        foreseen = {f: {tuple(p) for p in more[f] if [as_before(t) for t in p]
+                        in reworded[f]["accepted"]} for f in FIELDS}
+        own = ours()
+        questions.write_text(json.dumps({
+            "every pair": {f: [] for f in FIELDS}, "reviewer": {f: [] for f in FIELDS},
+            "drawn": {f: [[n, n] for n in own.get(f, ())] for f in FIELDS}}), encoding="utf-8")
+        own_old, own_new = ask(old_code, questions), ask(ROOT, questions)
     fault = False
     for field in FIELDS:
         was, now = ({tuple(p) for p in found[field]["accepted"]} for found in (old, new))
-        new_ones = {pair for pair in now - was - same_without[field] if not foreseen(*pair)}
+        new_ones = now - was - foreseen[field]
         # as app/domain/receiver_check.py does: "Naproxen (macrolide)" is not asked by typing
         asks = [set(found[field]["asked"]) - set(found[field]["no copy"]) for found in (old, new)]
-        same = asks[0] == asks[1]
-        print(f"{field}: {len(asks[0])} names can be asked, before {len(was)} pairs "
-              f"accepted, now {len(now)}; newly refused {len(was - now)}, newly accepted "
-              f"{len(now - was)}, of them not foreseen {len(new_ones)}; asked the same: {same}")
+        lost, others = asks[0] - asks[1], asks[1] - asks[0]
+        kept = [set(found[field]["asked"]) - set(found[field]["no copy"]) for found in (own_old, own_new)]
+        print(f"{field}: {len(asks[0])} names could be asked, now {len(lost)} fewer and {len(others)} "
+              f"others; before {len(was)} pairs accepted, now {len(now)}; newly refused "
+              f"{len(was - now)}, newly accepted {len(now - was)}, of them not foreseen {len(new_ones)}")
+        print(f"  of the {len(kept[0])} names in our own lists and data that could be asked, "
+              f"lost: {sorted(kept[0] - kept[1])}")
         for pair in sorted(new_ones)[:20]:
             print("  newly ACCEPTED", pair)
-        for name in sorted(asks[0] ^ asks[1])[:20]:
-            print("  asked before or now only", name)
+        if "-a" in sys.argv:
+            for name in sorted(lost):
+                print("  no longer asked", name)
         if "-v" in sys.argv:
             for pair in sorted(was - now):
                 print("  newly refused", pair)
-        fault |= bool(new_ones) or not same
+        fault |= bool(new_ones or kept[0] - kept[1] or others)
     for name, found in (("before", old), ("now", new)):
         marked = [(c, c["written"] in found[c["field"]]["asked"],
                    [c["written"], c["entered"]] in found[c["field"]]["accepted"]) for c in reviewer]

@@ -6,6 +6,7 @@ are imported inside the functions that need them, to keep the import one-way.
 
 import re
 import unicodedata
+from collections import Counter
 from datetime import datetime, timedelta, timezone, tzinfo
 from functools import lru_cache
 from itertools import permutations
@@ -38,8 +39,8 @@ _BARE = re.compile(r"(?<![a-z0-9])(?<!\b[a-z] )(?<!\b[a-z]-)"
 _AMOUNT_PER = re.compile(rf"([0-9.,]+)\s*({_UNIT})(?:\s*(?:/|in\b|per\b)\s*([0-9.]*)\s*([^\W\d_%]+))?")
 # "Paracetamol (with codeine)": the bracket names the other half
 _WITH = re.compile(r"[(\[](\s*(?:(?:with|and|plus)\b|[+&])([^()\[\]]+))[)\]]")
-_LISTED = re.compile(r"\b(?:and|with|plus)\b|[+&,/]")
-_NORMAL_SALINE = re.compile(r"(?<!half[\s-])(?<!quarter[\s-])\bnormal[\s-]+saline\b")
+_NORMAL_SALINE = re.compile(r"\bnormal[\s-]+saline\b")
+_SALT = re.compile(r"\b(?:saline|sodium[\s-]+chloride|nacl)\b")
 # the letters after a name that needs one: "hepatitis b and a", "hepatitis (a)"
 _LETTERS = re.compile(rf"\b(?:{'|'.join(names.NAMED_BY_LETTER)})[\s(\[/-]+[a-z]\b"
                       r"(?:(?:[\s,/&+()\[\]-]|\band\b)+[a-z]\b)*")
@@ -49,31 +50,25 @@ _TEST_TIMES = re.compile(r"(?<![a-z0-9])(?:[0-9]{1,2}[:.][0-9]{2}(?:\s*[ap]m)?"
 _MICROGRAMS = ("microgram", "micrograms", "mcg", "µg", "μg")
 _NUMERAL = re.compile("[ivx]+")  # "Factor VII" is not a slip of "Factor VIII"
 _BRACKET = re.compile(r"[(\[]([^()\[\]]*)[)\]]")
-_COMMA = re.compile(r"(?<![0-9.,])[0-9]+(?:,[0-9]+)+(?![0-9])")
-_THOUSANDS = re.compile(r"[1-9][0-9]{0,2}(?:,[0-9]{2,3})*,[0-9]{3}")  # "5,000", "12,00,000"
-_PART_NORMAL = re.compile(r"\b1\s*[/\u2044]\s*([24])\s*(?=-?\s*normal\b)")
+# what a certain name is made of: see _certain
+_NUMBER_RUN = re.compile(r"[0-9](?:[0-9.,]*[0-9])?")
+_PLAIN_NUMBER = re.compile(r"(?:[1-9][0-9]{0,2}(?:,[0-9]{2,3})*,[0-9]{3}|0|[1-9][0-9]*)(?:\.[0-9]+)?")
+_MAX_DIGITS = 7
+_JOINS = re.compile(r"\b(?:with|and|plus)\b|[+&]")
 
 
 # ---------------------------------------------------------------- words
-
-def _without_comma(number) -> str:
-    """A comma between groups of three says nothing. Any other is a decimal point: "0,125"."""
-    if _THOUSANDS.fullmatch(number[0]):
-        return number[0].replace(",", "")
-    return number[0].replace(",", ".") if number[0].count(",") == 1 else number[0]
-
 
 def _plain(text: str) -> str:
     """Lower case, no accents, no apostrophes, and "sulph" spelt "sulf"."""
     text = unicodedata.normalize("NFKD", text).casefold()
     text = "".join(c for c in text if not unicodedata.combining(c))
-    text = _PART_NORMAL.sub(lambda part: {"2": "half ", "4": "quarter "}[part[1]], text)
     return text.replace("'", "").replace("’", "").replace("sulph", "sulf")
 
 
 def _plain_dose(text: str) -> str:
-    """The same for what can hold a strength. In the name of a test a number is a word."""
-    return _COMMA.sub(_without_comma, _plain(text))
+    """The same without the comma of "5,000": in a certain name no other stands in a number."""
+    return re.sub(r"(?<=[0-9]),(?=[0-9])", "", _plain(text))
 
 
 def _singular(word: str) -> str:
@@ -125,7 +120,7 @@ def _strengths(text: str) -> Tuple[list, set, list]:
     """The numbers that are left out of a name: those with a unit as (amount, kind of unit,
     per what), grams and micrograms read as mg; the same numbers as they are written; and
     those without a unit, each whole and in parts ("30/500")."""
-    text = re.sub(r"(?<![^\s(\[])\.(?=[0-9])", "0.", _plain_dose(text))  # ".125", not "inj.10"
+    text = _plain_dose(text)
     amounts, as_written, bare = [], set(), []
     for match in _STRENGTH.finditer(text):
         ratio = _RATIO.fullmatch(match.group())
@@ -139,24 +134,22 @@ def _strengths(text: str) -> Tuple[list, set, list]:
         amounts.append((_number(number, scale), kind, _per(per_number, per_unit)))
         as_written.add(_number(number))
     for match in _BARE.finditer(_STRENGTH.sub(" ", text)):
-        bare.append((_number(match.group()), {_number(n) for n in match.group().split("/")}))
+        bare.append((_number(match.group()), tuple(_number(n) for n in match.group().split("/"))))
     return amounts, as_written, bare
 
 
-def _percents(text: str) -> set:
-    amounts, _, bare = _strengths(text)
-    # nobody writes more than 30% without a unit; "500" is a volume
-    return {n for n, kind, _ in amounts if kind == "%"} | {n for n, _ in bare
-                                                           if isinstance(n, float) and n <= 30}
+def _only_normal(text: str) -> bool:
+    """Whether every number of a plain text is 0.9% or a volume."""
+    return all(re.match(r"\s*(?:ml|l|lit(?:re|er)s?)(?![a-z])", text[number.end():])
+               or number.group() == "0.9" and re.match(r"\s*%", text[number.end():])
+               for number in _NUMBER_RUN.finditer(text))
 
 
 def _other_saline(written: str, entered: str) -> bool:
     """"Normal saline" is 0.9%, so it is not a sodium chloride of another strength."""
-    normal = [bool(_NORMAL_SALINE.search(_plain(text))) for text in (written, entered)]
-    if all(normal):  # what the sender wrote beside it is about something else: "+ 5% dextrose"
-        return bool(_percents(entered) - _percents(written) - {0.9})
-    percents = _percents(entered if normal[0] else written) if any(normal) else set()
-    return bool(percents) and 0.9 not in percents
+    texts = _plain(written), _plain(entered)
+    normal = [bool(_NORMAL_SALINE.search(text)) for text in texts]
+    return any(normal) and not all(_only_normal(text) for text in texts)
 
 
 @lru_cache(maxsize=8192)
@@ -182,19 +175,24 @@ def _contradicts(field: str, written: str, entered: str) -> bool:
             return True
         amounts, as_written, bare = _strengths(written)
         with_unit, _, without = _strengths(entered)
+        # "30/500" is one strength: whoever types a number of it types both
+        said = Counter(n for n, _, _ in with_unit) + Counter(
+            per[1] for _, _, per in with_unit if per) + Counter(n for _, parts in without for n in parts)
+        if said and any(len(parts) > 1 and Counter(parts) - said for _, parts in bare):
+            return True
         # a number the sender wrote without a unit can be read with any
         unitless = set().union(*({whole, *parts} for whole, parts in bare))
         have = unitless | {number for number, _, _ in amounts}
 
         def is_there(number, kind, per) -> bool:
-            return number in unitless or any(
-                (number, kind) == (n, k) and (per is None or p is None or per == p)
-                for n, k, p in amounts)
+            # "30 mg/500 mg" for "30/500", but not "75 mg/kg" for "75" or for "75 mg"
+            return number in unitless and (per is None or per[1] in unitless) or any(
+                (number, kind) == (n, k) and per in (None, p) for n, k, p in amounts)
 
         # "Levothyroxine 100" is what "Levothyroxine 100 micrograms" says, but not "100 mg"
         copied = have | as_written
         return bool(have) and not (all(is_there(*amount) for amount in with_unit) and all(
-            whole in copied or parts <= copied for whole, parts in without))
+            whole in copied or set(parts) <= copied for whole, parts in without))
     have, typed = (set(re.findall(r"[^\W_]+", _plain(t))) for t in (written, entered))
     return any(a in have and b in typed and not {a, b} <= have
                for pair in names.OPPOSITES for a, b in (pair, pair[::-1]))
@@ -266,6 +264,13 @@ def _medicines() -> frozenset:
 
 
 @lru_cache(maxsize=None)
+def _notes() -> frozenset:
+    """Words in a bracket that name nothing."""
+    return names.REMARK_WORDS | names.NOTE_WORDS | frozenset(
+        word for reaction in pools.REACTIONS for word in reaction.lower().split())
+
+
+@lru_cache(maxsize=None)
 def _classes() -> frozenset:
     return frozenset(_words(ALLERGY, _plain(n)) for n in names.DRUG_CLASSES)
 
@@ -309,17 +314,127 @@ def _all_medicines(words: Tuple[str, ...]) -> bool:
                for n in range(1, len(words) + 1))
 
 
+def _inside(bracket: str) -> Tuple[str, ...]:
+    """What a bracket names, without "with", "and" and "plus"."""
+    return _words(MEDICATION, _JOINS.sub(" ", bracket))
+
+
 def _joined(text: str) -> List[str]:
-    """"Paracetamol (with codeine)" without its bracket, if one of the things it lists is a
-    medicine we know: the name before it is one half of a combination. "(with food)" and "(with
-    aspirin cover)" are remarks and stay. "(plus codeine)" gives two forms, because "plus" can
-    be a part of a name, as in "Calpol Plus"."""
+    """"Paracetamol (with codeine)" without its bracket, if the bracket holds medicines: the
+    name before it is one half of a combination. "(with food)" is a remark and stays. "(plus
+    codeine)" gives two forms, because "plus" can be a part of a name, as in "Calpol Plus"."""
     def without(group):
-        return lambda bracket: (f" {bracket[group]} " if any(
-            _all_medicines(_words(MEDICATION, listed)) for listed in _LISTED.split(bracket[2]))
-            else bracket[0])
+        return lambda bracket: (f" {bracket[group]} " if _all_medicines(_inside(bracket[2]))
+                                else bracket[0])
 
     return list(dict.fromkeys(_WITH.sub(without(group), _plain(text)) for group in (1, 2)))
+
+
+# ---------------------------------------------------------------- what is certain
+
+def _plain_numbers(text: str) -> bool:
+    """Whether every number can be read in one way only."""
+    last = None  # where the number before ended, and its digits
+    for run in _NUMBER_RUN.finditer(text):
+        number, before, after = run.group(), text[:run.start()], text[run.end():]
+        if before[-1:].isalpha():  # "B12", but not "inj10 mg" or "digoxin0.5"
+            if not number.isdigit() or after[:1] in tuple(".,") or re.match(rf"\s*{_UNIT}(?![a-z])", after):
+                return False
+            last = None
+            continue
+        if (not _PLAIN_NUMBER.fullmatch(number) or not number.strip("0.,")
+                or sum(c.isdigit() for c in number) > _MAX_DIGITS):
+            return False
+        # directly before it, or before the space: "inj. 5 mg" and "aspirin, 75 mg" are clear
+        near = before.rstrip()
+        if near == before:
+            fine = not before or before[-1] in "([:=+-/"
+        else:
+            fine = near[-1:].isalnum() or near[-1:] in tuple("([)]:=+-/%&;") + ("",) or (
+                near[-1] in ".," and near[-2:-1].isalpha())
+        if not fine or not (after[:1].isalpha() or after[:1].isspace() or after[:1] in tuple(
+                ")]:/%+-,;") + ("",)):
+            return False
+        if last:
+            between = text[last[0]:run.start()].strip()
+            if not (any(c.isalpha() or c in "%()[]" for c in between) or between in tuple("/:+")):
+                return False  # nor a range, "2.5-5 mg"
+            if between in (":", "in") and "." in last[1] + number:
+                return False
+            if between == "/" and (last[1] == "1" or len(last[1]) == len(number) == 1):
+                return False  # "1/2", "1/150"
+        last = run.end(), number
+    return True
+
+
+def _plain_salt(text: str) -> bool:
+    """No strength in words, and beside "normal saline" only 0.9% and volumes."""
+    if not _SALT.search(text):
+        return True
+    beside = {w for part in _BRACKET.findall(text) for w in _words(MEDICATION, part)}
+    return (not set(re.findall(r"[^\W\d_]+", text)) & names.PART_WORDS
+            and all(w in names.REMARK_WORDS or w in ("normal", "saline", "sodium", "chloride", "nacl")
+                    for w in beside)
+            and (not _NORMAL_SALINE.search(text) or _only_normal(text)))
+
+
+def _plain_brackets(text: str) -> bool:
+    """No bracket in another, and each holds one of these: only a strength or words of a
+    remark, "(500 mg)", "(with food)", "(rash)"; after "with", "and" or "plus" only medicines
+    we know; another listed name of the same thing, "phytomenadione (vitamin K)"; or a class
+    beside a listed name, "Insulin (Lantus)"."""
+    outside = _BRACKET.sub(" ", text)
+    if re.search(r"[()\[\]]", outside):
+        return False
+    named = [_words(field, outside) for field in (MEDICATION, ALLERGY)]
+    for inside in _BRACKET.findall(text):
+        words, joins = _inside(inside), _JOINS.match(inside.strip())
+        if all(w in (names.REMARK_WORDS if joins else _notes()) for w in words):
+            continue
+        if joins:
+            fine = _all_medicines(words)
+        else:
+            fine = (not any(named) or words in _classes() or (*named[0], *words) in names.BRAND_BESIDE
+                    or "".join(words) in _listed() and any(n in _classes() for n in named)
+                    or any("".join(words) == "".join(name) for field, n in zip((MEDICATION, ALLERGY), named)
+                           for name in _table(field).get("".join(n), ())))
+        if not fine:
+            return False
+    return True
+
+
+def _plain_order(text: str) -> bool:
+    """Whether it is clear what a strength belongs to: it does not stand between two names,
+    "Aspirin 75 mg and clopidogrel 300 mg", and two medicines have none on both sides."""
+    text = _BARE.sub(" 0 ", _STRENGTH.sub(" 0 ", _plain_dose(text)))
+    runs, words = [], []
+    for word in re.findall(r"[^\W_]+", text):
+        if word in _notes() or _JOINS.fullmatch(word):
+            continue
+        if not word.isdigit():
+            words.append(word)
+        if runs[-1:] != [word.isdigit()]:
+            runs.append(word.isdigit())
+    two = "".join(words) not in _listed() and any(
+        _all_medicines(tuple(words[:n])) and _all_medicines(tuple(words[n:])) for n in range(1, len(words)))
+    return runs.count(False) <= 1 and not (two and runs.count(True) > 1)
+
+
+@lru_cache(maxsize=8192)
+def _certain(text: str) -> bool:
+    """The gate for medicines and allergens (third addition to amendment 7): whether the
+    rules below can read this text in one way only. What they cannot is not asked by typing,
+    and is wrong when it is typed. If a text gets through and is marked wrongly, make this
+    narrower: do not teach the rules another spelling."""
+    if any(c.isnumeric() and c not in "0123456789" for c in text):  # "\u00bd"
+        return False
+    if re.search(r"['\u2019]\s*[0-9]|[0-9]\s*['\u2019]", text):  # "0'5": _plain drops the mark
+        return False
+    text = _plain(text)
+    if re.search(r"\+\s*(?:[)\]+]|$)", text):  # "Panadol+"
+        return False
+    return (_plain_numbers(text) and _plain_salt(text) and _plain_brackets(text)
+            and _plain_order(text))
 
 
 def _written_parts(field: str, written: str) -> List[Tuple[str, ...]]:
@@ -355,6 +470,8 @@ def askable_name(field: str, written: str) -> bool:
     counting the A of a test, nor what "(with codeine)" adds to a medicine."""
     if field not in _FIELDS or not isinstance(written, str) or len(written) > _MAX_LENGTH:
         return False
+    if field != TEST and not _certain(written):
+        return False
     return any(sum(field != TEST or w != "a" for w in p) <= _MAX_WORDS
                and any(c.isalpha() for w in p for c in w) for p in _names_in(field, written))
 
@@ -387,8 +504,9 @@ def _one_slip(words: Tuple[str, ...], typed: Tuple[str, ...]) -> bool:
         return False
     entered = "".join(typed)
     # nor is the name without its letter: the b of "swab" is not the one of "Influenza B swab"
-    if any(len(w) == 1 and entered in _orders(words[:i] + words[i + 1:])
-           for i, w in enumerate(words)):
+    if any(len(w) == 1 and w not in typed and any(
+            entered == rest or _one_edit(rest, entered) for rest in _orders(words[:i] + words[i + 1:]))
+            for i, w in enumerate(words)):
         return False
     slipped = False
     for order in permutations(words):
@@ -455,6 +573,8 @@ def same_name(field: str, written: str, entered: str) -> bool:
     if not askable_name(field, written):
         return False
     if not isinstance(entered, str) or len(entered) > _MAX_LENGTH:
+        return False
+    if field != TEST and not _certain(entered):
         return False
     if _contradicts(field, written, entered):
         return False

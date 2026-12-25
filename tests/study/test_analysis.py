@@ -406,6 +406,14 @@ def test_an_answer_of_a_control_character_was_scored_like_any_other(tmp_path):
     assert compute(fake.write(tmp_path))["answers"] == {"all": 640, "empty": 0}
 
 
+def test_a_time_below_zero_is_read(tmp_path):
+    """The export holds one if the clock of the computer was set back during a step."""
+    fake = Fake()
+    next(r for r in fake.rows[STEPS] if r["kind"] == "CASE")["seconds"] = "-0.4"
+
+    assert compute(fake.write(tmp_path))
+
+
 def test_a_torn_line_is_refused_with_its_number(tmp_path):
     folder = Fake().write(tmp_path)
     lines = (folder / SHEETS[0]).read_text(encoding="utf-8-sig").splitlines()

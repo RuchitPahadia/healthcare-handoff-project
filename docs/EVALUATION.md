@@ -153,3 +153,59 @@ Added 25 December 2026, 07:35 IST, on the branch `receiver-check-exact`, after t
 **What is run again,** with the same seeds, cells, attackers, target and test cases: the simulation as `typed_final` ("before" is taken from `typed`), the marking list as `marking_final`, and E1's arm with the check, E3 and the restart experiment under their present names. Old and new are reported side by side.
 
 **Expected.** Nearly no change in any rate. The faults were found with wordings that our generated handoffs and the list of misspellings hardly hold, and the target stays missed by far. If a rate for attackers falls, it is not because these changes were meant to lower it.
+
+# Amendment 4
+
+Added 25 December 2026, 12:02 IST, on the branch `outside-test`, **before the conversion rules it describes are written and before any gate has run on these records**. Everything above stays as it was.
+
+**Reason.** All our test cases come from our own generator. This is a first test on records that somebody else wrote: E4.
+
+## Data
+
+The synthetic nursing handover records of CSIRO and NICTA, [doi 10.4225/08/58d097ee92e95](https://doi.org/10.4225/08/58d097ee92e95), downloaded on 25 December 2026. Spoken Australian nursing handovers about invented patients, written down and labelled word by word under headings. We use the labels made by people, not the last column, which is another system's guess.
+- **Set 1:** 101 records. Split by `random.Random(20261226).sample(range(101), 50)` before any record was opened: 50 for development, 51 held out.
+- **Set 3 cannot be used.** The archive describes it, but does not hold it. So the final figures come from the held-out half of Set 1, not from a separate set as the plan wished. Both halves have the same authors and style.
+- **Set 2 is left alone.** The archive asks people not to use it repeatedly for evaluation. We did not download it.
+- The records and everything derived from them that holds their text stay outside git. The licence is CC BY-NC-ND 4.0. Only code, ids and counts are published.
+
+**What was seen before this was written:** the development half: how many words and records each heading has, the first examples under ten headings, and one whole record. Nothing of the held-out half. In the development half, 29 of 50 records name a medicine, 11 have something about a dose (mostly "regular", "PRN" or a sliding scale), 1 has an allergy, none has a contingency plan or a severity.
+
+## What this test cannot cover
+
+The headings have nothing for severity or contingency plans, and next to nothing for allergies, doses, or a time for the next review. **It says nothing about the rules for those fields.** What a record does not say stays empty. We do not fill it in. The gate will therefore stop nearly every unaltered record for what is missing. That is reported on its own, and it is not counted as a right or a wrong alarm.
+
+## Conversion
+
+Fixed rules, no model and no reading by a person. They are written on the development half and committed before any gate runs, also on the development half. Afterwards they do not change.
+- Diagnosis, status and history become the summary. Goals and appointments become tasks, with a due time only where the words name one ("today", "2pm", "tomorrow"), counted from a fixed start of the shift. Everything else about the patient becomes notes.
+- A medicine becomes a medication entry only if the record says that it was started, stopped, held or changed. Our form has no place for "is on", so other medicines go into the free text on medicines, as a user of the app would have to do.
+- **Nothing is dropped silently.** For each heading: how many pieces were found, how many went into a field of their own, how many into free text, and how many did not fit, with the reason.
+
+## Planted errors
+
+One known error each, only where a record has what the error needs:
+
+| Error | What is done | Should be found by |
+|---|---|---|
+| summary gone | the summary is emptied | a rule |
+| receiver is the sender | the handoff goes back to its sender | a rule |
+| receiver switched off | the receiver's account is not active | a rule |
+| task to the sender | a task is offered to the person who leaves | a rule |
+| task due in the past | a task is due 3 hours before the start | a rule |
+| task says nothing | the title of a task becomes "Follow up" | a rule |
+| start and stop | a medicine of the record is entered twice, as started and as stopped | a rule |
+| dose ten times too high | a dose with a number and a unit is multiplied by ten | possibly a rule |
+| medicine swapped | a medicine entry gets the medicine of another record | no rule can know; the check can ask |
+| other patient's summary | the summary is that of another record | no rule can know |
+| task gone | a task is left out | no rule can know |
+
+**The four versions:** no gate, the original seven rules, the present rules, and the present rules with the receiver check. As in E1, the check counts as asking about the faulty entry, not as finding the error.
+
+## Measures
+
+- **Main:** in the held-out half, one error is planted in 26 of the 51 records, drawn with seed 20261227. An error is found if a version gives a finding of the right kind at the right place that the unaltered record did not have. A finding on one of the other 25 records that is not about something missing is a false alarm.
+- **By kind of error:** every error is planted once in every held-out record that allows it. Shares with 95% Wilson intervals. The records repeat across kinds, so the kinds are not added up.
+- The same figures for the development half stand beside them and are marked as such.
+- With 51 records the intervals are wide. No difference between two versions is called significant.
+
+**Expected.** The rules for people, times and empty fields should work as on our own cases, because they do not depend on the wording. The last three kinds of error should be missed by every gate. We expect the worst news to be how little of a spoken handover fits our form.

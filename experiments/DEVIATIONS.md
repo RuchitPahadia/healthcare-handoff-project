@@ -248,3 +248,16 @@ registered run.
     The code for amendment 7 was then reviewed once more, which gave its addition.
 50. **One pair is newly right that amendment 7 does not list:** "perindopril 5/1.25" for
     "Perindopril 5 mg 1.25 mg". It is the reading it does list, the other way round.
+51. **Results of the runs that amendments 6 and 7 list,** all at commit a6958cb with nothing
+    uncommitted, 26 December 2026. In `marking_audit`, `e1_audit`, `e3_audit` and `restart_audit`
+    every figure is the same as before the audit. In `blind_audit` 7 of 87 right answers are refused
+    and 5 of 108 wrong ones accepted, all five of them times. In `races_audit` the present app breaks
+    no rule in 4 x 200 races and at 9 crash points. In `unopened` the best attacker passes 11.6 to
+    17.5% of single checks on typical handoffs and 13.0% with one fact (60.6 to 68.2% and 54.2%
+    with the old lists). The target of under 1% is missed in every cell.
+52. **Three runs were cut off and started again.** `unopened` runs in portions of a few minutes and
+    keeps each finished step; one portion was stopped by a time limit in the middle of a step.
+    `restart_audit` and `e3_audit` were stopped once each before they had written anything. No
+    result of a stopped run was seen.
+53. **The honest reader was played again, and no amendment asks for it:** the figures of
+    `typed_final` are the same on the present code (`audit/repro/reader_again.py`).

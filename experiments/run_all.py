@@ -48,23 +48,23 @@ SECTIONS = (
     ("typed", "Amendment 2: passing without opening the handoff, before and after typed answers"),
     ("typed_extra", "Amendment 2: the same with one more question on short handoffs"),
     ("typed_final", "Amendment 3: the same after the corrections, before the audit"),
-    ("unopened", "Amendments 5 and 6: the same before and after the lists hid what is not opened, "
+    ("unopened", "Amendments 5 to 7: the same before and after the lists hid what is not opened, "
                  "the check as it is now"),
     ("marking_first", "Amendment 2: marking of typed answers, before the first correction"),
     ("marking", "Amendment 2: marking of typed answers, after it"),
     ("marking_final", "Amendment 3: marking of typed answers, before the audit"),
-    ("marking_audit", "Amendment 6: marking of typed answers, the rules as they are now"),
-    ("blind_audit", "Amendment 6: the same rules on a list written without knowing them"),
+    ("marking_audit", "Amendments 6 and 7: marking of typed answers, the rules as they are now"),
+    ("blind_audit", "Amendments 6 and 7: the same rules on a list written without knowing them"),
     ("e1_typed", "Amendment 2: E1 again, for its arm with the check"),
-    ("e1_audit", "Amendment 6: the same, the check as it is now"),
+    ("e1_audit", "Amendments 6 and 7: the same, the check as it is now"),
     ("e3_typed", "Amendment 2: E3 again, with typed answers"),
-    ("e3_audit", "Amendment 6: the same, the check as it is now"),
+    ("e3_audit", "Amendments 6 and 7: the same, the check as it is now"),
     ("restart_typed", "Amendment 2: guess and restart again, with typed answers"),
-    ("restart_audit", "Amendment 6: the same, the check as it is now"),
+    ("restart_audit", "Amendments 6 and 7: the same, the check as it is now"),
     ("model", "E2. Model exploration of app/domain/custody.py"),
     ("builds", "E2. The same harness on three builds"),
     ("races", "E2. Simultaneous requests and crashes, when requests were handled one by one"),
-    ("races_audit", "Amendment 6: the same on the app as it is now, with requests in threads"),
+    ("races_audit", "Amendments 6 and 7: the same on the app as it is now, with requests in threads"),
     ("outside", "E4. Records that somebody else wrote"))
 # working processes of each job: E1 has the original-rules worker; races runs two servers and
 # the worker that calls them; builds is given the whole limit because it is heavy
@@ -112,7 +112,7 @@ DEPENDS_ON = {
     "model": ("app/domain/custody.py", "app/domain/text.py", "app/domain/types.py"),
     "builds": ("app",), "races": ("app",), "races_audit": ("app",),
     "outside": ("app/domain/gate.py", "app/domain/types.py", "app/domain/receiver_check.py",
-                "app/domain/answers.py", "experiments/outside")}  # it marks no typed name
+                "app/domain/answers.py", "experiments/outside")}
 TIMEOUT = 900
 # one call of compare_builds searches one SEARCHES entry, at most 2 x 900 s plus extraction
 TIMEOUTS = {"experiments.receiver.unopened": 7200,

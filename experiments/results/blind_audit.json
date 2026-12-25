@@ -1,0 +1,157 @@
+{
+ "meta": {
+  "commit": "a6958cb3366926f4e694a8022baece126b690a86",
+  "uncommitted_changes": false,
+  "seed": 20261224,
+  "date_utc": "2026-12-25 20:22:20",
+  "python": "3.11.14"
+ },
+ "whose": "An auditor wrote and labelled them before reading the rules or our own list.",
+ "total": {
+  "cases": 195,
+  "right": {
+   "total": 87,
+   "askable": 87,
+   "right_refused": {
+    "k": 7,
+    "n": 87,
+    "rate": 0.08045977011494253,
+    "low": 0.03952027108986881,
+    "high": 0.15688188990922067
+   },
+   "ids": [
+    "b030",
+    "b031",
+    "b040",
+    "b051",
+    "b122",
+    "b162",
+    "b163"
+   ],
+   "not_askable_ids": []
+  },
+  "wrong": {
+   "total": 108,
+   "askable": 108,
+   "wrong_accepted": {
+    "k": 5,
+    "n": 108,
+    "rate": 0.046296296296296294,
+    "low": 0.01993481541494294,
+    "high": 0.1038248258365625
+   },
+   "ids": [
+    "b178",
+    "b179",
+    "b185",
+    "b190",
+    "b191"
+   ],
+   "not_askable_ids": []
+  }
+ },
+ "groups": {
+  "names": {
+   "cases": 112,
+   "right": {
+    "total": 51,
+    "askable": 51,
+    "right_refused": {
+     "k": 4,
+     "n": 51,
+     "rate": 0.0784313725490196,
+     "low": 0.03092219678848919,
+     "high": 0.18499946312595889
+    },
+    "ids": [
+     "b030",
+     "b031",
+     "b040",
+     "b051"
+    ],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 61,
+    "askable": 61,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 61,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.059243867898112826
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "doses": {
+   "cases": 51,
+   "right": {
+    "total": 22,
+    "askable": 22,
+    "right_refused": {
+     "k": 3,
+     "n": 22,
+     "rate": 0.13636363636363635,
+     "low": 0.04749003714055253,
+     "high": 0.33334987166571717
+    },
+    "ids": [
+     "b122",
+     "b162",
+     "b163"
+    ],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 29,
+    "askable": 29,
+    "wrong_accepted": {
+     "k": 0,
+     "n": 29,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.11696979849974075
+    },
+    "ids": [],
+    "not_askable_ids": []
+   }
+  },
+  "times": {
+   "cases": 32,
+   "right": {
+    "total": 14,
+    "askable": 14,
+    "right_refused": {
+     "k": 0,
+     "n": 14,
+     "rate": 0.0,
+     "low": 0.0,
+     "high": 0.2153108027376358
+    },
+    "ids": [],
+    "not_askable_ids": []
+   },
+   "wrong": {
+    "total": 18,
+    "askable": 18,
+    "wrong_accepted": {
+     "k": 5,
+     "n": 18,
+     "rate": 0.2777777777777778,
+     "low": 0.12499753379553996,
+     "high": 0.5087265656029746
+    },
+    "ids": [
+     "b178",
+     "b179",
+     "b185",
+     "b190",
+     "b191"
+    ],
+    "not_askable_ids": []
+   }
+  }
+ }
+}

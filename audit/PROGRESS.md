@@ -12,7 +12,7 @@ For a new session: read this first, then `audit/FINDINGS.md`. The branch is `fin
 | 2. Audit | Done: 59 findings, 2 critical, 7 high, 25 medium, 25 low |
 | 3. Fix | Done: both critical, all high, 21 of 25 medium. F-13, 14, 17 and 19 are left for the user |
 | 4. Second look | Done: 30 more findings, 6 of them high. All high and medium ones are fixed or corrected |
-| 5. Full test run | Not started |
+| 5. Full test run | Done, all passed; the start from a new clone is noted in part 6 |
 | 6. Documents | Not started |
 
 ## Part 0, 25 December 2026
@@ -52,6 +52,11 @@ For a new session: read this first, then `audit/FINDINGS.md`. The branch is `fin
 - Amendment 7 (`4fbcf0e`) and its addition (`59515ed`) were each committed alone, before their code and before any run.
 - Decisions 126 to 130, deviations 49 and 50.
 - Tests at this commit: 3,124 Python tests. The web app did not change since part 3.
+
+## Part 5, 26 December 2026
+
+- The runs that amendments 6 and 7 list were made once, at `a6958cb` with a clean tree. Results: `experiments/DEVIATIONS.md`, 51 to 53, and `experiments/results/RESULTS.md`.
+- Tests on that code: 3,124 Python tests; 71 web unit tests, types and lint; build, main script 143.87 kB gzipped by Vite's count; 83 browser tests in two halves (35 and 48); load test passed (home page for 40 people 1.2 s, 100 people logging in at once 6.1 s for the slowest, worst wait during 30 logins 41 ms). None failed and none was skipped.
 
 ## Notes
 

@@ -11,7 +11,6 @@ from app.auth.schemas import UserResponse
 from app.db.database import get_db
 from app.db.unit_of_work import unit_of_work
 from app.dependencies import CurrentUser, get_current_user, require_role
-from app.exceptions import Forbidden
 from app.models.user import User
 from app.schemas.common import MAX_OFFSET
 from app.schemas.user import UserList, UserPatch, UserSummary
@@ -33,8 +32,7 @@ def list_users(
     """Active users, for the assignee picker. Those of one ward only for its own people."""
     query = db.query(User).filter(User.is_active.is_(True))
     if ward is not None:
-        if not current_user.is_admin() and ward != current_user.ward_id:
-            raise Forbidden("That is not your ward")
+        policy.require_own_ward(current_user, ward)
         query = query.filter(policy.in_ward(User, ward))
     if q:
         query = query.filter(or_(

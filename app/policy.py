@@ -21,10 +21,18 @@ if TYPE_CHECKING:
     from app.dependencies import CurrentUser
 
 
+# Wards are compared in the next two functions and nowhere else. No ward never matches no
+# ward: "== None" would become IS NULL, and everybody without a ward would share one.
+
 def in_ward(model, ward_id: Optional[str]):
-    """Filter for the people or the patients of a ward. The only place that compares wards:
-    "== None" would become IS NULL, and everybody without a ward would share one."""
+    """Filter for the people or the patients of a ward."""
     return false() if ward_id is None else model.ward_id == ward_id
+
+
+def require_own_ward(user: "CurrentUser", ward_id: str) -> None:
+    """The people of a ward are shown to themselves and to admins."""
+    if not user.is_admin() and (user.ward_id is None or user.ward_id != ward_id):
+        raise Forbidden("That is not your ward")
 
 
 def _involves(user_id: str):

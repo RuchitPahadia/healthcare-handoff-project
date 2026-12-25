@@ -16,7 +16,7 @@ class Patient(Base):
     name = Column(String(255), nullable=False)
     date_of_birth = Column(Date, nullable=True)
     created_by = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
-    # compared in app.policy.in_ward only
+    # compared in app/policy.py only
     ward_id = Column(String(36), ForeignKey("wards.id"), nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

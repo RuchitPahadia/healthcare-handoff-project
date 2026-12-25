@@ -192,7 +192,8 @@ def test_a_start_is_decided_on_the_wards_of_that_moment(lab, ward, who):
             UserService(db).update_user(ward.ids[who], ward.ids["admin"], ward_id=None)
 
     refusal = {"receiver": 400, "check": 423}.get(who, 403)
-    assert outcomes(every_moment(lab, ward.begin, move)) == {(refusal, True), (201, False)}
+    request = lambda: ward.begin(ward.patients[:1])
+    assert outcomes(every_moment(lab, request, move)) == {(refusal, True), (201, False)}
 
 
 @pytest.mark.parametrize("ward_now", [None, "Ward 5"])

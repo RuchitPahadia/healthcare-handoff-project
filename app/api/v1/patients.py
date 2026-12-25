@@ -9,6 +9,7 @@ from app.api.v1.search import MAX_SEARCH, patient_matches
 from app.api.v1.serializers import patient_response, patient_responses
 from app.db.database import get_db
 from app.db.unit_of_work import on_duplicate, unit_of_work
+from app.db.versioning import lock_row
 from app.dependencies import (
     CurrentUser, caller_now, get_current_user, require_creator, require_role,
 )
@@ -120,6 +121,7 @@ def move_patient(
 ):
     """Put a patient in a ward, or in none (admin only)."""
     with unit_of_work(db):
+        lock_row(db, Patient, patient_id)  # so that the record names the ward it really left
         patient = PatientRepository(db).get(patient_id)
         if not patient:
             raise ResourceNotFound("Patient", patient_id)

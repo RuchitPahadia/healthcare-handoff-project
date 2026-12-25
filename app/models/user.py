@@ -32,7 +32,7 @@ class User(Base):
     hashed_password = Column(String(255), nullable=False)
     role = Column(SQLEnum(RoleEnum), nullable=False, index=True)
     is_active = Column(Boolean, default=True)
-    # compared in app.policy.in_ward only
+    # compared in app/policy.py only
     ward_id = Column(String(36), ForeignKey("wards.id"), nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

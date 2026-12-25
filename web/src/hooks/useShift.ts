@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { api } from '../api/client'
 import type { Handoff, ShiftSessionPage } from '../types'
-import { isStarted } from '../utils/shift'
+import { isRefused, isStarted } from '../utils/shift'
 import { useResource } from './useResource'
 
 /** Of a session, only what one handoff's page needs: no other patient's content. */
@@ -20,10 +20,10 @@ function slim(session: ShiftSessionPage, handoffId: string) {
     items: session.items.map((h) => ({
       id: h.id,
       status: h.status,
-      returned: h.returned,
       assigned_to: h.assigned_to,
-      // Whether, not what.
+      // Whether, not what or why.
       started: isStarted(h),
+      refused: isRefused(h),
     })),
   }
 }

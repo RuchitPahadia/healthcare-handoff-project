@@ -5,6 +5,7 @@ import type { HandoffEntry, User } from '../../types'
 import { acceptedByOverride } from '../../utils/custody'
 import { personName } from '../../utils/people'
 import { mayOpen } from '../../utils/permissions'
+import { isRefused } from '../../utils/shift'
 import { buttonClass } from '../../utils/ui'
 import { Due, OverrideTag, Severity, Status } from '../common/Tags'
 
@@ -55,7 +56,7 @@ export const ShiftPatientRow: React.FC<{ handoff: HandoffEntry; user: User; now:
         {status !== 'COMPLETED' && <Due value={handoff.follow_up_deadline} now={now} />}
       </p>
       <p className="text-sm">
-        {status === 'DRAFT' && handoff.returned ? (
+        {isRefused(handoff) ? (
           <span className="inline-flex items-center gap-1.5 text-muted">
             <Undo2 size={18} aria-hidden="true" className="shrink-0" />
             Returned

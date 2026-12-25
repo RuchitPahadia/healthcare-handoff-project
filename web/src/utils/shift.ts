@@ -5,9 +5,13 @@ import { personName } from './people.ts'
 /** How many patients one handover takes. */
 export const MAX_PATIENTS = 60
 
-/** `started` stands in for the content where only that much of it is kept. */
-type Entry = Pick<HandoffEntry, 'id' | 'status' | 'returned' | 'assigned_to'> &
-  ({ started: boolean } | Pick<HandoffEntry, 'diagnosis_summary' | 'illness_severity'>)
+type Draft = Pick<HandoffEntry, 'status' | 'returned' | 'created_by_email'>
+/** `started` and `refused` stand in for the content where only that much of it is kept. */
+type Entry = Pick<HandoffEntry, 'id' | 'status' | 'assigned_to'> &
+  (
+    | { started: boolean; refused: boolean }
+    | (Draft & Pick<HandoffEntry, 'diagnosis_summary' | 'illness_severity'>)
+  )
 type People = Pick<ShiftSession, 'sender_id' | 'receiver_id'>
 
 /** A draft somebody has started has a summary or a severity. */
@@ -17,12 +21,24 @@ export const isStarted = (handoff: Entry) =>
     : !!(handoff.diagnosis_summary || handoff.illness_severity)
 
 /**
+ * A draft that somebody else returned: nobody has to do anything more in this handover. The
+ * server counts it as done. One that its sender pulled back is not: nobody has decided yet.
+ */
+export const isRefused = ({ status, returned, created_by_email }: Draft) =>
+  status === 'DRAFT' &&
+  !!returned &&
+  !(returned.by_email && returned.by_email === created_by_email)
+
+const refused = (handoff: Entry) =>
+  'refused' in handoff ? handoff.refused : isRefused(handoff)
+
+/**
  * The handoff to open next, or null: the first one after the open one in the order of
  * `items`, and from the top again after the last. The caller reads `items` anew, because a
  * severity that is set moves the patient.
  *
- * The sender gets drafts in three groups: those nobody has started, then the others never
- * sent (never returned), then the returned ones. Without the first group, a row that moved
+ * The sender gets drafts in three groups: those nobody has started, then the others still to
+ * be sent, then those the receiver returned. Without the first group, a row that moved
  * up would put drafts just written after the open one again.
  */
 export function nextPatient(
@@ -35,7 +51,7 @@ export function nextPatient(
   let next: Entry | undefined
   if (userId === sender_id) {
     const drafts = others.filter((h) => h.status === 'DRAFT')
-    const unsent = drafts.filter((h) => !h.returned)
+    const unsent = drafts.filter((h) => !refused(h))
     next = unsent.find((h) => !isStarted(h)) ?? unsent[0] ?? drafts[0]
   } else if (userId === receiver_id) {
     // Reassigned by an admin, it is no longer theirs to open.
@@ -86,14 +102,17 @@ export function withText(
 
 type Left = Pick<
   HandoffEntry,
-  'id' | 'patient_name' | 'patient_mrn' | 'status' | 'returned' | 'assigned_to_name'
+  'id' | 'patient_name' | 'patient_mrn' | 'assigned_to_name' | keyof Draft
 >
 
 /** What a patient still needs before the handover can end, or '' if nothing. */
 export function stillNeeds(handoff: Omit<Left, 'id' | keyof Named>): string {
   switch (handoff.status) {
     case 'DRAFT':
-      return handoff.returned ? '' : 'Still a draft: it has not been sent'
+      if (isRefused(handoff)) return ''
+      return handoff.returned
+        ? 'Still a draft: its sender took it back before it was accepted'
+        : 'Still a draft: it has not been sent'
     case 'PENDING_REVIEW':
       return `Waiting for ${personName(handoff.assigned_to_name)} to accept or return it`
     case 'ESCALATED':

@@ -8,6 +8,7 @@ import {
   nextPatient,
   progressText,
   runningText,
+  isRefused,
   stillNeeds,
   withText,
 } from '../src/utils/shift.ts'
@@ -15,6 +16,11 @@ import {
 const entry = (id: string, more: Partial<HandoffEntry> = {}) =>
   ({ id, status: 'DRAFT', assigned_to: 'r', assigned_to_name: 'Rita', ...more }) as HandoffEntry
 const returned = { reason: 'Wrong dose', at: '', by_email: null, by_name: null }
+/** Sent, and then taken back by the sender: the receiver has decided nothing. */
+const pulledBack = {
+  created_by_email: 's@example.org',
+  returned: { ...returned, by_email: 's@example.org' },
+}
 const session = (items: HandoffEntry[]) => ({ sender_id: 's', receiver_id: 'r', items })
 
 test('the sender gets the first draft never sent, then the first returned one', () => {
@@ -28,6 +34,16 @@ test('the sender gets the first draft never sent, then the first returned one', 
   assert.equal(nextPatient(session(items), 's', 'c'), 'd')
   assert.equal(nextPatient(session(items.slice(0, 2)), 's'), 'a')
   assert.equal(nextPatient(session(items.slice(0, 2)), 's', 'a'), null)
+})
+
+test('a draft its sender pulled back is not done, and comes with those to send', () => {
+  const items = [entry('a', { returned }), entry('b', pulledBack)]
+  assert.equal(isRefused(items[0]), true)
+  assert.equal(isRefused(items[1]), false)
+  assert.equal(nextPatient(session(items), 's'), 'b')
+  assert.match(stillNeeds(items[1]), /^Still a draft: its sender took it back/)
+  // Sent again after a refusal, it waits like any other.
+  assert.equal(isRefused(entry('a', { status: 'PENDING_REVIEW' })), false)
 })
 
 test('a severity that moves the row does not change what is left', () => {

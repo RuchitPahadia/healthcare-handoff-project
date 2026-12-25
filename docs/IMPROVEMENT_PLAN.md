@@ -28,7 +28,7 @@ Before Phase 1, add a "Now" column to this table in `docs/IMPROVEMENT_PLAN.md`, 
 ## Rules for the whole run
 
 - **Git.** Small commits. Do not push, force, reset or delete branches. Never write to Danish's original repository.
-- **Agents.** Subagents run on Sonnet (decisions 19 and 27). At most 3 at once, each in its own worktree outside OneDrive.
+- **Agents.** Subagents run on Sonnet (decisions 19 and 27), heavy jobs on Opus where needed (decision 80). At most 3 at once, each in its own worktree outside OneDrive.
 - **My laptop has 8 GB of memory.** Never run two test suites, builds or load tests at the same time.
 - **Limits.** No paid APIs, no AI model inside the product, nothing installed system-wide, synthetic data only.
 - **Honesty.** Never invent a number, result or citation. Open a source before citing it. Write "not verified" where you could not check.

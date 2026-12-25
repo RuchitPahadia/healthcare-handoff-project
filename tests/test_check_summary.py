@@ -5,7 +5,7 @@ from datetime import datetime
 
 import pytest
 
-from app.api.v1.serializers import handoff_responses
+from app.api.v1.serializers import handoff_entries
 from app.models.handoff import Handoff
 from app.models.receiver_check import CheckStatusEnum, ReceiverCheck
 from app.services.check_service import CheckService
@@ -36,6 +36,6 @@ def test_the_page_summary_matches_the_service(client, db_session, rows, accepted
             content_version=2 + age, status=CheckStatusEnum(status), budget=2))
     db_session.commit()
 
-    page = handoff_responses(db_session, [handoff])[0].check
+    page = handoff_entries(db_session, [handoff])[0].check
 
     assert page == CheckService(db_session).summary(handoff)

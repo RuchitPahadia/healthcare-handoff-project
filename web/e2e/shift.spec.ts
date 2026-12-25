@@ -3,7 +3,7 @@
 // browser; without it, three are written there and the rest goes through the API.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { checkIsOpen, passCheck, settled, startApp, type App, type Person } from './app'
+import { checkIsOpen, closeChecks, passCheck, settled, startApp, type App, type Person } from './app'
 import { checkAndAccept, inHours, writeAndSend } from './make'
 
 const FULL = process.env.FULL === '1'

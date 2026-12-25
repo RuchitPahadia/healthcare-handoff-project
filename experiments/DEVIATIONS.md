@@ -183,3 +183,25 @@ registered run.
     one fewer (6: 989 to 988 single checks). Every other cell, the marking list (36 of 185 refused,
     0 of 136 accepted), E1's arm with the check, E3 and the restart experiment are the same in
     every figure. Those three files hold the new run; the earlier one is in git (commit 76b4ca7).
+
+## Amendment 4 (records that somebody else wrote)
+37. **Three errors were expected to be found "by a rule", and there is no such rule**: the
+    receiver is the sender, a task goes back to the sender, and a task that only says "Follow
+    up". The amendment was written without checking this in the code. They stay in the figures
+    and count as missed: 11 of the 26 errors of the main figure. The app refuses a handoff to
+    its own sender (`app/policy.py`), but that is not the gate and is not counted.
+38. **"Task gone" was expected to be missed by every gate.** The gate finds it when it was the
+    only task, because then there are no tasks at all: 16 of 36 records.
+39. **Two kinds of error could hardly be tested.** No held-out record allows "dose ten times
+    too high", and one allows "medicine swapped". The records seldom give a dose, and seldom
+    say that a medicine was changed.
+40. **The 8 false alarms are all one warning** (UNSTRUCTURED_MEDICATION_NOTE): medicines stand
+    in the free text. Our conversion put them there, because the form has no place for a
+    medicine that a patient simply is on. So they show a gap in the form as much as a fault of
+    the rule. The amendment calls them false alarms, and they stay counted as such.
+41. **Decided when the scoring was written, before any gate ran on these records:** which finding
+    codes mean "missing", which count for each error, and that 25 of the 50 development records
+    get an error. The amendment names none of these.
+42. **Repaired between the development half and the held-out half** (commit 08ed190): the check is
+    counted only for errors in an entry, its figure stands under the main table, "1,000" is read as
+    one number, and one sentence was reworded. Nothing was changed after the held-out run.

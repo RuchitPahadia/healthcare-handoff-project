@@ -58,6 +58,13 @@ For a new session: read this first, then `audit/FINDINGS.md`. The branch is `fin
 - The runs that amendments 6 and 7 list were made once, at `a6958cb` with a clean tree. Results: `experiments/DEVIATIONS.md`, 51 to 53, and `experiments/results/RESULTS.md`.
 - Tests on that code: 3,124 Python tests; 71 web unit tests, types and lint; build, main script 143.87 kB gzipped by Vite's count; 83 browser tests in two halves (35 and 48); load test passed (home page for 40 people 1.2 s, 100 people logging in at once 6.1 s for the slowest, worst wait during 30 logins 41 ms). None failed and none was skipped.
 
+## Parts 4 and 5 again, 26 December 2026
+
+- Three more reviewers (Sonnet, one after the other) read what the seventh had not seen: the code of the first addition to Amendment 7, the correction of that, and the gate that replaced both. F-90 to F-103, of which 10 high; all shown again by the main session and fixed.
+- The second (`809ca61`) and third addition (`a3fac56`) to Amendment 7 were each committed alone before their code (`f7cd639`). Decisions 130 to 133, deviations 54 to 57.
+- All runs that depend on the marking were made again at `f7cd639`. No figure changed.
+- Tests on that code: 3,225 Python tests; 71 web unit tests and types; build, main script 143.87 kB gzipped; 83 browser tests in two halves (65 and 18); load test passed (40 people 1.1 s, 100 logins 6.0 s, worst wait 39 ms).
+
 ## Part 6, 26 December 2026
 
 - **A new clone started by the README alone:** `git clone`, `uv venv`, `uv pip install`, `main.py --demo`. It answered about 18 seconds after the last command, with a new database of its own. Signing in with a demo button and opening the waiting handoff worked in Edge without an error in the console.

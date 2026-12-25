@@ -261,3 +261,23 @@ registered run.
     result of a stopped run was seen.
 53. **The honest reader was played again, and no amendment asks for it:** the figures of
     `typed_final` are the same on the present code (`audit/repro/reader_again.py`).
+54. **The marking was corrected a fifth time, after results existed** (second and third addition to
+    amendment 7). Reviewers of the first addition's code found wrong strengths again. The runs of
+    number 51 were made with that code. The second addition was never run or committed as code.
+55. **The gate is narrower than the third addition lists it.** One more review attacked it and found
+    texts that got through, and that addition says what to do then: make it narrower. Also stopped
+    now: any bracket that is not a strength, a remark from a short list, another listed name of the
+    same thing, or a class; a strength between two names; ranges; a ratio with a point; "+" at the
+    end. Also wrong now: one half of "30/500", a "per" that is not written, and six more names one
+    letter away. "Thiamine (Pabrinex)" is let through by name, because it is in our own lists. This
+    last version was not reviewed again. It was compared with the reviewed one on 11,300 written names:
+    nothing is newly asked and none of its accepted answers is new. The script for that is not in the
+    repository; `audit/repro/stricter.py` makes the same comparison with the rules before the audit.
+56. **"Offers four names instead" is mostly not what happens.** The third addition says this of a name
+    that is not asked by typing. In 350 checks the check asked for the dose, the frequency, the reaction
+    or another fact instead, and a short handoff lost its extra question (`audit/repro/odd_spelling.py`).
+57. **Results of the second round of runs,** all at commit f7cd639 with nothing uncommitted, 26 December
+    2026: `unopened`, `marking_audit`, `blind_audit`, `e1_audit`, `e3_audit` and `restart_audit`. Every
+    figure is the same as in number 51; only commit and date differ. `races_audit` was not run again,
+    as the second addition says. `unopened` was run in portions of 6 or 7 minutes, and after it
+    had finished it was called twice more by mistake, which wrote the same kept steps out again.

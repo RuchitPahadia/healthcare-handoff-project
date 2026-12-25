@@ -1,6 +1,6 @@
 # Results
 
-Written by `python -m experiments.run_all`. Commit a6958cb3366926f4e694a8022baece126b690a86, master seed 20261224, 2026-12-25 21:01:43 UTC, Python 3.11.14. Each section states the commit, seed and date of its own run.
+Written by `python -m experiments.run_all`. Commit f7cd639b64aefaa5ff1de293382669bfe5eb8012, master seed 20261224, 2026-12-25 23:36:58 UTC, Python 3.11.14. Each section states the commit, seed and date of its own run.
 
 Synthetic data and simulated receivers: they show how the mechanism behaves, not that clinicians understand more or that patients are safer. Clarifications of the protocol are in `experiments/DEVIATIONS.md`.
 
@@ -1720,7 +1720,7 @@ Misses each asked fact with a chance of 10%. A missed choice is guessed. The las
 
 ## Amendments 5 to 7: the same before and after the lists hid what is not opened, the check as it is now
 
-Commit a6958cb3366926f4e694a8022baece126b690a86, seed 20261224, 2026-12-25 20:22:06 UTC, Python 3.11.14.
+Commit f7cd639b64aefaa5ff1de293382669bfe5eb8012, seed 20261224, 2026-12-25 23:24:58 UTC, Python 3.11.14.
 
 Registered in docs/EVALUATION.md, Amendments 5 and 6. Simulated, not a finding about people. Shares with 95% Wilson intervals. **These are the attacks we know, not an upper bound.** They never open the handoff: somebody who opens it and does not read it has all of it back in the lists.
 
@@ -1864,7 +1864,7 @@ Commit 4bf17f614e34ed21f5982f5cdd85c3955985fcc9, seed 20261224, 2026-12-25 02:43
 
 ## Amendments 6 and 7: marking of typed answers, the rules as they are now
 
-Commit a6958cb3366926f4e694a8022baece126b690a86, seed 20261224, 2026-12-25 20:22:17 UTC, Python 3.11.14.
+Commit f7cd639b64aefaa5ff1de293382669bfe5eb8012, seed 20261224, 2026-12-25 23:25:09 UTC, Python 3.11.14.
 
 322 hand-written cases, no people involved. Each was labelled by what a clinician would call the answer. They are not a sample of what people type, so the shares describe these cases only. Shares are over the askable cases, with their 95% Wilson interval.
 
@@ -1897,7 +1897,7 @@ Commit a6958cb3366926f4e694a8022baece126b690a86, seed 20261224, 2026-12-25 20:22
 
 ## Amendments 6 and 7: the same rules on a list written without knowing them
 
-Commit a6958cb3366926f4e694a8022baece126b690a86, seed 20261224, 2026-12-25 20:22:20 UTC, Python 3.11.14.
+Commit f7cd639b64aefaa5ff1de293382669bfe5eb8012, seed 20261224, 2026-12-25 23:25:11 UTC, Python 3.11.14.
 
 195 hand-written cases, no people involved. An auditor wrote and labelled them before reading the rules or our own list. They are not a sample of what people type, so the shares describe these cases only. Shares are over the askable cases, with their 95% Wilson interval.
 
@@ -2094,7 +2094,7 @@ Faulty cases whose faulty record the check would ask about (not a catch): 0.444 
 
 ## Amendments 6 and 7: the same, the check as it is now
 
-Commit a6958cb3366926f4e694a8022baece126b690a86, seed 20261224, 2026-12-25 20:37:11 UTC, Python 3.11.14.
+Commit f7cd639b64aefaa5ff1de293382669bfe5eb8012, seed 20261224, 2026-12-25 23:25:26 UTC, Python 3.11.14.
 
 Cases: 1800 (1200 faulty, 600 clean). Gate commit 0a248c89b4527a60a98de44325aaf1ea15e795a7 (frozen at 0a248c89b4527a60a98de44325aaf1ea15e795a7, files match: yes), sha256 9fcc9d84b7d12854. Intervals are 95% Wilson; they describe this generator only.
 
@@ -3611,7 +3611,7 @@ Why, with s = t: the check leaves p(n - b) + p c g + p (b - c g) t and read-back
 
 ## Amendments 6 and 7: the same, the check as it is now
 
-Commit a6958cb3366926f4e694a8022baece126b690a86, seed 20261224, 2026-12-25 20:48:22 UTC, Python 3.11.14.
+Commit f7cd639b64aefaa5ff1de293382669bfe5eb8012, seed 20261224, 2026-12-25 23:29:46 UTC, Python 3.11.14.
 
 Arithmetic made concrete on simulated receivers, not a finding about people. 2000 synthetic handoffs per setting; p, g and the miss model share the handoffs and random draws of their n and severity. Proportions carry 95% Wilson intervals, which are too narrow under clustered misses and for shares of facts. Means carry a standard error. In every cell "f" is the exact formula.
 
@@ -4978,7 +4978,7 @@ docs/DECISIONS.md quotes 97.6% for the old rules. How many checks that simulatio
 
 ## Amendments 6 and 7: the same, the check as it is now
 
-Commit a6958cb3366926f4e694a8022baece126b690a86, seed 20261224, 2026-12-25 20:36:38 UTC, Python 3.11.14.
+Commit f7cd639b64aefaa5ff1de293382669bfe5eb8012, seed 20261224, 2026-12-25 23:36:58 UTC, Python 3.11.14.
 
 A receiver who never reads the handoff, simulated: not a finding about people. Stable patient, so 2 questions. 500 synthetic handoffs per row. Each cell is the share that had passed by the time that many checks were started, with its 95% Wilson interval. "old" rules: a restart never counts. "present" rules: a restart after a wrong answer is a failed check, at most 3.
 
@@ -5082,6 +5082,8 @@ Commit 89e0401dabb587c6a7a82b2a8c8499eccd5d409b, seed 20261224, 2026-12-24 08:26
 ## Amendments 6 and 7: the same on the app as it is now, with requests in threads
 
 Commit a6958cb3366926f4e694a8022baece126b690a86, seed 20261224, 2026-12-25 20:57:33 UTC, Python 3.11.14.
+
+**Measured at commit a6958cb, before later changes to app/domain/answers.py, app/domain/known_names.py, app/study/analysis.py.**
 
 ### Two simultaneous requests
 

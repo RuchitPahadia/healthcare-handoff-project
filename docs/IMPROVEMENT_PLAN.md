@@ -10,9 +10,9 @@ Add this file's name to `.git/info/exclude`, then save a copy as `docs/IMPROVEME
 
 Finish the ten improvements from my research report. Go phase by phase without waiting for me, except where a step says "ask me". Use ultracode workflows to build and to review.
 
-| # | Improvement | Where | State on `420dbd6` | Now: 26 December 2026, branch `final-audit`. Tests, build, load test and the figures of item 5 are of commit `a6958cb`, those of item 8 of `08ed190`; the gate has not changed since. Item 10 is about documents, not a run |
+| # | Improvement | Where | State on `420dbd6` | Now: 26 December 2026, branch `final-audit`. Tests, build, load test and the figures of item 5 are of commit `f7cd639`, those of item 8 of `08ed190`; the gate has not changed since. Item 10 is about documents, not a run |
 |---|---|---|---|---|
-| 1 | Save safely, then make it fast | Frontend plan, Step 0 | Fix written and tested, not applied | Load test passes: home page for 40 people 1.2 s, 100 people logging in at once 6.1 s for the slowest, worst wait during 30 logins 41 ms. The tests of simultaneous saves pass |
+| 1 | Save safely, then make it fast | Frontend plan, Step 0 | Fix written and tested, not applied | Load test passes: home page for 40 people 1.1 s, 100 people logging in at once 6.0 s for the slowest, worst wait during 30 logins 41 ms. The tests of simultaneous saves pass |
 | 2 | Deadlines that work in every time zone | Done | Done | Holds: the backend and browser tests with other time zones pass |
 | 3 | Safe packages and a working release build | Frontend plan, Step 0 | Updates tested, not applied | `npm audit`: 0 known problems. Release build passes, main script 143.9 kB gzipped (limit 150). Python packages match their pins, and `pip-audit`, run in a temporary environment on 25 December, knows no problem of the 44 |
 | 4 | Nurses hand over a whole ward, sickest first | Phase 2 | Not started | Done. A nurse handed over 20 patients in the browser, by script, with one override, one return and one patient added late. The order holds, and the page takes the same number of queries for 5 patients as for 20. Repaired after a review: who counts as done, the order of "next patient", at most 60 patients, and what each person may see. No nurse has used it |

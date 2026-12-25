@@ -7,7 +7,7 @@ import { Layout } from '../components/common/Layout'
 import { Modal } from '../components/common/Modal'
 import { PageHeading } from '../components/common/PageHeading'
 import { LockedRow } from '../components/handoffs/HandoffRow'
-import { AddPatients, EndShift, TakeOut } from '../components/shifts/ShiftDialogs'
+import { AddPatients, CHECK_FIRST, EndShift, TakeOut } from '../components/shifts/ShiftDialogs'
 import { ShiftHeadings, ShiftPatientRow } from '../components/shifts/ShiftPatientRow'
 import { useAuth } from '../hooks/useAuth'
 import { useNow } from '../hooks/useNow'
@@ -92,11 +92,21 @@ const Shift: React.FC<{ id: string }> = ({ id }) => {
               </Button>
             )}
             {mayEnd && (
-              <Button variant={next ? 'secondary' : 'primary'} onClick={() => setDialog('end')}>
+              <Button
+                variant={next ? 'secondary' : 'primary'}
+                disabled={locked.length > 0}
+                aria-describedby={locked.length > 0 ? 'end-check-first' : undefined}
+                onClick={() => setDialog('end')}
+              >
                 End the shift handover
               </Button>
             )}
           </div>
+        )}
+        {mayEnd && locked.length > 0 && (
+          <p id="end-check-first" className="text-muted">
+            {CHECK_FIRST}
+          </p>
         )}
 
         {locked.length > 0 && (

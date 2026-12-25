@@ -1,5 +1,5 @@
 // Adding a patient late, taking a draft out, and ending a shift handover.
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { errorCode, errorMessage, isVersionConflict, namedIds } from '../../api/errors'
 import { useBlockClose } from '../../hooks/useBlockClose'
@@ -12,6 +12,8 @@ import { Button } from '../common/Button'
 import { ErrorMessage } from '../common/ErrorMessage'
 import { Field } from '../common/Field'
 import { PatientPicker } from './PatientPicker'
+
+export const CHECK_FIRST = 'Finish your open check before ending the shift handover.'
 
 const CHANGED =
   'The shift handover changed. It has been reloaded: check it, then try again.'
@@ -136,6 +138,14 @@ export const EndShift: React.FC<Props> = ({ session, reload, onClose }) => {
   const [left, setLeft] = useState<ReturnType<typeof leftToDo>>([])
   const { write, busy, error } = useWrite(reload, onClose)
   const data = fresh.data
+  const checking = !!data?.locked.length
+  // Above the list, and brought into view: the button that was pressed is below it.
+  const refusal = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!left.length) return
+    refusal.current?.focus({ preventScroll: true })
+    refusal.current?.scrollIntoView({ block: 'nearest' })
+  }, [left])
 
   const refused = async (failure: unknown) => {
     await fresh.reload()
@@ -152,6 +162,26 @@ export const EndShift: React.FC<Props> = ({ session, reload, onClose }) => {
 
   return (
     <div className="space-y-4">
+      {left.length > 0 && (
+        <div ref={refusal} tabIndex={-1} role="alert" className="space-y-1">
+          <p className="font-semibold">
+            The shift handover cannot end yet. {leftText(left.length)}
+          </p>
+          <ul>
+            {left.map((entry) => (
+              <li key={entry.id} className="break-words">
+                {entry.name}: {entry.need}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <ErrorMessage message={error} />
+      {checking && (
+        <p id="end-dialog-check-first" className="font-semibold">
+          {CHECK_FIRST}
+        </p>
+      )}
       <ErrorMessage message={fresh.error} />
       {!data && !fresh.error && <p className="text-muted">Loading...</p>}
       {data && (
@@ -172,22 +202,13 @@ export const EndShift: React.FC<Props> = ({ session, reload, onClose }) => {
           </ul>
         </>
       )}
-      {left.length > 0 && (
-        <div role="alert" className="space-y-1">
-          <p className="font-semibold">
-            The shift handover cannot end yet. {leftText(left.length)}
-          </p>
-          <ul>
-            {left.map((entry) => (
-              <li key={entry.id} className="break-words">
-                {entry.name}: {entry.need}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <ErrorMessage message={error} />
-      <Button className="w-full" isLoading={busy} disabled={!data} onClick={end}>
+      <Button
+        className="w-full"
+        isLoading={busy}
+        disabled={!data || checking}
+        aria-describedby={checking ? 'end-dialog-check-first' : undefined}
+        onClick={end}
+      >
         End the shift handover
       </Button>
     </div>

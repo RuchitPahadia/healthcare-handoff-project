@@ -388,3 +388,26 @@ test('a lost reply to the start leads to the shift handover that was made', asyn
   await page.getByRole('link', { name: 'another open shift handover' }).click()
   await expect(page.getByRole('region', { name: 'Patients' })).toContainText('Lost Reply Patient')
 })
+
+test('a refused end is in view, and an open check comes before ending', async ({
+  page,
+  context,
+}) => {
+  const { id, items } = await handover('END', numbered('End Patient', 20))
+  for (const { id: handoff } of items) await writeAndSend(app, 'nurse', handoff)
+  await app.signIn(context, 'nurse2')
+  await page.goto(`${app.url}/shifts/${id}`)
+  const dialog = await end(page)
+  const refusal = dialog.getByRole('alert')
+  await expect(refusal).toContainText('20 patients are left.')
+  await expect(refusal.getByText('cannot end yet')).toBeInViewport()
+  await expect(refusal).toBeFocused()
+  const list = dialog.getByText('Who is responsible for each patient now')
+  expect((await refusal.boundingBox())!.y).toBeLessThan((await list.boundingBox())!.y)
+
+  await app.api('nurse2', 'POST', `/handoffs/${items[0].id}/checks`, { timezone: 'Asia/Kolkata' })
+  await page.goto(`${app.url}/shifts/${id}`)
+  await expect(page.getByRole('button', { name: 'End the shift handover' })).toBeDisabled()
+  await expect(page.getByText('Finish your open check before ending')).toBeVisible()
+  closeChecks(app)
+})

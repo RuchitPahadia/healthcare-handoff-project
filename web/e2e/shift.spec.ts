@@ -103,8 +103,9 @@ async function checkAndAcceptHere(page: Page) {
   await passCheck(app, page)
   await page.getByRole('link', { name: 'Go to the handoff to accept' }).click()
   await page.getByRole('button', { name: 'Accept handoff' }).click()
+  // Said only once it is accepted: the sender's half reads "Responsible now" before.
   await expect(page.getByRole('region', { name: 'Who is responsible' })).toContainText(
-    'Responsible now',
+    'Handed over',
   )
 }
 

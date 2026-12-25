@@ -92,39 +92,40 @@ That first test showed one rule, about tasks due after the follow-up date, warni
 
 ### 2. Do simultaneous requests, crashes or odd sequences of actions break the handover rules?
 
-| Test | Original code | Our app on 24 December |
+| Test | Original code | **Our app** |
 |---|---|---|
-| Accept twice at once: both succeed | 175 of 200 | **0 of 200** |
-| Accept while someone escalates: escalation lost | 186 of 200 | **0 of 200** |
+| Accept twice at once: both succeed | 184 of 200 | **0 of 200** |
+| Accept while someone escalates: escalation lost | 189 of 200 | **0 of 200** |
 | Complete while someone adds a task: closed with open work | 200 of 200 | **0 of 200** |
 | Two decisions on one task at once: wrong result | no such feature | **0 of 200** |
-| Crash between two writes during accept: half-saved record | 9 of 12 points | **0 of 8 points** |
+| Crash between two writes during accept: half-saved record | 9 of 12 points | **0 of 9 points** |
 
 - We also searched every state the rules can reach with four users and up to two tasks, treating equivalent states as one: 986,880 states, and no broken rule. With three tasks the search ran out of time.
 - A similar search through the real API showed that the original code could close a handoff with open work, or reopen a closed one. In our app it found nothing, but it **stopped at its time limit**, so that is not proof.
-- All of this ran on SQLite on one laptop, on commit 89e0401. Since then the app handles requests in threads instead of one after the other, and it got wards, shift handover, questions to the sender and typed answers. The rules of who is responsible (`app/domain/custody.py`) are the same.
+- All of this ran on SQLite on one laptop. The table is from 26 December, on the present code. An earlier run on 24 December, when the app still handled requests one after the other, gave the same zeros. Both searches ran that day, at commit 89e0401. Since then the app got wards, shift handover, questions to the sender and typed answers. The rules of who is responsible (`app/domain/custody.py`) are the same.
 
 ### 3. What does the receiver check do?
 
 - **It surfaces only some of what was missed.** Take a handoff of 10 facts for an unstable patient, and a receiver who misses each fact with a chance of 20% and guesses an option right one time in four. Without a check, 2.0 missed facts go unnoticed on average; with our 4 questions, 1.3, if every correction it shows is taken in. (It was 1.4 when all four questions had options.)
 - **A plain read-back can do better.** In the same setting, a receiver who must go through all 10 points, but ticks one in four of the missed ones unread, is left with 0.5.
-- **It can still be passed without opening the handoff.** Until 25 December every question had four options. Now at least two answers must be typed whenever two facts allow it: a name, a dose, or a date and time. We had aimed for the best attacker to pass fewer than 1% of single checks. **That target was missed everywhere.** Simulated, 2,000 handoffs per row, the first check on each:
+- **It can still be passed without opening the handoff.** We had aimed for the best attacker who never opens it to pass fewer than 1% of single checks. **That target was missed everywhere.** Two changes made it harder: since 25 December at least two answers must be typed whenever two facts allow it (a name, a dose, or a date and time), and the lists hide the summary, the priority and the tasks until the handoff is opened. Simulated, 2,000 handoffs per row, the first check on each:
 
-| Handoff | Patient | Best attacker, four options | Best attacker, typed answers | Best that has not read the lists, typed answers |
+| Handoff | Patient | Four options | Typed answers, old lists | **Typed answers, present lists** |
 |---|---|---|---|---|
-| Typical | Stable | 97.6% | **57.3%** | 12.2% |
-| Typical | Watcher | 96.2% | **53.5%** | 7.4% |
-| Typical | Unstable | 94.1% | **49.4%** | 4.3% |
-| Only one fact | Stable | 98.9% | **48.4%** | 0.7% |
-| Only one fact | Watcher | 98.7% | **48.4%** | 0.7% |
-| Only one fact | Unstable | 99.1% | **48.4%** | 0.7% |
+| Typical | Stable | 97.6% | 68.2% | **17.5%** [15.9, 19.2] |
+| Typical | Watcher | 96.2% | 63.2% | **12.7%** [11.3, 14.2] |
+| Typical | Unstable | 94.1% | 60.6% | **11.6%** [10.2, 13.0] |
+| Only one fact | Stable | 98.9% | 54.2% | **13.0%** [11.5, 14.5] |
+| Only one fact | Watcher | 98.7% | 54.2% | **13.0%** [11.5, 14.5] |
+| Only one fact | Unstable | 99.1% | 54.2% | **13.0%** [11.5, 14.5] |
 
-- **The best attacker reads the lists, not the handoff.** In these runs the lists showed the summary, the deadline and the offered tasks before the handoff was opened. Since 25 December they show only patient, sender, severity and deadline. In our made-up cases the summary often gives the medicine away, so this attacker is stronger here than on real handoffs; by how much is not known. A search for better attacks after these results found one that passes 66 to 72% of typical handoffs, also from the lists ([exploratory](experiments/results/further.md)).
-- **Over all attempts the best attacker nearly always gets through.** Each failed check shows the lines it asked about. Within three failed checks and two free restarts it passed at least 99% of the time, before and after ([all attempts](experiments/results/typed_final.md)).
+- **Each figure is the best attack that we know, not an upper limit.** The last two columns include stronger attackers that we built after the first registered run; without them the middle column was 57.3, 53.5 and 49.4% for typical handoffs and 48.4% for one fact ([that run](experiments/results/typed_final.md), [this one](experiments/results/unopened.md)). The stronger ones were not tried on the four options.
+- **Opening it without reading it is enough to get the lists back.** Whoever opens the page once and closes it sees the summary in the lists again, as in the middle column. In our made-up cases the summary often gives the medicine away, so that attack is stronger here than on real handoffs; by how much is not known.
+- **Over all attempts the best attacker still nearly always gets through.** Each failed check shows the lines it asked about. Within three failed checks and two free restarts it passed 92 to 95% of typical handoffs with the present lists (99 to 100% with the old ones), and all 500 of each kind with one fact.
 - **One more question on short handoffs did not help.** Handoffs with fewer than two medicines or allergies now get one, as planned for a missed target. On handoffs with one fact the best attacker passed exactly as often, on typical ones nearly so.
 - **For typed answers the three rows with one fact are one result, not three.** They are the same handoffs with another severity.
 
-**The price is paid by honest readers.** This is how often somebody who misses 1 fact in 10 fails the first check. We assume that they misspell 1 name in 10; we have no data on that.
+**The price of typed answers is paid by honest readers.** This is how often somebody who misses 1 fact in 10 fails the first check. We assume that they misspell 1 name in 10; we have no data on that.
 
 | Handoff | Patient | Four options | Typed answers |
 |---|---|---|---|
@@ -137,7 +138,7 @@ That first test showed one rule, about tasks due after the follow-up date, warni
 
 Part of the difference is that a typed answer cannot be guessed. The rest is right answers that get refused, and the extra question.
 
-**How typed answers are marked.** On 321 hand-written answers that could be asked for, the rules refused 36 of 185 right ones and accepted 0 of 136 wrong ones. Of 82 misspelled names 34 were refused: 2 of 49 with one slip, and 32 of 33 with two. One wrong letter is allowed in names of six letters or more. The rules were corrected twice, once more than we had planned ([amendment 3](docs/EVALUATION.md)): before the first correction they refused [38 of 184](experiments/results/marking_first.md). A few wrong names still pass ([known issues](docs/KNOWN_ISSUES.md)).
+**How typed answers are marked.** On 321 hand-written answers that could be asked for, the rules refused 36 of 185 right ones and accepted 0 of 136 wrong ones. Of 82 misspelled names 34 were refused: 2 of 49 with one slip, and 32 of 33 with two. One wrong letter is allowed in names of six letters or more. On 195 answers that an auditor wrote before reading the rules, they refused 7 of 87 right ones and accepted 5 of 108 wrong ones, all five of them times: three are within the half hour that we allow, and two fall in an hour that a clock change skips ([the list](experiments/results/blind_audit.md)). The rules were corrected four times, three times more than we had planned (amendments 2, 3, 6 and 7 of [the protocol](docs/EVALUATION.md)): before the first correction they refused [38 of 184](experiments/results/marking_first.md). A few wrong names still pass ([known issues](docs/KNOWN_ISSUES.md)).
 
 The one-fact rows are a stress test written straight to the database. For watcher and unstable patients the gate would refuse such a handoff, because it has no contingency plan.
 
@@ -164,7 +165,7 @@ Hardly. This is our first test on cases that did not come from our own generator
 
 - **No people have used it.** Every number comes from synthetic cases and simulated receivers. Nothing here shows that clinicians understand more or that patients are safer. [docs/PILOT_STUDY.md](docs/PILOT_STUDY.md) describes a first small study.
 - **A simpler design may do as well or better.** An app that makes the receiver say back or tick every point covers all facts; our check asks 2 to 5 questions. If people ignore a correction equally often in both designs, our own model says read-back never leaves more missed facts than our check. What ours adds is that the handoff is hidden and a miss cannot be ticked away.
-- **It can be gamed.** Someone who never opens the handoff passes about half of first checks from what the lists show, and nearly always within the attempts allowed ([Results 3](#3-what-does-the-receiver-check-do)). So a passed check does not prove that the handoff was read. Another browser or device opened beforehand, a screenshot or a colleague also defeats the hiding.
+- **It can be gamed.** In our simulation, someone who never opens the handoff passes 12 to 18% of first checks, and nearly always gets through within the attempts allowed ([Results 3](#3-what-does-the-receiver-check-do)). Someone who opens it and does not read it does better. So a passed check does not prove that the handoff was read. Another browser or device opened beforehand, a screenshot or a colleague also defeats the hiding.
 - **How long a check takes a person is not known.** We aim for a median under 30 seconds. The app shows the times, but nobody has used it yet.
 - **A right answer shows recall of a fact, not understanding.**
 - **The gate warns too often.** It warns about 220 of 600 clean handoffs; we aimed for fewer than 60. Its drug and allergy matching is illustrative, not a clinical reference.
@@ -199,7 +200,10 @@ The browser tests need Node 22.13 or newer. They start the app on a database of 
 | [DESIGN.md](DESIGN.md) | Colours, type, words and layout of the web app |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Confirmed problems that are not fixed yet |
 | [docs/DPDP_MAPPING.md](docs/DPDP_MAPPING.md) | India's data protection rules (DPDP Rules 2025, 3 to 16) against the code |
-| [docs/PILOT_STUDY.md](docs/PILOT_STUDY.md) | A small study to run next |
+| [docs/PILOT_STUDY.md](docs/PILOT_STUDY.md), [docs/STUDY_MODE.md](docs/STUDY_MODE.md) | A small study to run next, and the app's mode for it. Nobody has taken part yet |
+| [docs/DEMO.md](docs/DEMO.md) | A five-minute demo, step by step |
+| [docs/FINAL_REPORT.md](docs/FINAL_REPORT.md) | One page: what was planned, done and not done |
+| [audit/FINDINGS.md](audit/FINDINGS.md) | What the final audit found, and what was done about it |
 
 ## Credit and licence
 

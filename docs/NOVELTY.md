@@ -1,6 +1,6 @@
 # What is new here, and what is not
 
-Searches ran to 25 December 2026. The last one, made to prove the claim wrong, found nothing that required a narrower claim. Four patents that matched its query words could not be opened (CN110838363A, CN120634179A, CN110458395A, CN114694808A). Sources and search limits are in `docs/RESEARCH.md`.
+Searches ran to 25 December 2026. The last two, made to prove the claim wrong, found nothing that required a narrower claim. Four patents that matched its query words could not be opened (CN110838363A, CN120634179A, CN110458395A, CN114694808A). Sources and search limits are in `docs/RESEARCH.md`.
 
 ## Claim, in one sentence
 
@@ -9,7 +9,7 @@ We found no prior clinical handoff system in which the receiver cannot accept in
 What the code does, to be said with the claim:
 - The check passes only if **every first answer is right**. It asks 2 to 5 questions, so a receiver can have missed a fact that was not asked, and still accept. (Until 24 December 2026 one of four answers could be wrong.)
 - After 3 failed checks on the same content no new one starts.
-- **It can be passed without reading.** We had aimed for the best simulated attacker who never opens the handoff to pass under 1% of single checks. That target was missed everywhere: with typed answers and the lists as they were, 48 to 57% (README, Results 3).
+- **It can be passed without reading.** We had aimed for the best simulated attacker who never opens the handoff to pass under 1% of single checks. That target was missed everywhere: it passes 12 to 18% with the present lists, and 54 to 68% if it can read the summary there (README, Results 3).
 - Two other paths do not need a passed check: an **audited emergency override** by the receiver, with a typed reason, and an **admin reassignment**, which moves responsibility and that person's open tasks.
 
 ## The decision
@@ -39,6 +39,7 @@ Three independent sceptics were asked to show that the idea is not new. All thre
 | [Research proposal, Unjuno issue 6112](https://github.com/Unjuno/agent-interface/issues/6112), 2026 | The receiver restates critical fields; mismatches are resolved before responsibility starts, with deterministic checks and an emergency release | A proposal for AI-to-human takeover: not clinical, no participants |
 | [PKAT, Bates et al. 2014](https://pubmed.ncbi.nlm.nih.gov/24482325/), doi 10.1002/jhm.2147 | Questions about one patient, answered around 90 real ICU handoffs. The authors wrote that pairs "could use the PKAT as a final handoff safety check to confirm consensus before transfer of responsibility." | Suggested, not built. Measures agreement between people, with no answer key. |
 | [Beskow et al. 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5391302/) and [US5799282A](https://patents.google.com/patent/US5799282A/en), 1998 | Show supporting text after a wrong answer (Beskow: the matching consent section; the patent: a new explanation), then ask a different or differently worded question | Consent, not handoff. The patent does not quote the source line. |
+| [handoff-canary](https://github.com/sonozaki7/handoff-canary), December 2026 | Asks a receiving AI model questions with known answers before it trusts the memory another model hands over | Between AI models. No people, no patients, no responsibility. |
 | [US12325453B2](https://patents.google.com/patent/US12325453B2/en), 2025 | Its description discloses that a wrong multiple-choice answer can block handover | Car to driver. The claims cover a confusion gate, not the question. |
 
 Read on 25 December 2026: shift-handoff-kit, Handoff Quiz, the Sealed-Plan publication and the issue still lack what the table says. Typed answers, wards and a shift handover are not claimed as new.

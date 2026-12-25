@@ -1,6 +1,6 @@
 # Prior-art and evidence review
 
-Searches ran up to 25 December 2026. What was added on that day is noted in section 6. This is not a patent freedom-to-operate opinion. "We found no" means our searches did not find it. It does not mean it does not exist.
+Searches ran up to 25 December 2026. What was added on that day is noted in sections 6.5 and 6.6. This is not a patent freedom-to-operate opinion. "We found no" means our searches did not find it. It does not mean it does not exist.
 
 Terms used below:
 
@@ -392,6 +392,19 @@ The aim was to prove the claim wrong. Nothing we opened has all of it. These are
 - We read no vendor documentation behind a login (Epic, Oracle Health), and found no public page from them or the I-PASS Institute describing a receiver knowledge check. That does not show the products lack one.
 - We found no military, air traffic control, nuclear or aviation maintenance software that tests the incoming person. Those searches were single queries of mostly guidance and vendor pages.
 - No Scopus, CINAHL or Google Scholar.
+
+### 6.6 Search again and check of the references, evening of 25 December 2026
+
+Made by the final audit. **Nothing found needs a narrower claim.** 5 web searches and 16 GitHub queries; the READMEs of 31 repositories were searched for key words and 4 were read:
+
+| Project | What its README says | What we saw no sign of |
+|---|---|---|
+| [handoff-canary](https://github.com/sonozaki7/handoff-canary), sonozaki7, December 2026 | Before a receiving AI model trusts a memory that another model hands over, it is asked questions whose answers are known. Wrong answers: it reads the text instead. | People, patients and responsibility. It is the same idea, a known-answer check of the receiver, in another field. |
+| [carethread](https://github.com/ajegz/carethread), ajegz, September 2026 | A voice simulation of a clinical handoff with a readback and an acknowledgment by name | Questions with a right answer; a hidden handoff |
+| [HandoffGuard](https://github.com/bdevadiga121-source/HandoffGuard), bdevadiga121-source, November 2026 | Checks the note against the hospital's records before the receiver accepts, and shows which tasks were seen and accepted | A test of the receiver |
+| [not-my-patient-anymore](https://github.com/himanshu5trpth/not-my-patient-anymore), himanshu5trpth, December 2026 | "A handoff is complete when someone accepts it"; fixed rules refuse a draft when evidence is missing | A test of the receiver |
+
+**The references of this document were checked in the same evening.** All 131 links were opened, or looked up in PubMed, PMC, Crossref, DataCite or arXiv. Title, authors and year match for every one that has such a record. Two sites refuse programs (TigerConnect and the NRC): not verified. What 45 sources are said to state rests on their abstracts and agrees with them. The sentences quoted from PMC4049065, PMC13051328 and arXiv 2611.13022 stand there word for word. **Not checked again:** claims that rest on a full text behind a login, on the claims of patents, or on pages of vendors, and the quotation from doi 10.1136/amiajnl-2012-001351.
 
 ## Not verified
 

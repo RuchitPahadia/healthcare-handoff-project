@@ -7,13 +7,13 @@ For a new session: read this first, then `audit/FINDINGS.md`. The branch is `fin
 | Part | State |
 |---|---|
 | 0. Start | Done |
-| 1a. Lists hide the content until the handoff is opened | Done; the registered run is part 5 |
-| 1b. `docs/DEMO.md` | Done; walk through it again after part 3 |
+| 1a. Lists hide the content until the handoff is opened | Done; the registered run was made in part 5 |
+| 1b. `docs/DEMO.md` | Done; walked through again by script on the final code (`web/e2e/demo.spec.ts`) |
 | 2. Audit | Done: 59 findings, 2 critical, 7 high, 25 medium, 25 low |
 | 3. Fix | Done: both critical, all high, 21 of 25 medium. F-13, 14, 17 and 19 are left for the user |
 | 4. Second look | Done: 30 more findings, 6 of them high. All high and medium ones are fixed or corrected |
 | 5. Full test run | Done, all passed; the start from a new clone is noted in part 6 |
-| 6. Documents | Not started |
+| 6. Documents | Done |
 
 ## Part 0, 25 December 2026
 
@@ -37,7 +37,7 @@ For a new session: read this first, then `audit/FINDINGS.md`. The branch is `fin
 - Every finding in `audit/FINDINGS.md` was shown again by the main session, most with a script in `audit/repro/` (run with `python -m audit.repro.<name>`).
 - G, the browser: no fault. Measured on 26 pages, two sizes, two themes; whole flow of sender and receiver by keyboard alone; settings, shortcuts, printing, injected and very long text, signing out in another tab. Scripts in `audit/repro/browser/`.
 - F, the history: `docs/EVALUATION.md` was only ever added to, apart from one line of Amendment 1 that was corrected in the minute it was committed. Amendment 3 has the wrong time, as deviation 34 says; its commit is before the code.
-- References (part 6, begun early): every link of `docs/RESEARCH.md` was opened or looked up in PubMed, Crossref, arXiv or DataCite, and title, authors and year match. Two links refuse robots (403); the document says so for one. What each source is said to state is not checked yet.
+- References (part 6, begun early): every link of `docs/RESEARCH.md` was opened or looked up in PubMed, Crossref, arXiv or DataCite, and title, authors and year match. Two links refuse robots (403); the document says so for one.
 
 ## Part 3, 25 December 2026
 
@@ -57,6 +57,15 @@ For a new session: read this first, then `audit/FINDINGS.md`. The branch is `fin
 
 - The runs that amendments 6 and 7 list were made once, at `a6958cb` with a clean tree. Results: `experiments/DEVIATIONS.md`, 51 to 53, and `experiments/results/RESULTS.md`.
 - Tests on that code: 3,124 Python tests; 71 web unit tests, types and lint; build, main script 143.87 kB gzipped by Vite's count; 83 browser tests in two halves (35 and 48); load test passed (home page for 40 people 1.2 s, 100 people logging in at once 6.1 s for the slowest, worst wait during 30 logins 41 ms). None failed and none was skipped.
+
+## Part 6, 26 December 2026
+
+- **A new clone started by the README alone:** `git clone`, `uv venv`, `uv pip install`, `main.py --demo`. It answered about 18 seconds after the last command, with a new database of its own. Signing in with a demo button and opening the waiting handoff worked in Edge without an error in the console.
+- README: Results 2 and 3, the marking paragraph and the limits now have the figures of part 5. New pictures of all 26 pages in two sizes.
+- References: title, authors and year of all 131 links were compared with a register or the document where there is one. The 45 claims that rest on an abstract are supported by it. **Not checked line by line:** claims that rest on a full text, on the text of a patent or on a vendor's page.
+- Search again: 5 web searches and 16 GitHub queries. No narrower claim is needed (`docs/RESEARCH.md`, 6.6).
+- `docs/DPDP_MAPPING.md` has rows for Rules 3 to 16 now, checked against the official text of the Rules.
+- `docs/FINAL_REPORT.md` is new. The corrections of references in `docs/IMPROVEMENT_PLAN.md` concern the author's own report, which is not in this repository.
 
 ## Notes
 

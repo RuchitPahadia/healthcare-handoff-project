@@ -8,7 +8,7 @@ from app.models.patient import Patient
 
 from app.api.check_lock import ensure_not_locked, locked_entries, locked_stub
 from app.api.v1.search import MAX_SEARCH, patient_matches
-from app.api.v1.serializers import handoff_entries, handoff_response, patient_names
+from app.api.v1.serializers import entries_for, handoff_response, patient_names
 from app import policy
 from app.db.database import get_db
 from app.db.unit_of_work import unit_of_work
@@ -81,7 +81,7 @@ def create_handoff(
         # Again under the lock, before the new handoff itself gives sight of the patient.
         lock_row(db, Patient, patient.id)
         policy.require_may_hand_over(db, caller_now(db, current_user), patient.id)
-        policy.require_patient_not_locked(db, current_user.user_id, patient.id)
+        policy.require_patients_not_locked(db, current_user.user_id, [patient.id])
 
         handoff = service.create_handoff(
             patient_id=request.patient_id,
@@ -140,17 +140,12 @@ def list_handoffs(
     # a check started since the rows were read still hides its handoff
     hidden = {entry.id for entry in locked}
     shown = [h for h in rows if h.id not in hidden]
-    entries = handoff_entries(db, shown)
-    for handoff, entry in zip(shown, entries):
-        if not policy.is_participant(current_user, handoff):
-            # who only owns a task may not open it, and people write clinical text as a reason
-            entry.returned = entry.escalation = entry.override = None
 
     return HandoffList(
         total=total,
         limit=limit,
         offset=offset,
-        items=entries,
+        items=entries_for(db, current_user, shown),
         locked=locked,
     )
 

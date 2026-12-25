@@ -7,7 +7,9 @@ from typing import List
 
 from sqlalchemy.orm import Session
 
+from app import policy
 from app.auth.schemas import UserResponse
+from app.dependencies import CurrentUser
 from app.domain import custody
 from app.models.audit_log import AuditActionEnum, AuditLog
 from app.models.escalation_event import EscalationEvent
@@ -211,6 +213,16 @@ def handoff_entries(db: Session, handoffs: List[Handoff]) -> List[HandoffEntry]:
         )
         for h in handoffs
     ]
+
+
+def entries_for(db: Session, user: CurrentUser, handoffs: List[Handoff]) -> List[HandoffEntry]:
+    """The entries as this reader may see them."""
+    entries = handoff_entries(db, handoffs)
+    for handoff, entry in zip(handoffs, entries):
+        if not policy.is_participant(user, handoff):
+            # who only owns a task may not open it, and people write clinical text as a reason
+            entry.returned = entry.escalation = entry.override = None
+    return entries
 
 
 def handoff_response(db: Session, handoff: Handoff) -> HandoffResponse:

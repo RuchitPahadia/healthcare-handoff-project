@@ -194,13 +194,13 @@ class VersionConflict(BaseAPIException):
 
 
 class InvalidReceiver(BaseAPIException):
-    """422: this user cannot take over a handoff."""
+    """422: this user cannot take over a handoff. A shift handover answers 400."""
 
-    def __init__(self, message: str):
+    def __init__(self, message: str, status_code: int = status.HTTP_422_UNPROCESSABLE_ENTITY):
         super().__init__(
             error_code="INVALID_RECEIVER",
             detail=message,
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status_code,
         )
 
 
@@ -295,6 +295,52 @@ class OwnsOpenWork(BaseAPIException):
             detail="Reassign this user's open tasks and handoffs first.",
             status_code=status.HTTP_409_CONFLICT,
             extra={"item_ids": item_ids, "responsible": responsible},
+        )
+
+
+class AlreadyInSession(BaseAPIException):
+    """409: the sender is handing these patients over in an open shift handover."""
+
+    def __init__(self, patient_ids: list):
+        super().__init__(
+            error_code="ALREADY_IN_SESSION",
+            detail="You are already handing over some of these patients.",
+            status_code=status.HTTP_409_CONFLICT,
+            extra={"patient_ids": patient_ids},
+        )
+
+
+class HandoffInSession(BaseAPIException):
+    """409: a shift handover is between two people."""
+
+    def __init__(self):
+        super().__init__(
+            error_code="HANDOFF_IN_SESSION",
+            detail="Take the patient out of the shift handover before you change the receiver.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
+class SessionNotFinished(BaseAPIException):
+    """409: a shift handover ends when every patient is accepted, overridden or returned."""
+
+    def __init__(self, handoff_ids: list):
+        super().__init__(
+            error_code="SESSION_NOT_FINISHED",
+            detail="Some patients are not handed over or returned yet.",
+            status_code=status.HTTP_409_CONFLICT,
+            extra={"handoff_ids": handoff_ids},
+        )
+
+
+class SessionEnded(BaseAPIException):
+    """409: an ended shift handover does not change any more."""
+
+    def __init__(self):
+        super().__init__(
+            error_code="SESSION_ENDED",
+            detail="This shift handover has ended.",
+            status_code=status.HTTP_409_CONFLICT,
         )
 
 

@@ -102,9 +102,10 @@ class Seat:
         return now
 
 
-def seat(conditions: int):
-    engine = make_engine("sqlite:///:memory:", connect_args={"check_same_thread": False},
-                         poolclass=StaticPool)
+def seat(conditions: int, file=None):
+    """In memory, or in ``file`` as in a real study."""
+    engine = make_engine(f"sqlite:///{file.as_posix()}") if file else make_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     place.claim_database(engine, conditions)
     Base.metadata.create_all(engine)
     db = sessionmaker(autoflush=False, bind=engine)()

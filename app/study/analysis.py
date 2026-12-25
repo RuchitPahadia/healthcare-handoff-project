@@ -1,0 +1,386 @@
+"""The analysis that docs/STUDY_MODE.md fixed before any data existed.
+
+It reads the folder of an export after two people have filled in their sheets, and writes
+analysis.md and analysis.json. Everybody who gave consent is listed, counted or not.
+"""
+
+import csv
+import json
+from pathlib import Path
+from random import Random
+from statistics import fmean, median
+from typing import Callable, Dict, List, Optional, Tuple
+
+from app.study.assign import C, N, R
+from app.study.place import StudyRefused
+from app.study.records import ANSWERS, PARTICIPANTS, RATINGS, SHEETS, STEPS
+
+SEED = 20261228
+RESAMPLES = 10_000
+ENOUGH_PEOPLE = 24
+CONDITION_NAMES = {N: "read and accept", C: "receiver check", R: "say it back"}
+FACTS = {
+    "all": ("All facts", lambda a: True),
+    "asked": ("Asked facts", lambda a: a["asked"]),
+    "unasked": ("Unasked facts", lambda a: not a["asked"]),
+    "never_met": ("Unasked, and no question was about them", lambda a: not a["came_up"]),
+}
+BASES = {"record": "the patient record", "sent": "what was sent"}
+RULES = {"both": "both scorers say so", "either": "either scorer says so"}
+STOP_REASONS = {"": "", "NOT_GIVEN": "no reason given", "PARTICIPANT": "the participant's wish",
+                "TIME": "no time left", "TECHNICAL": "technical problem"}
+
+
+# ---------------------------------------------------------------- reading
+
+def _read(path: Path) -> List[dict]:
+    if not path.is_file():
+        raise StudyRefused(f"{path} is missing.")
+    text = path.read_text(encoding="utf-8-sig")
+    header = text.partition("\n")[0]
+    # a spreadsheet may save with semicolons, depending on the country
+    delimiter = ";" if header.count(";") > header.count(",") else ","
+    return list(csv.DictReader(text.splitlines(keepends=True), delimiter=delimiter))
+
+
+def _mark(value: Optional[str]) -> Optional[bool]:
+    return {"1": True, "0": False}.get((value or "").strip())
+
+
+def _sheet(path: Path, answers: List[dict]) -> Dict[str, Dict[str, bool]]:
+    """{answer id: {"record": right, "sent": right}} of one scorer; an empty answer is wrong."""
+    rows = {row["id"]: row for row in _read(path)}
+    wanted = {a["id"]: a for a in answers if a["answer"]}
+    if set(rows) != set(wanted):
+        raise StudyRefused(f"{path.name} does not hold the same answers as {ANSWERS}. Score the "
+                           "sheet that was exported with it, and keep every line.")
+    scores, unclear = {a["id"]: {"record": False, "sent": False} for a in answers}, []
+    for key, answer in wanted.items():
+        record, sent = (_mark(rows[key][f"right_by_{basis}"]) for basis in BASES)
+        if not answer["slip"] and sent is None and not rows[key]["right_by_sent"].strip():
+            sent = record  # the two right answers are the same, so one mark is enough
+        if record is None or sent is None or (not answer["slip"] and sent != record):
+            unclear.append(key)
+        scores[key] = {"record": record, "sent": sent}
+    if unclear:
+        raise StudyRefused(
+            f"{path.name}: {len(unclear)} lines are not scored with 0 or 1, or have two different "
+            f"marks although the two right answers are the same: {', '.join(unclear[:10])}")
+    return scores
+
+
+def _load(folder: Path) -> dict:
+    answers = _read(folder / ANSWERS)
+    for a in answers:
+        a.update({name: a[name] == "1" for name in ("asked", "came_up", "slip")})
+        a["answer"] = a["answer"].strip()
+    return {"participants": _read(folder / PARTICIPANTS), "steps": _read(folder / STEPS),
+            "ratings": _read(folder / RATINGS), "answers": answers,
+            "sheets": [_sheet(folder / name, answers) for name in SHEETS]}
+
+
+# ---------------------------------------------------------------- numbers
+
+def interval(values: List[float]) -> Optional[Tuple[float, float]]:
+    """95% bootstrap interval of the mean over people (percentiles). None for fewer than two."""
+    if len(values) < 2:
+        return None
+    rng = Random(SEED)  # afresh for each measure: none depends on which came before
+    means = sorted(fmean(rng.choices(values, k=len(values))) for _ in range(RESAMPLES))
+    cut = RESAMPLES // 40
+    return means[cut - 1], means[-cut]
+
+
+def agreement(pairs: List[Tuple[bool, bool]]) -> dict:
+    """Of two scorers: the share they agree on, and Cohen's kappa. Kappa is None where both
+    gave every answer the same mark, because chance alone would then agree as well."""
+    if not pairs:
+        return {"answers": 0, "agree": None, "kappa": None}
+    n = len(pairs)
+    agree = sum(a == b for a, b in pairs) / n
+    first, second = (sum(pair[i] for pair in pairs) / n for i in (0, 1))
+    chance = first * second + (1 - first) * (1 - second)
+    return {"answers": n, "agree": agree,
+            "kappa": None if chance == 1 else (agree - chance) / (1 - chance)}
+
+
+def _summary(by_person: Dict[str, Optional[float]]) -> dict:
+    """Mean and interval of the differences, and everybody's own."""
+    values = [v for v in by_person.values() if v is not None]
+    return {"people": len(values), "mean": fmean(values) if values else None,
+            "interval": interval(values), "by_person": by_person}
+
+
+# ---------------------------------------------------------------- the analysis
+
+def _people(data: dict) -> List[dict]:
+    """Everybody, with what they finished. Recall counts for who saved every recall page, and
+    time for who accepted every handoff: half a session would compare different cases."""
+    found = []
+    for row in data["participants"]:
+        number = row["participant"]
+        steps = [s for s in data["steps"] if s["participant"] == number]
+        done = {kind: (sum(bool(s["finished_s"]) for s in steps if s["kind"] == kind),
+                       sum(s["kind"] == kind for s in steps)) for kind in ("CASE", "RECALL")}
+        found.append({
+            "participant": number, "conditions": row["conditions"], "status": row["status"],
+            "reason": STOP_REASONS.get(row["stop_reason"], row["stop_reason"]),
+            "handoffs": done["CASE"], "recall_pages": done["RECALL"],
+            **{name: total > 0 and count == total for name, (count, total) in
+               (("time_counts", done["CASE"]), ("recall_counts", done["RECALL"]))}})
+    return found
+
+
+def _recall_differences(data, people, other: str) -> List[dict]:
+    """C minus ``other`` in points, for each rule, basis and group of facts."""
+    first, second = data["sheets"]
+    counted = [p["participant"] for p in people if p["recall_counts"]]
+    rows: Dict[Tuple[str, str], List[dict]] = {}
+    for a in data["answers"]:
+        rows.setdefault((a["participant"], a["condition"]), []).append(a)
+
+    def share(person: str, condition: str, wanted: Callable, right: Callable) -> Optional[float]:
+        marks = [right(a["id"]) for a in rows.get((person, condition), ()) if wanted(a)]
+        return 100 * sum(marks) / len(marks) if marks else None
+
+    results = []
+    for rule in RULES:
+        for basis in BASES:
+            join = all if rule == "both" else any
+
+            def right(key):
+                return join((first[key][basis], second[key][basis]))
+
+            for facts, (_, wanted) in FACTS.items():
+                shares = {p: {c: share(p, c, wanted, right) for c in (C, other)} for p in counted}
+                results.append({
+                    "minus": other, "rule": rule, "basis": basis, "facts": facts,
+                    "shares": shares,
+                    **_summary({p: None if None in s.values() else s[C] - s[other]
+                                for p, s in shares.items()})})
+    return results
+
+
+def _time_difference(data, people, other: str) -> dict:
+    """Mean seconds from opening to accepting with C, minus the same with ``other``."""
+    def seconds(person: str, condition: str) -> Optional[float]:
+        found = [float(s["seconds"]) for s in data["steps"]
+                 if (s["participant"], s["kind"], s["condition"]) == (person, "CASE", condition)]
+        return fmean(found) if found else None
+
+    shares = {p["participant"]: {c: seconds(p["participant"], c) for c in (C, other)}
+              for p in people if p["time_counts"]}
+    return {"minus": other, "shares": shares, **_summary(
+        {p: None if None in s.values() else s[C] - s[other] for p, s in shares.items()})}
+
+
+def _slips(data, people) -> List[dict]:
+    """For the one wrong fact of each case: was it recalled as recorded or as sent?"""
+    first, second = data["sheets"]
+    counted = {p["participant"] for p in people if p["recall_counts"]}
+    rows = []
+    for condition in CONDITION_NAMES:
+        slips = [a["id"] for a in data["answers"]
+                 if a["slip"] and a["condition"] == condition and a["participant"] in counted]
+        right = {basis: sum(first[k][basis] and second[k][basis] for k in slips) for basis in BASES}
+        if slips:
+            rows.append({"condition": condition, "answers": len(slips), **right})
+    return rows
+
+
+def _number(value: str) -> int:
+    return int(float(value or 0))
+
+
+def _checks(data) -> List[dict]:
+    """What happened in the checks of the scored handoffs, by everybody who accepted them."""
+    steps = [s for s in data["steps"]
+             if s["kind"] == "CASE" and s["condition"] == C and s["finished_s"]]
+    names = ("checks_answered", "first_missed", "checks_failed", "restarts", "override")
+    return [{"handoffs": len(steps), **{n: sum(_number(s[n]) for s in steps) for n in names}}]
+
+
+def _ratings(data) -> Dict[str, List[int]]:
+    return {name: sorted(int(r[name]) for r in data["ratings"] if r[name])
+            for name in ("demanding", "annoying", "would_use")}
+
+
+def compute(folder: Path) -> dict:
+    data = _load(folder)
+    people = _people(data)
+    others = [N, R] if any(p["conditions"] == "3" for p in people) else [N]
+    first, second = data["sheets"]
+    written = [a for a in data["answers"] if a["answer"]]
+    recall = [row for other in others for row in _recall_differences(data, people, other)]
+    counted = next(r["people"] for r in recall if r["facts"] == "all" and r["minus"] == N)
+    return {
+        "people_counted": counted,
+        "feasibility": counted < ENOUGH_PEOPLE,
+        "settings": {"resamples": RESAMPLES, "seed": SEED},
+        "agreement": {
+            "record": agreement([(first[a["id"]]["record"], second[a["id"]]["record"])
+                                 for a in written]),
+            # elsewhere the two right answers are one and the same
+            "sent": agreement([(first[a["id"]]["sent"], second[a["id"]]["sent"])
+                               for a in written if a["slip"]])},
+        "answers": {"all": len(data["answers"]), "empty": len(data["answers"]) - len(written)},
+        "people": people,
+        "recall": recall,
+        "time": [_time_difference(data, people, other) for other in others],
+        "slips": _slips(data, people),
+        "checks": _checks(data),
+        "ratings": _ratings(data),
+    }
+
+
+# ---------------------------------------------------------------- the report
+
+def _signed(value: Optional[float], digits: int = 1) -> str:
+    return "-" if value is None else f"{value:+.{digits}f}"
+
+
+def _share(value: Optional[float]) -> str:
+    return "-" if value is None else f"{value:.1f}"
+
+
+def _span(pair) -> str:
+    return "-" if pair is None else f"{pair[0]:+.1f} to {pair[1]:+.1f}"
+
+
+def _table(header: List[str], rows: List[list]) -> List[str]:
+    return ["| " + " | ".join(map(str, row)) + " |"
+            for row in (header, ["---"] * len(header), *rows)] + [""]
+
+
+def _reading(name: str, row: dict, unit: str) -> str:
+    """One sentence that says no more than the interval does."""
+    if row["interval"] is None:
+        return f"- {name}: too few people for an interval."
+    low, high = row["interval"]
+    where = ("The interval includes 0, so no difference was found." if low <= 0 <= high
+             else f"The whole interval is {'above' if low > 0 else 'below'} 0.")
+    return f"- {name}: {_signed(row['mean'])} {unit} ({_span(row['interval'])}). {where}"
+
+
+def _plot(by_person: Dict[str, Optional[float]]) -> List[str]:
+    """Everybody on a line from -100 to +100 points, five points to a character."""
+    lines = ["```", "person  -100                 0                 +100"]
+    for person, value in by_person.items():
+        cells = list("." * 41)
+        cells[20] = "|"
+        if value is not None:
+            cells[round(value / 5) + 20] = "o"
+        lines.append(f"{person:>6}  {''.join(cells)}")
+    return [*lines, "```", ""]
+
+
+def _find(result: dict, **wanted) -> dict:
+    return next(r for r in result["recall"] if all(r[k] == v for k, v in wanted.items()))
+
+
+def _recall_section(result: dict, other: str) -> List[str]:
+    rows = []
+    for basis in BASES:
+        for facts, (name, _) in FACTS.items():
+            both, either = (_find(result, minus=other, rule=rule, basis=basis, facts=facts)
+                            for rule in RULES)
+            rows.append([name, BASES[basis], both["people"], _signed(both["mean"]),
+                         _span(both["interval"]), _signed(either["mean"]),
+                         _span(either["interval"])])
+    main = {facts: _find(result, minus=other, rule="both", basis="record", facts=facts)
+            for facts in FACTS}
+    people = [[person, *(f"{_share(row['shares'][person][C])} - {_share(row['shares'][person][other])}"
+                         f" = {_signed(row['by_person'][person])}"
+                         for row in (main["all"], main["asked"], main["unasked"]))]
+              for person in main["all"]["by_person"]]
+    return [
+        f"## Recall: {CONDITION_NAMES[C]} minus {CONDITION_NAMES[other]}", "",
+        "Difference in the share of key facts recalled, in percentage points.", "",
+        *_table(["Facts", "Right by", "People", "Both scorers", "95% interval", "Either scorer",
+                 "95% interval"], rows),
+        *(_reading(FACTS[facts][0], main[facts], "points")
+          for facts in ("all", "asked", "unasked")),
+        "", "Every person, right by the patient record, both scorers "
+        f"({CONDITION_NAMES[C]} - {CONDITION_NAMES[other]} = difference):", "",
+        *_table(["Person", "All facts", "Asked facts", "Unasked facts"], people),
+        "All facts:", "", *_plot(main["all"]["by_person"])]
+
+
+def _time_section(row: dict) -> List[str]:
+    other = row["minus"]
+    return [
+        f"## Time from opening to accepting: {CONDITION_NAMES[C]} minus {CONDITION_NAMES[other]}",
+        "", _reading("Seconds per handoff", row, "seconds"), "",
+        *_table(["Person", CONDITION_NAMES[C], CONDITION_NAMES[other], "Difference"],
+                [[p, _share(s[C]), _share(s[other]), _signed(row["by_person"][p])]
+                 for p, s in row["shares"].items()])]
+
+
+def _agreement_line(name: str, found: dict) -> str:
+    if not found["answers"]:
+        return f"- {name}: no answers."
+    kappa = ("not defined, because both gave every answer the same mark"
+             if found["kappa"] is None else f"{found['kappa']:.2f}")
+    return (f"- {name}: {found['answers']} answers, the same mark on {100 * found['agree']:.1f}%, "
+            f"Cohen's kappa {kappa}.")
+
+
+def report(result: dict) -> str:
+    kind = "Feasibility study" if result["feasibility"] else "Study"
+    checks = result["checks"][0]
+    lines = [
+        f"# {kind}: recall of {result['people_counted']} people", "",
+        "Written by `python -m app.study analyse`. The rules were fixed in docs/STUDY_MODE.md "
+        "before any data existed. "
+        f"Intervals: bootstrap over people, {result['settings']['resamples']:,} resamples, seed "
+        f"{result['settings']['seed']}. There is no significance test.", "",
+        "## How far the two scorers agree", "",
+        _agreement_line("Right by the patient record", result["agreement"]["record"]),
+        _agreement_line("Right by what was sent (only the facts with a slip)",
+                        result["agreement"]["sent"]),
+        f"- {result['answers']['empty']} of {result['answers']['all']} answers were left empty. "
+        "They count as wrong and were not scored.", "",
+        "## Everybody who gave consent", "",
+        *_table(["Person", "Session", "Why it stopped", "Handoffs accepted", "Recall pages saved",
+                 "Counts for recall", "Counts for time"],
+                [[p["participant"], p["status"], p["reason"] or "-",
+                  "{} of {}".format(*p["handoffs"]), "{} of {}".format(*p["recall_pages"]),
+                  "yes" if p["recall_counts"] else "no", "yes" if p["time_counts"] else "no"]
+                 for p in result["people"]]),
+    ]
+    for time in result["time"]:
+        lines += _recall_section(result, time["minus"]) + _time_section(time)
+    lines += [
+        "## The slips", "",
+        "One key fact of each case was sent wrongly. Whoever gives it as it was sent learned what "
+        "the handoff said, not what is true.", "",
+        *_table(["Condition", "Answers", "As the record says", "As it was sent"],
+                [[CONDITION_NAMES[s["condition"]], s["answers"], s["record"], s["sent"]]
+                 for s in result["slips"]]),
+        "## The check", "",
+        *_table(["Handoffs with a check", "First answers", "Missed", "Checks failed", "Restarts",
+                 "Overrides"],
+                [[checks[k] for k in ("handoffs", "checks_answered", "first_missed",
+                                      "checks_failed", "restarts", "override")]]),
+        "Handoffs accepted with an override stay in every comparison above.", "",
+        "## Ratings, 1 to 7", "",
+        *_table(["Question", "Answers", "Median", "All"],
+                [[name, len(v), median(v) if v else "-", " ".join(map(str, v)) or "-"]
+                 for name, v in zip(("How demanding", "How annoying", "Would use it"),
+                                    result["ratings"].values())]),
+        "## What this cannot show", "",
+        "- It is about recall by students with invented cases. It does not show that clinicians "
+        "understand more or that patients are safer.",
+        "- If only the asked facts gain, the check teaches to its own test.",
+        "- An interval that includes 0 does not prove that there is no difference.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def analyse(folder: Path, out: Path) -> List[Path]:
+    result = compute(folder)
+    out.mkdir(parents=True, exist_ok=True)
+    files = [out / "analysis.md", out / "analysis.json"]
+    files[0].write_text(report(result), encoding="utf-8", newline="\n")
+    files[1].write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8", newline="\n")
+    return files

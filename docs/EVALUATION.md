@@ -362,3 +362,13 @@ The list of Amendment 6, once, on the final code. `unopened.py --keep` now also 
 - **New: the decimal comma.** "Digoxin 0,125 mg" accepted "digoxin 125 mg", and "Warfarin 1,5 mg" accepted "warfarin 15 mg". This is as old as Amendment 2. A comma now separates thousands only where it can ("5,000", "12,00,000"), and is a decimal point otherwise. So "0.125 mg" and "0,125 mg" are the same, and "heparin 5,000" is newly right for "Heparin 5000 units".
 
 The study's analysis also refuses a file without one of its columns and a cell that should be a number and is not.
+
+## Second addition to amendment 7
+
+26 December 2026, 03:00 IST. **The runs of the list above have been made** (commit a6958cb, results in 324c4e1) before a last reviewer read the code of the first addition. That code still accepted wrong strengths, so the marking changes a fifth time, and all runs that depend on it are made again. The first ones stay in git, and any difference is reported in `experiments/DEVIATIONS.md`.
+- **The leading point, corrected.** The first addition says "only after a space or a bracket". That is too narrow: "haloperidol 5 mg" was right for "Haloperidol:.5 mg", and "warfarin-.5 mg" for "Warfarin 5 mg". A point now begins a number unless a letter or a digit stands directly before it. "inj.10 mg" stays 10 mg.
+- **Normal saline.** Every part of normal saline is another strength, however it is written: "1/2-normal", "half-strength normal", "1/5 normal", "3/4 normal". A typed "normal saline" is wrong for each of them, and each of them is wrong for "Normal saline".
+- **"(with ...)"** is a combination only if the **first** thing the bracket lists is a medicine we know. "Clarithromycin (with caution with warfarin)" and "Aspirin (with food, not with ibuprofen)" are remarks again.
+- **A name without its one letter** is wrong with a slip as well: "influenza swaa" for "Influenza A swab".
+
+**What is run again:** `unopened`, `marking_audit`, `blind_audit`, `e1_audit`, `e3_audit` and `restart_audit`, with the same seeds and cells, once, after another review of this code. `races_audit` does not mark names and is not run again. **Expected:** no figure changes, because none of our made-up handoffs or listed answers holds such a name.

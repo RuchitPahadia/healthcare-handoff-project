@@ -80,12 +80,13 @@ def markdown(report: dict) -> str:
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--name", default="marking")
     args = parser.parse_args(argv)
     report = marking()
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "marking.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
-    (args.out / "marking.md").write_text(markdown(report), encoding="utf-8")
-    print(f"marking: {report['total']['cases']} cases -> {args.out / 'marking.json'}")
+    (args.out / f"{args.name}.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    (args.out / f"{args.name}.md").write_text(markdown(report), encoding="utf-8")
+    print(f"{args.name}: {report['total']['cases']} cases -> {args.out / args.name}.json")
 
 
 if __name__ == "__main__":

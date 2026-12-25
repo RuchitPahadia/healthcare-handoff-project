@@ -102,7 +102,7 @@ Handoff: `id, patient_id, patient_name, created_by, created_by_email, assigned_t
 
 Lists are newest first. A task owner who is not the sender or receiver sees the handoff in the list but cannot open it with `GET /handoffs/{id}`.
 
-An entry of `GET /handoffs` has every field of the handoff except its content: no `facts`, `allergy_status`, `medication_changes`, `pending_tests`, `additional_notes` or `acknowledged_warnings`. Those come from `GET /handoffs/{id}` alone.
+An entry of `GET /handoffs` has every field of the handoff except its content: no `facts`, `allergy_status`, `medication_changes`, `pending_tests`, `additional_notes` or `acknowledged_warnings`. Those come from `GET /handoffs/{id}` alone. For somebody who only owns a task there, `returned`, `escalation` and `override` are null too, because their reasons can hold clinical text.
 
 Item: `id, handoff_id, title, description, item_type, assigned_to, assigned_to_email, due_date, status, version, created_at, updated_at, completed_at`.
 An item moves freely between the three statuses while its handoff is not COMPLETED; reopening clears `completed_at`, and a later completion sets a new time. Sending COMPLETED to an already completed item keeps the original time. An unknown status is 422.

@@ -15,7 +15,7 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 - **Time zones.** The page uses the browser's time zone data and the check uses the server's. In a few zones the two can differ if the browser's data is old, so someone who did read could be marked wrong on a time.
 - **A right name with two wrong letters is refused.** One is allowed, in names of 6 letters or more. On our hand-written list 36 of 185 right answers are refused, 32 of them for a second wrong letter (`experiments/results/marking.md`).
 - **A slip that lies between two medicines counts for the written one.** "Prednisolne" is one letter from prednisolone and one from prednisone. It is refused only if what was typed is itself another known name.
-- **Some wrong or right names are marked the wrong way.** Accepted, and should not be: "clorazepam", which is on none of our lists, for lorazepam or clonazepam, and "24 hour ECG" for "Repeat 12-lead ECG". Refused, and should not be: "vit K" for "phytomenadione (vitamin K)", "NaCl 0.9%", "venous gas" and "urine MC&S". Found after the one correction of the marking rules that amendment 2 allows, so they stay.
+- **Some wrong or right names are marked the wrong way.** Accepted, and should not be: a class for a drug in brackets that is on none of our lists, "clorazepam", which is on none of our lists, for lorazepam or clonazepam, and "24 hour ECG" for "Repeat 12-lead ECG". Refused, and should not be: "vit K" for "phytomenadione (vitamin K)", "NaCl 0.9%", "venous gas" and "urine MC&S". The marking rules were corrected twice already, and these came up as single cases, so they stay.
 - **A time in the hour that a clock change repeats counts for both readings.** The receiver's browser says which time zone applies, so somebody could pick a zone with a clock change near the deadline. In a simulation on 217 handoffs near such a change, each with one medicine and nothing else, this passed 4 instead of none.
 - **The number of questions shows how ill the patient is**, and so narrows down a guess at the deadline as far as the two go together.
 - **The lists of names, brands and classes are our own**, written from general knowledge. No clinician and no official list has checked them. OxyContin and OxyNorm count as one medicine, and so do morphine and morphine MR, although their doses are not interchangeable.
@@ -23,6 +23,7 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 - **Closing a check after its first question can bring that question back** if the handoff has no other medicine or allergy to start with. The receiver can look the answer up in between, twice without using an attempt.
 - **If the owner of a pending test is deactivated during a check**, a question about them can only be missed.
 - **After accepting, an answer to a question cannot send the handoff back to draft.** The sender and the new responsible person have to settle it themselves.
+- **An admin who takes a check can learn who owns a task in the hidden handoff** by trying to deactivate that person's account: the refusal says that they still own something. A wrong guess really deactivates the account, and both are recorded.
 - **The missed facts stay readable during a check.** They are counted by kind over every handoff you sent, also one of the checked patient, and name no handoff or person.
 - **A check that was closed early, or that a later change voided, has no time** in the history or the median.
 - **Another browser or device keeps showing a handoff opened before the check** until it is loaded again. Tabs of the same browser load again by themselves, except a draft that the receiver is writing about the same patient.
@@ -33,7 +34,7 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 - **The due date of a draft task can be changed but not removed.**
 - **Nothing escalates by itself.** The code for overdue handoffs exists but nothing schedules it. If that changes, it must skip tasks it has already escalated.
 - **Leaving a draft drops an entry that is not complete**, such as a medication without a drug name. A message says so afterwards; nothing asks before.
-- **Someone who only owns a task cannot open its handoff**, but the list shows them its row: severity, patient, summary, deadline, priority and people. The medicines, allergies and notes are not sent.
+- **Someone who only owns a task cannot open its handoff**, but the list shows them its row: severity, patient, summary, deadline, priority and people. The medicines, allergies, notes and reasons are not sent.
 - **Nobody can change a name.** Accounts from before names existed are called by the part of their address before the @.
 - **Two events in the same instant** are shown in the history in a fixed order, which may not be the order they happened in. The clock of Windows can be coarse.
 - **While a new filter or search loads,** the old rows are dimmed and cannot be used, but the page buttons and the total below them still belong to the old one.

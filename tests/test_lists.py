@@ -112,6 +112,33 @@ def test_a_list_does_not_send_what_the_check_asks(world):
             assert listed[0] == {name: alone[name] for name in listed[0]}
 
 
+def test_who_only_owns_a_task_gets_no_reason_in_the_list(world):
+    """People write clinical text there, and this person may not open the handoff."""
+    owner_id, owner = helpers.user(world.client, "owner@example.com", "nurse")
+    admin = helpers.user(world.client, "boss@example.com", "admin")[1]
+    item = world.add_item()
+    world.client.post(f"{world.url}/items/{item['id']}/reassign",
+                      json={"to": owner_id, "reason": "cover"}, headers=admin)
+    world.submit()
+
+    def listed(headers):
+        return get(world, "/handoffs", headers)["items"][0]
+
+    def act(action, headers, **body):
+        done = world.client.post(f"{world.url}/{action}", json=body, headers=headers)
+        assert done.status_code == 200, done.text
+
+    act("escalate", world.sender, reason="Canary rash after amoxicillin")
+    assert "Canary" in str(listed(world.receiver)) and "Canary" not in str(listed(owner))
+    act("accept", world.receiver, override=True, reason="Canary cannot wait")
+    assert "Canary" in str(world.handoff()) and "Canary" not in str(listed(owner))
+    act("escalate", world.sender, reason="Canary again")
+    act("resolve-escalation", world.sender, action_taken="Canary seen")
+    act("return", world.sender, reason="Canary dose is wrong")
+    assert "Canary" in str(listed(world.sender)) and "Canary" not in str(listed(owner))
+    assert listed(owner)["status"] == "DRAFT"
+
+
 def test_names_and_emails_are_filled_everywhere(world):
     item = world.add_item()
     listed = get(world, "/handoffs")["items"][0]

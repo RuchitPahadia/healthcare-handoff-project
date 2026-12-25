@@ -133,12 +133,18 @@ def list_handoffs(
     locked = locked_entries(db, current_user)
     # a check started since the rows were read still hides its handoff
     hidden = {entry.id for entry in locked}
+    shown = [h for h in rows if h.id not in hidden]
+    entries = handoff_entries(db, shown)
+    for handoff, entry in zip(shown, entries):
+        if not policy.is_participant(current_user, handoff):
+            # who only owns a task may not open it, and people write clinical text as a reason
+            entry.returned = entry.escalation = entry.override = None
 
     return HandoffList(
         total=total,
         limit=limit,
         offset=offset,
-        items=handoff_entries(db, [h for h in rows if h.id not in hidden]),
+        items=entries,
         locked=locked,
     )
 

@@ -15,11 +15,11 @@ Finish the ten improvements from my research report. Go phase by phase without w
 | 1 | Save safely, then make it fast | Frontend plan, Step 0 | Fix written and tested, not applied | Load test passes: home page for 40 people 1.4 s, worst wait during 30 logins 107 ms. The tests of simultaneous saves pass |
 | 2 | Deadlines that work in every time zone | Done | Done | Holds: the backend and browser tests with other time zones pass |
 | 3 | Safe packages and a working release build | Frontend plan, Step 0 | Updates tested, not applied | `npm audit`: 0 known problems. Release build passes, 131 kB. Python packages match their pins; their known problems are not verified (`pip-audit` is not installed) |
-| 4 | Nurses hand over a whole ward, sickest first | Phase 2 | Not started | Not started |
+| 4 | Nurses hand over a whole ward, sickest first | Phase 2 | Not started | Done. A nurse handed over 20 patients in the browser, by script, with one override, one return and one patient added late. The order holds, and the page takes the same number of queries for 5 patients as for 20. No nurse has used it |
 | 5 | Receiver check | Phase 1 | Working and measured, but too easy to pass unread | Done with typed answers, but **the target is missed**. The best attacker passes 57, 54 and 49% of single checks on typical handoffs (98, 96 and 94% before) and 48% with only one fact (99% before). The aim was under 1%. A careful reader fails the first try 27 to 38% of the time (14 to 25% before) |
 | 6 | "Ask the sender" and per-task acceptance | Phase 1 | Tasks done. Questions about the handoff not started | Done. The receiver can ask about the handoff or one line of it, the sender answers, and both see it. Hidden during a check. Tested in the browser |
 | 7 | Time budget and emergency override | Phase 1 | Override done. Times are stored but not shown | Done. Every finished check shows its time to the sender, and the median stands beside the missed facts. Whether the median stays under 30 seconds is not known: no person has used it |
-| 8 | Test on public handover records | Phase 3 | Our own benchmark is done. Outside test not started | Not started |
+| 8 | Test on public handover records | Phase 3 | Our own benchmark is done. Outside test not started | Done, with a poor result. The gate finds 8 of 26 planted errors and warns needlessly about 8 of 25 records. Set 3 is not in the archive, so the final figures come from half of set 1. Nothing is known about severity, allergies, doses and plans |
 | 9 | Small pilot | Phase 4 | Designed. No study mode yet | Not started: no study mode |
 | 10 | India's DPDP rules | Phase 5 | Not started | Not started |
 

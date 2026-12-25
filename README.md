@@ -18,6 +18,7 @@ How it works:
 4. A wrong answer shows the exact source line and then, where another can be built, a different question on the same fact. That follow-up teaches but does not count. Passing needs every first answer right. After three failed checks the receiver must return the handoff or use the override.
 5. Passing lets them accept. The emergency override is always there: it needs a reason, is recorded, and is shown to the sender.
 6. The receiver can ask the sender about the handoff, or about one line of it. This never blocks accepting. The sender sees open questions on the home page, and how long each finished check took.
+7. At the end of a shift a nurse can hand over up to 60 patients of their ward to one colleague, sickest first. Each patient still has their own handoff, check and acceptance: there is no "accept all". An admin puts people and patients into wards. Without a ward, a nurse can create nothing. This is for convenience and is not a new idea.
 
 Questions come from fixed rules, never from a language model, so an answer key cannot be made up.
 
@@ -137,6 +138,21 @@ Part of the difference is that a typed answer cannot be guessed. The rest is rig
 
 The one-fact rows are a stress test written straight to the database. For watcher and unstable patients the gate would refuse such a handoff, because it has no contingency plan.
 
+### 4. Does the gate work on records that somebody else wrote?
+
+Hardly. This is our first test on cases that did not come from our own generator: the [synthetic nursing handover records of CSIRO and NICTA](https://doi.org/10.4225/08/58d097ee92e95), spoken Australian handovers about invented patients, written down and labelled by people (Angel, Suominen, Zhou and Hanlen, 2014, CC BY-NC-ND 4.0; not part of this repository). Fixed rules turned the labels into our form. We wrote the rules on 50 records and measured on 51 others that nobody had opened. One known error went into 26 of those 51.
+
+| | Original 7 rules | **Gate the app uses now** |
+|---|---|---|
+| Planted errors found | 3 of 26 (11.5%) [4.0, 29.0] | **8 of 26 (30.8%)** [16.5, 50.0] |
+| Unaltered records with a needless warning | 17 of 25 (68.0%) [48.4, 82.8] | **8 of 25 (32.0%)** [17.2, 51.6] |
+
+- **What it cannot show.** These records have no severity and no plans for emergencies, and hardly any allergies or doses. So this says nothing about the rules for those fields.
+- **11 of the 26 errors are of kinds the gate has no rule for,** such as a task that only says "Follow up". We had expected rules for them and were wrong. The summary of another patient (6 errors) cannot be recognised by any fixed rule.
+- **Every one of the 51 unaltered records was stopped,** because nobody had said how ill the patient is or when to review them. Real handovers would need these added by hand.
+- **All 8 needless warnings are the same one:** a medicine stands in the free text. Our form has a place for medicines that change, but none for those a patient simply takes.
+- The archive describes a third set of records that it does not hold. We split the first set instead ([amendment 4](docs/EVALUATION.md)).
+
 `python -m experiments.run_all` measures the present code again (several hours on our laptop). Results of older code are kept as they were. The protocol was committed before any result: [docs/EVALUATION.md](docs/EVALUATION.md). Departures from it are in [experiments/DEVIATIONS.md](experiments/DEVIATIONS.md).
 
 ## Limitations
@@ -148,6 +164,8 @@ The one-fact rows are a stress test written straight to the database. For watche
 - **A right answer shows recall of a fact, not understanding.**
 - **The gate warns too often.** It warns about 220 of 600 clean handoffs; we aimed for fewer than 60. Its drug and allergy matching is illustrative, not a clinical reference.
 - Nothing escalates by itself: overdue handoffs are only escalated by a person.
+- **Whether a shift handover saves anybody time is not known.** No nurse has used it.
+- **It does not meet India's data protection rules.** [docs/DPDP_MAPPING.md](docs/DPDP_MAPPING.md) lists what is there and what is missing: encryption of the stored data, backups, records of who read what, and everything about breaches.
 - PostgreSQL and real clinical wording are **not verified**. Load was tested with up to 100 simulated people logging in at once, on SQLite and one laptop, not with real use.
 
 ## Tests
@@ -175,6 +193,7 @@ The browser tests need Node 22.13 or newer. They start the app on a database of 
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Choices made, with reasons |
 | [DESIGN.md](DESIGN.md) | Colours, type, words and layout of the web app |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Confirmed problems that are not fixed yet |
+| [docs/DPDP_MAPPING.md](docs/DPDP_MAPPING.md) | India's data protection rules 6, 7 and 8 against the code |
 | [docs/PILOT_STUDY.md](docs/PILOT_STUDY.md) | A small study to run next |
 
 ## Credit and licence

@@ -64,15 +64,15 @@ We read every logger call in `app/`, the logging set-up in `migrations/env.py` a
 
 - **Search words:** the search box sends patient names in the address. `keep_queries_out_of_logs` cuts everything after `?` in the web server's two loggers, and `tests/test_log_privacy.py` covers it (not run for this page). A proxy in front of the app would still log them.
 - **Logger calls:** none passes a patient's name on purpose. They record a handoff id, a warning about the secret key, start and stop, and the email of a demo **staff** account (`sign_in` in `app/auth/demo.py`).
-- **A crash is the open case:** `general_exception_handler` in `app/main.py` logs the exception's text and traceback. Database errors leave values out, but the text of another kind of error could carry input, a name included. The web server is likely to log the same error again. This comes from reading the code and was not tried.
+- **A crash:** closed on 25 December. The text of an error could carry what somebody typed, and both the app and the web server logged it. Now the log shows the kind of error, the file and the line, but not its text (`crash_without_text` in `app/log_privacy.py`). A test starts a real server, makes it crash with an invented name, and looks for the name in what it printed. The test failed before the change.
 - **Paths:** they carry record ids, which are random for records made in the app. Demo patients have ids built from their invented record number (`_patient` in `app/seed.py`).
 
 ## Gaps that are a few lines of code
 
-1. Log the kind of a crash and where it happened, without the exception's text, in both places that log it.
+1. *Closed:* the kind of a crash and where it happened are logged without the exception's text, in both places that log it.
 2. Write a server log line, without the email, for a failed or refused sign-in (`login` in `app/auth/routes.py`). Putting sign-ins in the audit log is more work: it needs a new audit action, its own transaction and perhaps a migration.
 3. Let `main.py` take a TLS certificate and key and pass them to the web server.
 4. Make the audit repository refuse updates and deletes.
-5. Write the server's log to a file, but only after gap 1, or a crash text with patient data is kept on disk.
+5. Write the server's log to a file, and say how long it is kept.
 
 Reading records, review of the audit log, encryption at rest, backups with a tested restore, erasure and breach handling are more than a few lines. None is claimed.

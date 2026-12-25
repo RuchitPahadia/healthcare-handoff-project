@@ -1,6 +1,6 @@
 # Prior-art and evidence review
 
-Searches ran up to 24 December 2026. This is not a patent freedom-to-operate opinion. "We found no" means our searches did not find it. It does not mean it does not exist.
+Searches ran up to 24 December 2026, with the additions of 25 December noted in section 6. This is not a patent freedom-to-operate opinion. "We found no" means our searches did not find it. It does not mean it does not exist.
 
 Terms used below:
 
@@ -105,6 +105,11 @@ Terms used below:
 | [Implementing online medication reconciliation at a large academic medical center](https://pubmed.ncbi.nlm.nih.gov/18792654/), Bails et al., 2008, doi 10.1016/s1553-7250(08)34063-x | Orders are blocked until reconciliation is done. | A hard stop at a care transition. | Checks completion only. | Abstract |
 | [Clinical Shift-Handover System](https://github.com/Gurucharan-V/handover-system), Gurucharan-V, 2026 | Synthetic-data prototype with explicit acceptance, escalation and audit log. | Close to idea B. | Acceptance per patient, not per task. | README |
 | [How to Write a Handoff in EPIC and End the Day (local resident guide)](https://adityasood.me/work/resources/EPIC%20Workflows/06%20How%20to%20Do%20a%20Handoff%20and%20Sign%20Out%20in%20EPIC.pdf), residency chiefs, 2026 | One site's sign-out steps. | The receiver assigns themselves as contact. | No check shown. Not Epic documentation. | Full text |
+| [Patient handoffs: Delivering content efficiently and effectively is not enough](https://pubmed.ncbi.nlm.nih.gov/23135334/), Berger, Sten, Stockwell, 2012, doi 10.3233/jrs-2012-0573 | Describes early pilots of a structured handoff tool for the receiver ("I-5"), so that the oncoming clinician makes sure they heard the relevant information. Clinicians reported better handoffs. No numbers in the abstract. | Argues that the receiver has a duty of their own, with a tool for it. Earlier than our idea. | The abstract does not say what the tool asks, or whether it holds back the transfer. Full text not read. | Abstract |
+| [Assuring Sustainable Gains in Interdisciplinary Performance Improvement: Creating a Shared Mental Model During Operating Room to Cardiac ICU Handoff](https://pubmed.ncbi.nlm.nih.gov/28654551/), Riley et al., 2017, doi 10.1097/pcc.0000000000001231 | Four-year follow-up of a theatre to paediatric cardiac ICU handoff process whose "I-5" mnemonic validates and verifies a shared mental model. Discussion of all information elements rose from 85% at 8 weeks to 94% at 4 years. | Verification of understanding built into a handoff. | The abstract describes no software and no block. Audits measure what was discussed. | Abstract |
+| [Implementing receiver-driven handoffs to the emergency department to reduce miscommunication](https://pubmed.ncbi.nlm.nih.gov/32299957/), Huth et al., 2021, doi 10.1136/bmjqs-2019-010540 | Template, receiver training, campaign and feedback for clinic to emergency department calls, 162 handoffs. Synthesis rose from 2% to 73%. Miscommunications fell from 48% to 26% (the abstract's "relative reduction" figure does not match these, so we do not quote it). Some authors hold equity in the I-PASS Institute. | The receiver leads the handoff. | No gate or hidden questions in the abstract. A before and after study. | Abstract |
+| [Obstetric shift-to-shift handover in Kerala, India: A cross-sectional mixed method study](https://doi.org/10.1371/journal.pone.0268239), Pilcher et al., 2022, doi 10.1371/journal.pone.0268239 | Observed nurses hand over 258 patients at three Kerala hospitals in 2015. A median of 6 of 25 information items was included. Allergies were mentioned for 7 patients (3%). Information was repeated back in 242 handovers (93.8%). | Evidence from India that handovers miss important items, although repeating back was usual. | No software and no test of the receiver. It measures what was said, not what was understood. | Full text (results, limitations) |
+| [The portfolio effect: an opportunity for improving handoffs quality in ICU](https://doi.org/10.1186/s12913-024-12007-7), Monard et al., 2024, doi 10.1186/s12913-024-12007-7 | Timed 2,470 patient handoffs by doctors in two French ICUs: mean 2.92 minutes each (SD 1.81). Synthesis by receiver was done in 15% (20.7% and 0.6% by unit). Cases in the second half of the round got less time. | A baseline for time per patient, and how rarely the receiver's synthesis happens. | Observation only. No receiver check. | Full text (results) |
 
 ### 2.3 Other safety-critical fields
 
@@ -142,6 +147,7 @@ Terms used below:
 | [Annex 11 to the Convention on International Civil Aviation: Air Traffic Services (Fifteenth Edition)](https://www.bazl.admin.ch/dam/en/sd-web/q5pNzgbPZhc4/an11_cons.pdf), ICAO, 2018 | One controlling unit per flight. No transfer without consent. | The one-owner rule. | Flights, not clinical tasks. | Selected paragraphs |
 | [EUROCONTROL Specification for On-Line Data Interchange (OLDI), Edition 6.0 (draft for public consultation)](https://www.eurocontrol.int/sites/default/files/2025-12/eurocontrol-specification-olid-6-0-for-public-consultation.pdf), EUROCONTROL, 2025 | Per-flight accept, counter-propose, reject and stand-by messages. | Maps closely to accept, decline and query. | Flights. No ownership check found in the sections read. | Selected sections |
 | [Timely follow-up of abnormal diagnostic imaging test results in an outpatient setting: are electronic medical records achieving their potential?](https://pubmed.ncbi.nlm.nih.gov/19786677/), Singh et al., 2009, doi 10.1001/archinternmed.2009.263 | Tracks acknowledged alerts. | A caution: acknowledgement was not linked to better follow-up. | Acknowledgement was not task acceptance. | Abstract |
+| [Designing Interruptive Clinical Decision Support for Unacknowledged Critical Results Through Explicit Escalation Rules, Transfer of Responsibility, and Safeguards Against Duplicate Alerts](https://doi.org/10.68159/h818574697), Bianchi, Ricci, dated 2022, doi 10.68159/h818574697 | A conceptual framework with no data of its own. It records receipt, ownership, action and resolution separately, and responsibility changes only through an accepted transfer. The publisher dates it February 2022, but Crossref's record of the DOI was created in December 2026. | Explicit acceptance before responsibility moves, with escalation. | About critical test results, not shift handoff. No check of what the receiver knows seen in the abstract or in our keyword search of the page. | Abstract and keyword passages |
 
 ### 2.5 Evaluation of AI text and safeguards (idea C and contrast)
 
@@ -153,6 +159,7 @@ Terms used below:
 | [Can LLM Judges Catch Unsafe Clinical Actions? A Fault-Injection Study](https://arxiv.org/abs/2611.33012), Ghafouri, 2026 | 416 faulty clinical agent trajectories in eight error categories. | Paired correct and faulty design, with a rule checker. | Agent actions, not handoff gates. | Abstract |
 | [National Trends in the Safety Performance of Electronic Health Record Systems From 2009 to 2018](https://pubmed.ncbi.nlm.nih.gov/32469412/), Classen et al., 2020, doi 10.1001/jamanetworkopen.2020.5547 | 8,657 hospital-years of the Leapfrog order-entry test. | Planted dangerous inputs test a clinical safeguard. | Medication orders, not handoffs. | Abstract |
 | [Relationship between medication event rates and the Leapfrog computerized physician order entry evaluation tool](https://pmc.ncbi.nlm.nih.gov/articles/PMC3715361/), Leung et al., 2013, doi 10.1136/amiajnl-2012-001549 | Describes the test. | Same. | The test scenarios are not published. | Tool description passages |
+| [AI-Based Structured Information Extraction From Synthetic Nursing Handover Transcripts: Comparative Evaluation of Large Language Models](https://doi.org/10.2196/106133), Conway et al., 2026, doi 10.2196/106133 | Language models label 203 synthetic handover transcripts, so that gaps could be raised before responsibility moves. Best micro F1 for detecting content was 0.85. | Aims at the same moment, before transfer, with synthetic data. | It checks what was said, not what the receiver knows. No gate built. The authors claim no clinical effectiveness. | Abstract |
 
 ### 2.6 Evidence on evaluation, hard stops, overrides and time
 
@@ -191,6 +198,7 @@ Figures are from the sources. Quotation marks show their own words. None of thes
 - Recall with SBAR rose from 43.4% to 52.6% (P=0.004). The gain was not significant against the comparison hospital ([Randmaa 2016](https://pubmed.ncbi.nlm.nih.gov/26760400/)).
 - Printed handout kept 99% of information, note-taking 85.5%, verbal only 2.5% ([Bhabra 2007](https://pubmed.ncbi.nlm.nih.gov/17394718/)).
 - Concept accuracy was 35% for incoming and 62% for outgoing nurses ([Drach-Zahavy 2017](https://pubmed.ncbi.nlm.nih.gov/28595111/)).
+- In two ICUs, synthesis by the receiver was done in 15% of 2,470 patient handoffs ([Monard 2024](https://doi.org/10.1186/s12913-024-12007-7)).
 - In simulated crises, anaesthetists who read back an item were "8.27 (p<0.001)" times "more likely to know the information compared with no verbal response" ([Boyd 2014](https://pubmed.ncbi.nlm.nih.gov/25114268/)). This was observational.
 - Deliberate processing gave more inferences (7.24 vs 3.22) but fewer correct idea units (21.1% vs 25.3%) ([van Heesch 2021](https://pubmed.ncbi.nlm.nih.gov/33637429/)).
 - Incoming refinery operators recalled 51.06% with a structured logbook and 42.10% without. Probe accuracy was 48.57% to 56.43% ([Plocher 2011](https://process.honeywell.com/content/dam/process/en/documents/document-lists/doc_asm-consortium/white-papers/July%2031%202011%20-%20Effective%20Shift%20Handover.pdf)). Differences between logbooks were trends only.
@@ -217,6 +225,7 @@ These are medication and imaging alerts. They are only an analogy for a handoff 
 - I-PASS, residents: oral handoff 2.4 and 2.5 minutes per patient, P=0.55 ([Starmer 2014](https://pubmed.ncbi.nlm.nih.gov/25372088/)).
 - I-PASS, nurses: median 18.8 min vs 19.9 min, p=0.48 ([Starmer et al., 2017](https://pubmed.ncbi.nlm.nih.gov/28679836/), doi 10.1136/bmjqs-2016-006224, abstract). Some authors hold equity in the I-PASS Institute.
 - Theatre to ICU: duration rose "from 4.1 ± 3.3 to 8.0 ± 3.9 minutes (P < 0.001)" across 165 transfers. Omissions fell from 4.7 to 3.7. ICU mortality and length of stay did not change ([Lane-Fall et al., 2020](https://pubmed.ncbi.nlm.nih.gov/30499797/), doi 10.1097/SLA.0000000000003137, abstract).
+- ICU doctors, morning handoff: mean 2.92 minutes per patient, SD 1.81 ([Monard et al., 2024](https://doi.org/10.1186/s12913-024-12007-7)).
 - We found no added-time figure for a comprehension gate. We must measure it.
 
 ## 4. The case against us
@@ -305,6 +314,7 @@ The first research round left both items unresolved. Both now check out.
 - After merging repeats, the verified lane records cover 79 works.
 - We added 4 works from the first round and 17 opened only by sceptics. One record that failed only on a missing DOI (Plocher) was also opened by a sceptic, so it is included with its corrected citation. That makes 101 works used.
 - Tools included web search, PubMed, Crossref, OpenAlex, arXiv, Google Patents pages and GitHub.
+- Added on 25 December 2026, on top of the count above: Berger, Riley, Huth, Pilcher, Monard, Bianchi and Ricci, and Conway. We also checked the papers that cite PKAT (6.3).
 
 ### 6.2 Read only as an abstract
 
@@ -313,6 +323,7 @@ The first research round left both items unresolved. Both now check out.
 - **Hard stops and overrides:** Powers, Strom, Nanji, Poly, Wright, Adelman, Bails, Lane-Fall, Singh.
 - **Ownership:** Grando 2011, Papapanagiotou 2012 and 2013/2014, Manataki 2017, Gonzalo.
 - **Other:** Ghafouri, Fox, Classen, Chaisson, Politis.
+- **Added on 25 December:** Berger, Riley, Huth, Conway.
 - Abraham and Davis come from the first round, and rest largely on abstracts.
 
 ### 6.3 Not searched, or searched thinly
@@ -323,7 +334,7 @@ The first research round left both items unresolved. Both now check out.
 - Non-English sources.
 - Idea C had no dedicated lane search. Sceptic searches on it were short.
 - An audited emergency override of a comprehension gate was not specifically searched.
-- Papers citing PKAT were checked only in part, so a later build of its suggestion is not ruled out.
+- Papers citing PKAT ([Bates 2014](https://pubmed.ncbi.nlm.nih.gov/24482325/)), checked on 25 December 2026. Semantic Scholar listed 20, OpenAlex 22 and Europe PMC 13: 23 different works together. We read the abstract of 17. None of those 17 abstracts describes the questionnaire made into a check before responsibility moves. The nearest we saw adapted it to measure agreement on daily goals during cardiac ICU rounds, where agreement rose from 62% to 85% with goals written on a whiteboard (doi 10.1097/pcc.0000000000000790). The other 6 are not ruled out: one thesis of which we saw only the start of the abstract (doi 10.3384/diss.diva-126346), and five with no abstract we could get (doi 10.1053/j.jvca.2015.01.003, 10.1007/978-3-030-66919-5_27, 10.1007/s10588-021-09326-z, 10.1007/978-3-031-24709-5_6, and "Improving documentation at transitions of care for complex patients", 2017, listed without a DOI). No full texts were read for this, and Scopus and Google Scholar were not searched.
 
 ### 6.4 Lanes and access failures
 
@@ -337,6 +348,8 @@ The first research round left both items unresolved. Both now check out.
 ## Not verified
 
 Do not cite these without checking them by hand.
+
+**AHRQ TeamSTEPPS handoff guidance.** Not opened: ahrq.gov refused our requests (403) on 25 December 2026. A search engine's summary suggests it says responsibility stays with the sender until the receiver acknowledges the handoff. We did not read that on the page, so it is in no table. Open it by hand before citing it.
 
 **Records that failed the checking pass.** Most failed on citation details only, and the quoted text was found. The corrected citations are below.
 

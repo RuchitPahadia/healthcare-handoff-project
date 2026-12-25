@@ -70,9 +70,9 @@ We read every logger call in `app/`, the logging set-up in `migrations/env.py` a
 ## Gaps that are a few lines of code
 
 1. Log the kind of a crash and where it happened, without the exception's text, in both places that log it.
-2. Record sign-ins, failed sign-ins and refused attempts (`login` in `app/auth/routes.py`).
+2. Write a server log line, without the email, for a failed or refused sign-in (`login` in `app/auth/routes.py`). Putting sign-ins in the audit log is more work: it needs a new audit action, its own transaction and perhaps a migration.
 3. Let `main.py` take a TLS certificate and key and pass them to the web server.
 4. Make the audit repository refuse updates and deletes.
-5. Write the server's log to a file.
+5. Write the server's log to a file, but only after gap 1, or a crash text with patient data is kept on disk.
 
 Reading records, review of the audit log, encryption at rest, backups with a tested restore, erasure and breach handling are more than a few lines. None is claimed.

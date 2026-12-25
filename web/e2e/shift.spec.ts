@@ -289,7 +289,7 @@ test('a draft can be taken out, and the page names it', async ({ page, context }
   await page.goto(`${app.url}/shifts/${id}`)
   await page.getByRole('button', { name: 'Take a patient out' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Patient to take out').selectOption({ label: 'Ward Patient Out' })
+  await dialog.getByLabel('Patient to take out').selectOption({ label: 'Ward Patient Out, MRN W-OUT' })
   await dialog.getByRole('button', { name: 'Take out' }).click()
   const out = page.getByRole('region', { name: 'Taken out' })
   await expect(out).toContainText('Ward Patient Out')

@@ -144,7 +144,8 @@ export const EndShift: React.FC<Props> = ({ session, reload, onClose }) => {
   useEffect(() => {
     if (!left.length) return
     refusal.current?.focus({ preventScroll: true })
-    refusal.current?.scrollIntoView({ block: 'nearest' })
+    // Its top: the list of those left can be taller than the dialog.
+    refusal.current?.scrollIntoView({ block: 'start' })
   }, [left])
 
   const refused = async (failure: unknown) => {

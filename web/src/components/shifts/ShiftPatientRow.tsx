@@ -16,7 +16,7 @@ function actionFor(handoff: HandoffEntry, userId: string) {
 }
 
 const GRID =
-  'grid items-center gap-x-3 gap-y-1 px-4 md:grid-cols-[8rem_minmax(0,2fr)_minmax(0,1.55fr)_minmax(0,2.2fr)_minmax(0,1fr)_7.5rem]'
+  'grid items-center gap-x-3 gap-y-1 px-4 md:grid-cols-[8rem_minmax(0,2.32fr)_minmax(0,1.72fr)_minmax(0,2.42fr)_minmax(0,1fr)_7.5rem]'
 
 /** The column names, from the width where there are columns. Each row says them too. */
 export const ShiftHeadings: React.FC = () => (

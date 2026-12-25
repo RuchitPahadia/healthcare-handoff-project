@@ -26,9 +26,11 @@ _TOLERANCE = timedelta(minutes=30)
 
 # a number with a unit, a percentage or a ratio; "B12" has no unit after it, so it stays
 _UNIT = r"(?:micrograms?|mcg|µg|μg|mg|kg|g|ml|l|mmol|mol|units?|iu|%)"
+_PER = r"(?:hours?|hrs?|h|minutes?|mins?|days?|doses?|puffs?|sprays?|actuations?)"
+_RATIO = re.compile(r"([0-9]+)\s*(?::|\bin\b)\s*([0-9][0-9,]*)")  # "1:1000", "1 in 1000"
 _STRENGTH = re.compile(
-    rf"(?:[0-9][0-9.,]*\s*{_UNIT}(?![a-z])(?:\s*(?:/|in)\s*[0-9.]*\s*(?:{_UNIT}|h|hr)(?![a-z]))?"
-    r"|[0-9]+\s*:\s*[0-9,]+)")
+    rf"(?:[0-9][0-9.,]*\s*{_UNIT}(?![a-z])"
+    rf"(?:\s*(?:/|in\b|per\b)\s*[0-9.]*\s*(?:{_UNIT}|{_PER})(?![a-z]))?|{_RATIO.pattern})")
 # strengths written without a unit: "625", "30/500". "B 12" is part of a name
 _BARE = re.compile(r"(?<![a-z0-9])(?<!\b[a-z] )(?<!\b[a-z]-)"
                    r"(?:[0-9]+(?:[./][0-9]+)+|[0-9]{2,})(?![a-z0-9])")
@@ -36,6 +38,7 @@ _BARE = re.compile(r"(?<![a-z0-9])(?<!\b[a-z] )(?<!\b[a-z]-)"
 _TEST_TIMES = re.compile(r"(?<![a-z0-9])(?:[0-9]{1,2}[:.][0-9]{2}(?:\s*[ap]m)?"
                          r"|[0-9]+\s*-?\s*(?:lead|hours|hour|hrs|hr|h|am|pm))(?![a-z0-9])")
 _MICROGRAMS = ("microgram", "micrograms", "mcg", "µg", "μg")
+_NUMERAL = re.compile("[ivx]+")  # "Factor VII" is not a slip of "Factor VIII"
 _BRACKET = re.compile(r"[(\[]([^()\[\]]*)[)\]]")
 
 
@@ -72,29 +75,42 @@ def _words(field: str, part: str) -> Tuple[str, ...]:
     return tuple(w for w in words if w not in names.FORMS and w not in names.ROUTE_WORDS)
 
 
-def _strengths(text: str) -> frozenset:
-    """The numbers that are left out of a name. Grams and micrograms are read as mg."""
-    text, found = _plain(text), set()
+def _number(text: str, scale: float = 1):
+    try:
+        return round(float(text.replace(",", "").rstrip(".")) * scale, 6)
+    except ValueError:
+        return text
+
+
+def _strengths(text: str) -> Tuple[set, set, list]:
+    """The numbers that are left out of a name: those with a unit, grams and micrograms read
+    as mg; the same as they are written; and those without a unit, each whole and in parts."""
+    text = _plain(text)
+    amounts, as_written, bare = set(), set(), []
     for match in _STRENGTH.finditer(text):
+        ratio = _RATIO.fullmatch(match.group())
+        if ratio:
+            amounts.add(f"1 in {_number(ratio[2]) / (_number(ratio[1]) or 1)}")
+            continue
         number, unit = re.match(r"([0-9.,]+)\s*([^\W\d_]*)", match.group()).groups()
-        scale = 1000 if unit == "g" else 0.001 if unit in _MICROGRAMS else 1
-        found.add((number, scale))
+        amounts.add(_number(number, 1000 if unit == "g" else 0.001 if unit in _MICROGRAMS else 1))
+        as_written.add(_number(number))
     for match in _BARE.finditer(_STRENGTH.sub(" ", text)):
-        found |= {(n, 1) for n in re.split("[./](?=[0-9]{2})|/", match.group())}
-    numbers = set()
-    for number, scale in found:
-        try:
-            numbers.add(round(float(number.replace(",", "").rstrip(".")) * scale, 6))
-        except ValueError:
-            numbers.add(number)
-    return frozenset(numbers)
+        parts = {_number(n) for n in re.split("[./](?=[0-9]{2})|/", match.group())}
+        bare.append((_number(match.group()), parts))
+    return amounts, as_written, bare
 
 
 def _contradicts(field: str, written: str, entered: str) -> bool:
     """A left-out word may be missing, but not wrong: "NovoMix 50" is not "NovoMix 30"."""
     if field != TEST:
-        strengths = _strengths(written)
-        return bool(strengths) and not _strengths(entered) <= strengths
+        amounts, as_written, bare = _strengths(written)
+        with_unit, _, without = _strengths(entered)
+        have = amounts.union(*({whole, *parts} for whole, parts in bare))
+        # "Levothyroxine 100" is what "Levothyroxine 100 micrograms" says, but not "100 mg"
+        copied = have | as_written
+        return bool(have) and not (with_unit <= have and all(
+            whole in copied or parts <= copied for whole, parts in without))
     have, typed = (set(re.findall(r"[^\W_]+", _plain(t))) for t in (written, entered))
     return any(a in have and b in typed and not {a, b} <= have
                for pair in names.OPPOSITES for a, b in (pair, pair[::-1]))
@@ -194,12 +210,12 @@ def _written_parts(field: str, written: str) -> List[Tuple[str, ...]]:
     if field != TEST and len(parts) > 1:
         # A bracket counts on its own only if it is a listed name and not a class:
         # "(anaphylaxis)" or "(IV)" is no answer. Nor is another medicine, as in
-        # "Apixaban (warfarin)", nor the class before a name, as in "Insulin (Lantus)".
+        # "Apixaban (warfarin)", nor the class before a listed name, as in "Insulin (Lantus)".
         first, others = parts[0], [p for p in parts[1:] if p not in _classes()]
         named = "".join(first) in _known() and first not in _classes()
         listed = [p for p in others if "".join(p) in _known() and (
             not named or "".join(p) in _brands() or p in _table(field).get("".join(first), ()))]
-        alone = [] if first in _classes() and others else [first]
+        alone = [] if first in _classes() and listed else [first]
         parts = alone + listed + [first + tuple(w for p in others for w in p)]
     elif len(parts) > 1:
         parts = [tuple(w for p in parts for w in p)]  # a test's bracket says more, not the same
@@ -251,7 +267,8 @@ def _one_slip(words: Tuple[str, ...], typed: Tuple[str, ...]) -> bool:
                 segment = entered[len(before):len(entered) - len(after)]
             else:
                 segment = ""
-            if segment and _letters([word]) >= _TYPO_WORD and _one_edit(word, segment):
+            if (segment and _letters([word]) >= _TYPO_WORD and not _NUMERAL.fullmatch(word)
+                    and _one_edit(word, segment)):
                 if segment in _known():  # "TFT" for "LFT"
                     return False
                 slipped = True

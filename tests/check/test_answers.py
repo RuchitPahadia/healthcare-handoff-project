@@ -372,3 +372,48 @@ def test_units_written_in_full_are_known(written, amount, unit):
 def test_a_time_with_an_offset_is_not_read_as_local():
     due = datetime(2026, 1, 1, 10, 0)
     assert not same_time(due, due.replace(tzinfo=timezone(timedelta(hours=5))), timezone.utc)
+
+
+# ---- found by the final review, amendment 3
+
+@pytest.mark.parametrize("field, written, entered", [
+    ("ALLERGY", "Penicillin (anaphylaxis)", "Penicillin"), ("ALLERGY", "NSAIDs (wheeze)", "nsaid"),
+    ("ALLERGY", "Penicillin (rash as a child)", "penicilin"),
+    ("ALLERGY", "Contrast (hives)", "contrast"), ("MEDICATION", "Insulin (sliding scale)", "insulin"),
+    ("MEDICATION", "Fentanyl 25 micrograms/hour patch", "Fentanyl"),
+    ("MEDICATION", "Fentanyl 25 micrograms/hour patch", "fentanyl patch"),
+    ("MEDICATION", "Salbutamol 100 mcg/dose inhaler", "salbutamol inhaler"),
+    ("MEDICATION", "Salbutamol 100 micrograms per puff", "salbutamol"),
+    ("MEDICATION", "Paracetamol 120mg per 5ml suspension", "paracetamol"),
+    ("MEDICATION", "Adrenaline 1 in 1000", "adrenaline"),
+    ("MEDICATION", "Adrenaline 1 in 1000", "adrenaline 1:1000"),
+    ("MEDICATION", "Adrenaline 1:1,000", "adrenaline 1 in 1000"),
+    ("MEDICATION", "Oxygen 2 L/min", "oxygen"), ("MEDICATION", "Heparin 1000 units/hour", "heparin"),
+    ("MEDICATION", "Levothyroxine 100 micrograms", "Levothyroxine 100"),
+    ("MEDICATION", "Digoxin 62.5 micrograms", "digoxin 62.5"),
+    ("MEDICATION", "Digoxin 62.5 micrograms", "digoxin 0.0625 mg"),
+    ("MEDICATION", "Digoxin 0.25 mg", "digoxin 0.25"), ("MEDICATION", "Digoxin 0.25 mg", "digoxin 250 mcg"),
+    ("MEDICATION", "Co-codamol 30/500 mg", "co-codamol 30/500"),
+    ("MEDICATION", "Tazocin 4.5 g", "Tazocin 4.5"), ("MEDICATION", "Tazocin 4.5 g", "Tazocin 4500 mg"),
+])
+def test_a_remark_or_a_strength_is_not_part_of_the_name(field, written, entered):
+    assert same_name(field, written, entered)
+
+
+@pytest.mark.parametrize("field, written, entered", [
+    ("ALLERGY", "Penicillin (amoxicillin)", "Penicillin"), ("ALLERGY", "Penicillin (rash)", "rash"),
+    ("ALLERGY", "Penicillin (rash)", "amoxicillin"),
+    ("MEDICATION", "Insulin (Lantus)", "insulin"), ("MEDICATION", "Insulin (sliding scale)", "Lantus"),
+    ("MEDICATION", "Adrenaline 1 in 1000", "adrenaline 1 in 10,000"),
+    ("MEDICATION", "Adrenaline 1:1000", "adrenaline 1:10,000"),
+    ("MEDICATION", "Levothyroxine 100 micrograms", "Levothyroxine 100 mg"),
+    ("MEDICATION", "Levothyroxine 100 micrograms", "Levothyroxine 25"),
+    ("MEDICATION", "Tazocin 4.5 g", "Tazocin 2.25"), ("MEDICATION", "Digoxin 0.25 mg", "digoxin 0.125"),
+    ("MEDICATION", "Digoxin 0.25 mg", "digoxin 25"), ("MEDICATION", "Co-codamol 30/500 mg", "co-codamol 8/500"),
+    ("MEDICATION", "Factor VIII", "Factor VII"), ("MEDICATION", "Factor VIII", "Factor XIII"),
+    ("ALLERGY", "Factor VIII", "Factor VII"), ("TEST", "Factor VIII level", "Factor VII level"),
+    ("MEDICATION", "Factor IX", "Factor X"),
+])
+def test_another_strength_drug_or_numeral_is_still_wrong(field, written, entered):
+    assert not same_name(field, written, entered)
+    assert same_name(field, written, written)

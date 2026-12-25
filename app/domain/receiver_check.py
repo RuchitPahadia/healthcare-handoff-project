@@ -865,15 +865,20 @@ def _lines(question: Question) -> Sequence[str]:
     return [question.source_line]
 
 
+def _options_say(old: Question, new: Question, zone: tzinfo) -> bool:
+    """Whether an option on screen names what is to be typed later, as "Give furosemide" does."""
+    return new.answer_type != CHOICE and _says(" | ".join(o.text for o in old.options), new, zone)
+
+
 def _compatible(new: Question, chosen: Sequence[Question], zone: tzinfo) -> bool:
-    """Whether ``new`` can be asked after ``chosen``, going by the prompts."""
+    """Whether ``new`` can be asked after ``chosen``, going by the prompts and options."""
     if _gives_away(new, new, zone):
         return False
     for old in chosen:
         # an allergy question says that there are allergies
         if {new.kind, old.kind} == {ALLERGY, ALLERGY_STATUS}:
             return False
-        if new.prompt == old.prompt or _gives_away(old, new, zone):
+        if new.prompt == old.prompt or _gives_away(old, new, zone) or _options_say(old, new, zone):
             return False
         # a later prompt may name what was typed before, but not what was chosen from options
         if old.answer_type == CHOICE and _gives_away(new, old, zone):

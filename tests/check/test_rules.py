@@ -868,3 +868,28 @@ def test_the_benchmark_handoffs_are_asked_as_registered():
             one = rc.CheckState((replace(q, follow_up=None),))
             assert rc.answer(one, q.id, rc.right_entry(q))[1].correct, (seed, q)
             assert not rc.answer(one, q.id, rc.wrong_entry(q))[1].correct, (seed, q)
+
+
+def test_no_option_names_what_a_later_question_asks_for():
+    """Amendment 3: "Give furosemide and call the registrar" stood among the options before
+    "Name another medication that is to be started."."""
+    def medicine(ref, drug, action):
+        return FactView(ref, "MEDICATION", {"drug": drug, "action": action, "dose": "5 mg",
+                                            "route": "oral", "frequency": "twice daily"})
+    view = HandoffView(
+        id="h", summary="s", illness_severity="UNSTABLE", allergy_status="NONE_KNOWN",
+        follow_up_deadline=datetime(2026, 12, 25, 14, 0),
+        facts=(medicine("m1", "Apixaban", "STOP"), medicine("m2", "Bisoprolol", "START"),
+               medicine("m3", "Furosemide", "START"),
+               FactView("c1", "CONTINGENCY", {"condition": "The left calf becomes tense",
+                                              "action": "Give furosemide and call the registrar"})))
+    plans = 0
+    for seed in range(300):
+        planned = rc.build_check(view, Random(seed))
+        assert len(planned) == 4
+        for i, question in enumerate(planned):
+            shown = " | ".join(o.text for q in planned[:i] for o in q.options).lower()
+            if question.answer_type == "NAME":
+                assert not any(a.text.lower() in shown for a in question.accepted), seed
+            plans += question.kind == "CONTINGENCY"
+    assert plans  # the plan is still asked about

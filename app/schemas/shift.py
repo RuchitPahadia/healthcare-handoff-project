@@ -48,6 +48,7 @@ class ShiftResponse(BaseModel):
 class TakenOut(BaseModel):
     handoff_id: str
     patient_name: Optional[str]
+    patient_mrn: Optional[str]
 
 
 class ShiftPage(ShiftResponse):

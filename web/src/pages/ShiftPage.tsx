@@ -15,7 +15,7 @@ import { useReloadOnCheck } from '../hooks/useReloadOnCheck'
 import { useResource } from '../hooks/useResource'
 import { lockedChecks } from '../utils/home'
 import { personName } from '../utils/people'
-import { nextPatient, progressText, runningText } from '../utils/shift'
+import { nextPatient, patientText, progressText, runningText } from '../utils/shift'
 import { whenText } from '../utils/time'
 import { buttonClass } from '../utils/ui'
 
@@ -143,10 +143,10 @@ const Shift: React.FC<{ id: string }> = ({ id }) => {
                       to={`/handoffs/${entry.handoff_id}`}
                       className="link inline-flex min-h-11 items-center lg:min-h-9"
                     >
-                      {entry.patient_name ?? 'Unknown patient'}
+                      {patientText(entry)}
                     </Link>
                   ) : (
-                    (entry.patient_name ?? 'Unknown patient')
+                    patientText(entry)
                   )}
                 </li>
               ))}

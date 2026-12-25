@@ -7,7 +7,7 @@ import { useResource } from '../../hooks/useResource'
 import { useToast } from '../../hooks/useToast'
 import type { ShiftSessionPage } from '../../types'
 import { personName } from '../../utils/people'
-import { leftText, leftToDo, MAX_PATIENTS } from '../../utils/shift'
+import { leftText, leftToDo, MAX_PATIENTS, patientText } from '../../utils/shift'
 import { Button } from '../common/Button'
 import { ErrorMessage } from '../common/ErrorMessage'
 import { Field } from '../common/Field'
@@ -117,7 +117,7 @@ export const TakeOut: React.FC<Props> = ({ session, reload, onClose }) => {
               .filter((h) => h.status === 'DRAFT')
               .map((h) => (
                 <option key={h.id} value={h.id}>
-                  {h.patient_name ?? 'Unknown patient'}
+                  {patientText(h)}
                 </option>
               ))}
           </select>
@@ -195,7 +195,7 @@ export const EndShift: React.FC<Props> = ({ session, reload, onClose }) => {
             ))}
             {data.items.map((h) => (
               <li key={h.id} className="px-4 py-2 break-words">
-                {h.patient_name ?? 'Unknown patient'}:{' '}
+                {patientText(h)}:{' '}
                 <strong>{personName(h.responsible_name)}</strong>
               </li>
             ))}

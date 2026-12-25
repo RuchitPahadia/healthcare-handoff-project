@@ -436,3 +436,33 @@ test('after accepting, "Next patient" is the filled button and has the focus', a
   await expect(override).toHaveCount(0)
   await expect(next).toBeFocused()
 })
+
+test('patients are told apart by their MRN, in rows of 36 px', async ({ page, context }) => {
+  const { id } = await handover('TWIN', [
+    'Ramesh Patil',
+    'Ramesh Patil',
+    'Mohammed Ansari',
+    'Harpreet Kaur',
+  ])
+  await app.signIn(context, 'nurse')
+  await page.goto(`${app.url}/shifts/${id}`)
+  const rows = page.locator('li[data-handoff]')
+  await expect(rows.filter({ hasText: 'MRN TWIN-1' })).toHaveCount(1)
+  await expect(rows.filter({ hasText: 'MRN TWIN-2' })).toHaveCount(1)
+  await settled(page)
+  for (const row of await rows.all()) {
+    expect((await row.boundingBox())!.height, await row.innerText()).toBeLessThanOrEqual(37)
+  }
+  await page.getByRole('button', { name: 'End the shift handover' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Ramesh Patil, MRN TWIN-2')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Take a patient out' }).click()
+  await dialog
+    .getByLabel('Patient to take out')
+    .selectOption({ label: 'Ramesh Patil, MRN TWIN-2' })
+  await dialog.getByRole('button', { name: 'Take out' }).click()
+  await expect(page.getByRole('region', { name: 'Taken out' })).toContainText(
+    'Ramesh Patil, MRN TWIN-2',
+  )
+})

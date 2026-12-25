@@ -137,6 +137,7 @@ export interface HandoffEntry {
   id: string
   patient_id: string
   patient_name: string | null
+  patient_mrn: string | null
   created_by: string
   created_by_email: string | null
   created_by_name: string | null
@@ -460,7 +461,7 @@ export interface ShiftSessionPage extends ShiftSession {
   /** In the order of `sort=urgent`. Never sorted again here. */
   items: HandoffEntry[]
   locked: LockedHandoff[]
-  taken_out: { handoff_id: string; patient_name: string | null }[]
+  taken_out: { handoff_id: string; patient_name: string | null; patient_mrn: string | null }[]
 }
 
 /** A patient of the caller's ward, to choose for a shift handover. */

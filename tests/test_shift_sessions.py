@@ -5,6 +5,7 @@ from sqlalchemy import event
 
 from app.models.audit_log import AuditLog
 from app.models.handoff import Handoff
+from app.models.patient import Patient
 from app.models.shift_session import ShiftSession
 from tests import helpers
 from tests.integration.common import FACTS, ok, refused
@@ -298,6 +299,15 @@ def test_adding_follows_the_rules_of_starting(ward):
     assert ok(add())["total"] == 2
 
 
+def test_every_entry_says_the_mrn_of_its_patient(ward):
+    url = ward.start()
+    mrns = dict(ward.db.query(Patient.id, Patient.mrn).all())
+    for path in (url, "/handoffs"):
+        items = ward.page(path)["items"]
+        assert len(items) == 3
+        assert [h["patient_mrn"] for h in items] == [mrns[h["patient_id"]] for h in items]
+
+
 def test_a_draft_is_taken_out_and_stays_a_draft(ward):
     url = ward.start()
     draft = ward.draft_of(url, ward.patients[0])
@@ -309,7 +319,9 @@ def test_a_draft_is_taken_out_and_stays_a_draft(ward):
 
     page = ok(ward.call("sender", "POST", f"{url}/take-out", {"handoff_id": draft_id}))
 
-    assert page["taken_out"] == [{"handoff_id": draft_id, "patient_name": "Synthetic Patient 00"}]
+    mrns = dict(ward.db.query(Patient.id, Patient.mrn).all())
+    assert page["taken_out"] == [{"handoff_id": draft_id, "patient_name": "Synthetic Patient 00",
+                                  "patient_mrn": mrns[ward.patients[0]]}]
     assert (page["total"], page["version"]) == (2, 2)
     assert draft_id not in {h["id"] for h in page["items"]}
     alone = ward.handoff(draft)

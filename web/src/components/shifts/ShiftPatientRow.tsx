@@ -16,7 +16,7 @@ function actionFor(handoff: HandoffEntry, userId: string) {
 }
 
 const GRID =
-  'grid items-center gap-x-3 gap-y-1 px-4 md:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,1.65fr)_minmax(0,0.9fr)_7.5rem]'
+  'grid items-center gap-x-3 gap-y-1 px-4 md:grid-cols-[8rem_minmax(0,2fr)_minmax(0,1.55fr)_minmax(0,2.2fr)_minmax(0,1fr)_7.5rem]'
 
 /** The column names, from the width where there are columns. Each row says them too. */
 export const ShiftHeadings: React.FC = () => (
@@ -45,7 +45,12 @@ export const ShiftPatientRow: React.FC<{ handoff: HandoffEntry; user: User; now:
       <div className="justify-self-start">
         <Severity value={handoff.illness_severity} />
       </div>
-      <h3 className="min-w-0 break-words">{name}</h3>
+      <div className="min-w-0 break-words">
+        <h3 className="inline">{name}</h3>
+        {handoff.patient_mrn && (
+          <span className="text-sm text-muted">, MRN {handoff.patient_mrn}</span>
+        )}
+      </div>
       <p className="text-sm">
         {status !== 'COMPLETED' && <Due value={handoff.follow_up_deadline} now={now} />}
       </p>

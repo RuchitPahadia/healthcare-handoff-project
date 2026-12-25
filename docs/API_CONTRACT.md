@@ -88,7 +88,7 @@ Replacing the receiver of a draft moves the old receiver's tasks to the new one 
 
 submit, accept, resolve-escalation, complete and PATCH return the handoff; escalate returns `{escalation_event, handoff_status}`.
 
-Handoff: `id, patient_id, patient_name, created_by, created_by_email, assigned_to, assigned_to_email, status, priority, is_ready, diagnosis_summary, pending_tests, medication_changes, follow_up_deadline, additional_notes, version, created_at, updated_at, sent_at, accepted_at, completed_at`.
+Handoff: `id, patient_id, patient_name, patient_mrn, created_by, created_by_email, assigned_to, assigned_to_email, status, priority, is_ready, diagnosis_summary, pending_tests, medication_changes, follow_up_deadline, additional_notes, version, created_at, updated_at, sent_at, accepted_at, completed_at`.
 `sent_at` is the time of the latest submit (from the audit log), null while the status is DRAFT.
 `status`: DRAFT, PENDING_REVIEW, ACCEPTED, COMPLETED, ESCALATED. `priority`: LOW, MEDIUM, HIGH, CRITICAL.
 
@@ -282,7 +282,7 @@ One person hands several patients of their ward to one other person of the same 
 
 **Session**: `{id, ward_id, ward_name, sender_id, sender_name, receiver_id, receiver_name, started_at, ended_at, version, total, done}`. `done` counts the handoffs that are accepted (also completed), accepted with an override, or returned. The others are drafts that were never returned, and those waiting or escalated. A returned handoff that is sent again is not done.
 
-**Session page**: a Session with `items: [entry of GET /handoffs]`, `locked: [reduced entry]` and `taken_out: [{handoff_id, patient_name}]`. `items` is in the order of `sort=urgent`. Locked handoffs are in `locked` only, ordered by id, and take no part in the sorting. `total` and `done` count them by the status that `locked` shows anyway.
+**Session page**: a Session with `items: [entry of GET /handoffs]`, `locked: [reduced entry]` and `taken_out: [{handoff_id, patient_name, patient_mrn}]`. `items` is in the order of `sort=urgent`. Locked handoffs are in `locked` only, ordered by id, and take no part in the sorting. `total` and `done` count them by the status that `locked` shows anyway.
 
 | Call | Who | Notes |
 |---|---|---|

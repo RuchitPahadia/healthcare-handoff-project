@@ -91,6 +91,14 @@ def patient_names(db: Session, patient_ids: set) -> dict:
     return dict(db.query(Patient.id, Patient.name).filter(Patient.id.in_(patient_ids)).all())
 
 
+def patient_labels(db: Session, patient_ids: set) -> dict:
+    """{id: (name, MRN)}, for lists that tell patients of one name apart."""
+    if not patient_ids:
+        return {}
+    rows = db.query(Patient.id, Patient.name, Patient.mrn).filter(Patient.id.in_(patient_ids))
+    return {row.id: (row.name, row.mrn) for row in rows}
+
+
 def _check_summaries(db: Session, handoffs: List[Handoff]) -> dict:
     """What CheckService.summary says, for a whole page with one query."""
     by_id = {h.id: h for h in handoffs}
@@ -159,7 +167,7 @@ def handoff_entries(db: Session, handoffs: List[Handoff]) -> List[HandoffEntry]:
     people |= {user_id for _, user_id in escalations.values()}
     emails = _emails(db, people - {None})
     called = labels(db) if handoffs else {}
-    names = patient_names(db, {h.patient_id for h in handoffs})
+    patients = patient_labels(db, {h.patient_id for h in handoffs})
     checks = _check_summaries(db, handoffs)
     sent = _sent_times(db, handoffs)
 
@@ -182,7 +190,8 @@ def handoff_entries(db: Session, handoffs: List[Handoff]) -> List[HandoffEntry]:
         HandoffEntry(
             id=h.id,
             patient_id=h.patient_id,
-            patient_name=names.get(h.patient_id),
+            patient_name=patients.get(h.patient_id, (None, None))[0],
+            patient_mrn=patients.get(h.patient_id, (None, None))[1],
             created_by=h.created_by,
             created_by_email=emails.get(h.created_by),
             created_by_name=called.get(h.created_by),

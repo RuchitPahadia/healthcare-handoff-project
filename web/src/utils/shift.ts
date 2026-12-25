@@ -44,6 +44,12 @@ export function nextPatient(
   return next?.id ?? null
 }
 
+type Named = Pick<HandoffEntry, 'patient_name' | 'patient_mrn'>
+
+/** As a list says who is meant: two patients of one ward can share a name. */
+export const patientText = ({ patient_name, patient_mrn }: Named) =>
+  `${patient_name ?? 'Unknown patient'}${patient_mrn ? `, MRN ${patient_mrn}` : ''}`
+
 /** Whole minutes since the start, until the end once it ended. */
 export function minutesRunning(
   { started_at, ended_at }: Pick<ShiftSession, 'started_at' | 'ended_at'>,
@@ -73,10 +79,13 @@ export function withText(
   return `From ${from} to ${to}`
 }
 
-type Left = Pick<HandoffEntry, 'id' | 'patient_name' | 'status' | 'returned' | 'assigned_to_name'>
+type Left = Pick<
+  HandoffEntry,
+  'id' | 'patient_name' | 'patient_mrn' | 'status' | 'returned' | 'assigned_to_name'
+>
 
 /** What a patient still needs before the handover can end, or '' if nothing. */
-export function stillNeeds(handoff: Omit<Left, 'id' | 'patient_name'>): string {
+export function stillNeeds(handoff: Omit<Left, 'id' | keyof Named>): string {
   switch (handoff.status) {
     case 'DRAFT':
       return handoff.returned ? '' : 'Still a draft: it has not been sent'
@@ -98,7 +107,7 @@ export function leftToDo(items: Left[], ids: string[]) {
     const handoff = items.find((h) => h.id === id)
     return {
       id,
-      name: handoff ? (handoff.patient_name ?? 'Unknown patient') : 'A patient not listed here',
+      name: handoff ? patientText(handoff) : 'A patient not listed here',
       // The page was older than the refusal: say no more than is known.
       need: (handoff && stillNeeds(handoff)) || 'Not done yet: load the page again',
     }

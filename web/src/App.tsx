@@ -21,6 +21,7 @@ import { NewShiftPage } from './pages/NewShiftPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ShiftPage } from './pages/ShiftPage'
 import { ShiftsPage } from './pages/ShiftsPage'
+import { WardsPage } from './pages/WardsPage'
 import { SettingsPage } from './pages/SettingsPage'
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -43,6 +44,7 @@ const PAGES: Record<string, React.FC> = {
   '/shifts': ShiftsPage,
   '/shifts/new': NewShiftPage,
   '/shifts/:id': ShiftPage,
+  '/wards': WardsPage,
   '/patients': PatientsPage,
   '/tasks': MyTasksPage,
   '/missed-facts': MissedFactsPage,

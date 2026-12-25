@@ -8,6 +8,7 @@ import { PageHeading } from '../components/common/PageHeading'
 import { Due } from '../components/common/Tags'
 import { HandoffRow, LockedRow } from '../components/handoffs/HandoffRow'
 import { InboxRow } from '../components/handoffs/Questions'
+import { SessionRow } from '../components/shifts/SessionRow'
 import { useAuth } from '../hooks/useAuth'
 import { useNow } from '../hooks/useNow'
 import { useReloadOnCheck } from '../hooks/useReloadOnCheck'
@@ -32,6 +33,9 @@ async function load(): Promise<HomeData> {
   ])
   return { waiting, escalated, mine, tasks }
 }
+
+// On its own: if it fails, the rest of the page still comes.
+const openShifts = () => api.listShiftSessions({ open: true, limit: 20 })
 
 /** Where a list did not all come. */
 const NotAll: React.FC<{ text: string; to: string; label: string }> = ({ text, to, label }) => (
@@ -100,6 +104,8 @@ export const HomePage: React.FC = () => {
   const { data, error, isLoading, reload } = useResource(load, { refresh: true })
   const { run, busy } = useRun(reload)
   const [failure, setFailure] = useState('')
+  const shifts = useResource(openShifts, { refresh: true })
+  const sessions = shifts.data?.items ?? []
   const view = data && homeView(data, user!, now)
   const summary = view && homeSummary(view)
 
@@ -129,7 +135,7 @@ export const HomePage: React.FC = () => {
       </div>
       {!data && isLoading && <p className="mt-4">Loading...</p>}
 
-      {view && isQuiet(view) && (
+      {view && isQuiet(view) && !shifts.isLoading && !sessions.length && (
         <div className="panel mt-7 space-y-3">
           <p>Nothing needs you right now.</p>
           <div className="flex flex-wrap items-center gap-4">
@@ -149,6 +155,28 @@ export const HomePage: React.FC = () => {
         <Section title="Continue your check">
           {view.locked.map((entry) => (
             <LockedRow key={entry.check_id} entry={entry} />
+          ))}
+        </Section>
+      )}
+
+      {shifts.error && (
+        <p className="mt-4 text-sm text-muted">The open shift handovers could not be loaded.</p>
+      )}
+      {sessions.length > 0 && (
+        <Section
+          title="Open shift handovers"
+          after={
+            (shifts.data?.total ?? 0) > sessions.length && (
+              <NotAll
+                text={notAll(shifts.data!.total)}
+                to="/shifts"
+                label="All shift handovers"
+              />
+            )
+          }
+        >
+          {sessions.map((session) => (
+            <SessionRow key={session.id} session={session} now={now} />
           ))}
         </Section>
       )}

@@ -48,6 +48,7 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 - **A demo database from before wards has none.** The demo data is only written into an empty database. An admin has to make the ward and put people and patients in it.
 - **The time a shift handover "took" is the time between start and end.** Breaks are in it.
 - **Taking a draft out while it is open in another tab** makes that tab say that someone else changed it, and what was typed there since is not saved.
+- **One patient can be in the shift handovers of two senders at once.** Both can be accepted, and then two people are responsible for one patient, without a warning. Two ordinary handoffs can do the same.
 - **Whether this saves anybody time is not known.** No nurse has used it.
 
 ## Not tested

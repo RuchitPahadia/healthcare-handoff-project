@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app import policy
 from app.db.unit_of_work import on_duplicate
+from app.db.versioning import lock_row
 from app.exceptions import EmailAlreadyExists, Forbidden, LastAdmin, ResourceNotFound
 from app.models.handoff import Handoff
 from app.models.user import RoleEnum, User
@@ -71,6 +72,8 @@ class UserService:
         if actor_id not in {admin.id for admin in admins}:
             raise Forbidden()
 
+        if ward_id is not KEEP:
+            lock_row(self.db, User, user_id)  # so that the record names the ward they really left
         user = self.repo.get(user_id)
         if not user:
             raise ResourceNotFound("User", user_id)

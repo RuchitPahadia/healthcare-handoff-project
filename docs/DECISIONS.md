@@ -98,3 +98,5 @@ Choices made overnight without asking, newest last. "IST" is the machine's local
 | 92 | The outside test uses half of set 1 of the CSIRO records as its final half. Set 2 is not used. | The plan names set 3, which the archive describes but does not hold. The archive asks people not to use set 2 repeatedly for evaluation. |
 | 93 | The records, and everything made from them that holds their words, stay outside git. The code, the ids and the counts are in it. | The licence is CC BY-NC-ND 4.0. Altered copies may not be passed on. |
 | 94 | The log says what kind of error a crash was and where, not its text. A refused sign-in is logged by the id of the account. The app cannot change a row of the audit log. | Cheap gaps against India's data protection rules. The text of an error can hold what somebody typed, a patient's name included. |
+| 108 | A handoff that its sender pulled back does not count as done in a shift handover. | Otherwise a sender could send, pull back and end, and nobody would have taken over or refused. |
+| 109 | A shift handover holds at most 60 patients, however they are added. | The limit was on one call only. |

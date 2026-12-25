@@ -333,6 +333,18 @@ class SessionNotFinished(BaseAPIException):
         )
 
 
+class SessionFull(BaseAPIException):
+    """409: a shift handover takes a limited number of patients, however they are added."""
+
+    def __init__(self, limit: int, total: int):
+        super().__init__(
+            error_code="SESSION_FULL",
+            detail=f"A shift handover takes at most {limit} patients. This one has {total}.",
+            status_code=status.HTTP_409_CONFLICT,
+            extra={"limit": limit, "total": total},
+        )
+
+
 class SessionEnded(BaseAPIException):
     """409: an ended shift handover does not change any more."""
 

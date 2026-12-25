@@ -1,5 +1,7 @@
 """Shift handovers and wards with a second writer between any two statements of a request."""
 
+import json
+
 import pytest
 
 from app.dependencies import CurrentUser
@@ -11,6 +13,7 @@ from app.services.handoff_service import HandoffService
 from app.services.shift_service import ShiftService
 from app.services.user_service import UserService
 from tests import helpers
+from tests.integration.common import ok
 from tests.shift import ShiftWard
 from tests.test_race_regressions import attempt, lab  # noqa: F401
 
@@ -228,3 +231,37 @@ def test_a_handoff_is_decided_on_the_wards_of_that_moment(lab, ward, who, moved)
     request = lambda: ward.call(who, "POST", "/handoffs", helpers.handoff_body(
         ward.patients[0], ward.ids["receiver"]))
     assert outcomes(every_moment(lab, request, move)) == {(403, True), (201, False)}
+
+
+def test_a_lost_race_says_nothing_about_the_handoff_that_was_named(lab, ward):
+    """The id in a take-out is only the caller's word: it can be a handoff they may not see."""
+    url = ward.start(ward.patients[:1])
+    session_id = url.rsplit("/", 1)[1]
+    foreign = ok(ward.call("colleague", "POST", "/handoffs", {
+        "patient_id": ward.patients[2], "assigned_to": ward.ids["receiver"],
+        "diagnosis_summary": "Not for the sender.",
+        "follow_up_deadline": helpers.future(1)}), 201)["id"]
+
+    def grow(db):
+        service = ShiftService(db)
+        service.add(service.require_session(session_id), ward.patients[1:2])
+
+    lost = [response.json() for response, saved in every_moment(lab, lambda: ward.call(
+        "sender", "POST", f"{url}/take-out", {"handoff_id": foreign}), grow)
+        if response.status_code == 409]
+    assert lost and all(set(answer["details"]) == {"current_version"} for answer in lost)
+
+
+def test_the_record_names_the_ward_a_person_really_left(lab, ward):
+    person = ward.ids["receiver"]
+    move = lambda db: UserService(db).update_user(person, ward.ids["admin"], ward_id=None)
+    request = lambda: ward.call("admin", "PATCH", f"/users/{person}", {"ward_id": ward.wards["Ward 5"]})
+    both = 0
+    for response, saved in every_moment(lab, request, move):
+        rows = [(json.loads(old)["ward_id"], json.loads(new)["ward_id"]) for old, new in lab.sql(
+            "SELECT old_values, new_values FROM audit_logs WHERE entity_id = ? AND action = 'UPDATE' "
+            "ORDER BY created_at, rowid", person)][1:]  # the first one put them into Ward 4
+        if response.status_code == 200 and saved:
+            both += 1
+            assert rows == [(ward.wards["Ward 4"], None), (None, ward.wards["Ward 5"])]
+    assert both

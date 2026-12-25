@@ -22,8 +22,8 @@ def locked_stub(handoff: Handoff, patient_name: Optional[str], check_id: str) ->
                          status=handoff.status.value, check_id=check_id)
 
 
-def locked_entries(db: Session, current_user: CurrentUser) -> list:
-    """Every locked handoff the user may see.
+def locked_entries(db: Session, current_user: CurrentUser, *where) -> list:
+    """Every locked handoff the user may see, or those of one shift handover (`where`).
 
     Ordered by id and taken from nothing else: a filter, an order or a page applied here
     would say something about what is hidden.
@@ -32,7 +32,7 @@ def locked_entries(db: Session, current_user: CurrentUser) -> list:
     rows = (
         db.query(Handoff, Patient.name)
         .outerjoin(Patient, Patient.id == Handoff.patient_id)
-        .filter(policy.visible_handoffs(current_user), policy.locked(me))
+        .filter(policy.visible_handoffs(current_user), policy.locked(me), *where)
         .order_by(Handoff.id)
         .all()
     )

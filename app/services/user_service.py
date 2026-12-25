@@ -14,7 +14,11 @@ from app.models.user import RoleEnum, User
 from app.repositories.user_repo import UserRepository
 from app.services.audit_service import AuditService
 from app.services.custody_service import CustodyService
+from app.services.ward_service import require_ward_exists
 from app.utils import hash_password
+
+
+KEEP = object()  # a ward can be set to None, so None cannot mean "left out"
 
 
 class UserService:
@@ -57,8 +61,9 @@ class UserService:
         actor_id: str,
         role: Optional[RoleEnum] = None,
         is_active: Optional[bool] = None,
+        ward_id=KEEP,
     ) -> User:
-        """Change a role or the active flag, never leaving the system without an admin."""
+        """Change a role, the active flag or the ward, never leaving the system without an admin."""
         # Locks the admins on a server database, so two of them cannot remove
         # each other at the same time. SQLite ignores it; see the count below.
         admins = self._active_admins().with_for_update().all()
@@ -70,12 +75,20 @@ class UserService:
         if not user:
             raise ResourceNotFound("User", user_id)
 
-        before = {"role": user.role.value, "is_active": user.is_active}
+        def stored():
+            return {"role": user.role.value, "is_active": user.is_active,
+                    **({} if ward_id is KEEP else {"ward_id": user.ward_id})}
+
+        before = stored()
         if role is not None:
             user.role = role
         if is_active is not None:
             user.is_active = is_active
-        after = {"role": user.role.value, "is_active": user.is_active}
+        if ward_id is not KEEP:
+            if ward_id is not None:
+                require_ward_exists(self.db, ward_id)
+            user.ward_id = ward_id
+        after = stored()
         if after == before:
             return user
 

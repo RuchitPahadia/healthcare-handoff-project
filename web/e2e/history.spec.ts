@@ -115,7 +115,7 @@ test('the demo buttons fit a phone and are large enough to press', async ({ page
   await page.goto(`${app.url}/login`)
   await expect(page.getByRole('heading', { name: 'Demo sign-in' })).toBeVisible()
   const buttons = page.getByRole('region', { name: 'Demo sign-in' }).getByRole('button')
-  await expect(buttons).toHaveCount(5)
+  await expect(buttons).toHaveCount(6)
   await expect(buttons.first()).toHaveAccessibleName('Kiran Bhatt, admin')
   for (const button of await buttons.all()) {
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)

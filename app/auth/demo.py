@@ -99,4 +99,4 @@ def sign_in(request: DemoSignIn, db: Session = Depends(get_db)):
         raise HTTPException(404)
     # a warning, so that a quieter log level does not lose the trace
     logger.warning("Demo sign-in without a password: %s", user.email)
-    return token_response(user)
+    return token_response(db, user)

@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 from datetime import timedelta
+import logging
 import uuid
 
 from app.db.database import get_db
@@ -26,6 +27,7 @@ from app.api.v1.serializers import user_response
 from app.dependencies import CurrentUser, get_current_user
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+logger = logging.getLogger(__name__)
 
 SELF_ASSIGNABLE_ROLES = (RoleEnum.INTERN, RoleEnum.NURSE)
 
@@ -90,7 +92,7 @@ def signup(request: SignupRequest, http: Request, db: Session = Depends(get_db))
             reason=f"User {user.email} created account",
         )
         # built before the commit, so nothing can fail after the change is saved
-        response = user_response(user)
+        response = user_response(db, user)
 
     return response
 
@@ -114,14 +116,16 @@ def login(request: LoginRequest, http: Request, db: Session = Depends(get_db)):
     
     hashed = user.hashed_password if user else _UNKNOWN_USER_HASH
     if not verify_password(request.password, hashed) or not user or not user.is_active:
+        # never what was typed: people type a password into the wrong field
+        logger.warning("Sign-in refused: %s", f"account {user.id}" if user else "no such account")
         raise InvalidCredentials()
 
     login_failures.forget(account)
     address_failures.give_back(address)
-    return token_response(user)
+    return token_response(db, user)
 
 
-def token_response(user: User) -> TokenResponse:
+def token_response(db: Session, user: User) -> TokenResponse:
     """A fresh token and the user it is for: the answer of a sign-in."""
     expires_delta = timedelta(hours=settings.jwt_expiry_hours)
     token = create_access_token(
@@ -135,7 +139,7 @@ def token_response(user: User) -> TokenResponse:
         access_token=token,
         token_type="bearer",
         expires_in=int(expires_delta.total_seconds()),
-        user=user_response(user),
+        user=user_response(db, user),
     )
 
 
@@ -145,7 +149,7 @@ def me(
     current_user: CurrentUser = Depends(get_current_user),
 ):
     """The signed-in user, as stored now."""
-    return user_response(UserRepository(db).get(current_user.user_id))
+    return user_response(db, UserRepository(db).get(current_user.user_id))
 
 
 @router.get("/health", response_model=HealthCheck, status_code=status.HTTP_200_OK)

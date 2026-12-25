@@ -185,7 +185,7 @@ export const HandoffsPage: React.FC = () => {
               No handoffs yet.{' '}
               {mayCreate
                 ? 'Start one with "New handoff".'
-                : 'One appears here when a doctor sends it to you.'}
+                : 'One appears here when somebody sends it to you.'}
             </p>
           </div>
         )}

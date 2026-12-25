@@ -1,10 +1,10 @@
 # Prior-art and evidence review
 
-Searches ran up to 24 December 2026. This is not a patent freedom-to-operate opinion. "We found no" means our searches did not find it. It does not mean it does not exist.
+Searches ran up to 25 December 2026. What was added on that day is noted in section 6. This is not a patent freedom-to-operate opinion. "We found no" means our searches did not find it. It does not mean it does not exist.
 
 Terms used below:
 
-- **Idea A.** A receiving clinician answers questions with the handoff hidden. Fixed rules build the questions and answer keys from structured fields. The number of questions rises with risk. A wrong answer shows the source line, then asks a different question on the same fact. The receiver cannot accept in the normal way until the check is passed (one wrong first answer is allowed when four facts are asked). An audited emergency override and a reassignment by an admin move responsibility without it. Senders see how often each kind of fact was missed across their handoffs.
+- **Idea A.** A receiving clinician answers questions with the handoff hidden. Fixed rules build the questions and answer keys from structured fields. The number of questions rises with risk. A wrong answer shows the source line, then asks a different question on the same fact. The receiver cannot accept in the normal way until the check is passed (every first answer must be right, decision 33 in `docs/DECISIONS.md`). An audited emergency override and a reassignment by an admin move responsibility without it. Senders see how often each kind of fact was missed across their handoffs.
 - **Idea B.** Each open task is accepted, declined or queried. No open task is left without an accountable owner.
 - **Idea C.** A public fault-injection benchmark for handoff readiness gates.
 
@@ -17,6 +17,7 @@ Terms used below:
 - The nearest items are [shift-handoff-kit](https://github.com/moataz-eldekin/shift-handoff-kit), a [sealed-plan publication](https://github.com/unpatentable/innovation-sealed-plan-handoff-fit-test-with-receptor-model-inversion-of-receiver-understan), [Handoff Quiz](https://github.com/warmarkn/handoff-quiz), the [PKAT study](https://pubmed.ncbi.nlm.nih.gov/24482325/) and an [open research proposal](https://github.com/Unjuno/agent-interface/issues/6112).
 - shift-handoff-kit already blocks a clinical acceptance until a read-back passes a plain-code check. The handoff stays visible, and a tick clears a missed point.
 - Three sceptics each rated idea A an "obvious combination".
+- Added on 25 December: [ShiftShield AI](https://github.com/vigneshwari099/Shiftshield-AI), an industrial hackathon prototype, blocks a transfer until typed answers about critical instructions pass. It is not clinical, the instruction summary stays on screen, and a supervisor can acknowledge a miss.
 
 **Question 2: is per-task ownership new (idea B)?**
 
@@ -44,7 +45,7 @@ Terms used below:
 
 | Source (title, authors, year, link) | What it does | Closest overlap with us | What is left for us | Read |
 |---|---|---|---|---|
-| [shift-handoff-kit (open-source I-PASS shift handoff app)](https://github.com/moataz-eldekin/shift-handoff-kit), moataz-eldekin, 2026 | Clinical handoff app. The receiver types a read-back. Plain code checks key points. The server refuses acceptance until each is said or ticked. An LLM writes the summary. | Hard block on a clinician acceptance. Misses are logged and shown to the outgoing clinician. Its tests include faulty drafts and wrong read-backs. | Open-book. A tick clears a miss. No closed questions, second question or risk-based count seen. Its authors call the evaluation "a smoke test, not validation". | README and selected source code. Not run. |
+| [shift-handoff-kit (open-source I-PASS shift handoff app)](https://github.com/moataz-eldekin/shift-handoff-kit), moataz-eldekin, 2026 | Clinical handoff app. The receiver types a read-back. Plain code checks key points. The server refuses acceptance until each is said or ticked. An LLM writes the summary. | Hard block on a clinician acceptance. Misses are logged and shown to the outgoing clinician. Its tests include faulty drafts and wrong read-backs. | Open-book. A tick clears a miss. No closed questions, second question or risk-based count seen. Its authors call the evaluation "a smoke test, not validation". | README and selected source code. Not run. Read again on 25 December at commit `9bb263f`: the read-back screen still says to read the handoff below it, and a tick still clears a missed point (`ReadbackCard.tsx`, `acceptHandoff`). |
 | [Sealed-Plan Handoff Fit Test with Receptor-Model Inversion of Receiver Understanding](https://github.com/unpatentable/innovation-sealed-plan-handoff-fit-test-with-receptor-model-inversion-of-receiver-understan), Unpatentable.org, 2026 (defensive publication) | Hides some plan items. The receiver speaks a plan. Software matches it and shows gaps to both clinicians. No evaluation. | Hidden content, criticality weighting, logged emergency bypass. An unresolved top-criticality item keeps the patient "open". | It fails open on a tap, the word "show" or after 90 seconds. It uses LLM methods. No second question on a miss. Scores are not tied to individuals. | README, with keyword passages of the reports |
 | [\[Research\] Critical-field receiver synthesis before human takeover activation (issue 6112)](https://github.com/Unjuno/agent-interface/issues/6112), Unjuno, 2026 | Proposal for AI-to-human takeover. The receiver restates critical fields. Mismatches are resolved before responsibility starts. | Gate on responsibility, deterministic checks, a new scenario question, emergency release. | Not clinical and no participants. It warns a checker "cannot prove a human understood the packet". | Full text |
 | [Handoff Quiz](https://github.com/warmarkn/handoff-quiz), warmarkn, 2026 | Phone app. Fixed rules turn a clinical sign-out into multiple-choice questions and answer keys. | Rule-built questions asked without showing the sign-out. It can quote the source line. | A study aid. No transfer of responsibility, sender view or risk scaling. A miss re-queues the same question. It parses free text. | README and selected code |
@@ -105,11 +106,19 @@ Terms used below:
 | [Implementing online medication reconciliation at a large academic medical center](https://pubmed.ncbi.nlm.nih.gov/18792654/), Bails et al., 2008, doi 10.1016/s1553-7250(08)34063-x | Orders are blocked until reconciliation is done. | A hard stop at a care transition. | Checks completion only. | Abstract |
 | [Clinical Shift-Handover System](https://github.com/Gurucharan-V/handover-system), Gurucharan-V, 2026 | Synthetic-data prototype with explicit acceptance, escalation and audit log. | Close to idea B. | Acceptance per patient, not per task. | README |
 | [How to Write a Handoff in EPIC and End the Day (local resident guide)](https://adityasood.me/work/resources/EPIC%20Workflows/06%20How%20to%20Do%20a%20Handoff%20and%20Sign%20Out%20in%20EPIC.pdf), residency chiefs, 2026 | One site's sign-out steps. | The receiver assigns themselves as contact. | No check shown. Not Epic documentation. | Full text |
+| [Patient handoffs: Delivering content efficiently and effectively is not enough](https://pubmed.ncbi.nlm.nih.gov/23135334/), Berger, Sten, Stockwell, 2012, doi 10.3233/jrs-2012-0573 | Describes early pilots of a structured handoff tool for the receiver (the "I-5 Tool"), so that the oncoming clinician is certain to have heard the relevant information. Clinicians reported better handoffs. No numbers in the abstract. Two later sources mention "I-5": a [mnemonic table](https://www.handoffs.org/wp-content/uploads/2022/08/Handoff-Mnemonic-Resource-Table.pdf) lists five statements (what is wrong, what to do, what to worry about, when to escalate, and that they see what the other sees) and credits Riley 2017; a [cardiac ICU paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC8782114/) credits Berger and says it was designed to "validate and verify" a shared understanding. | Argues that the receiver has a duty of their own, with a tool for it. Earlier than our idea. | In what we read, I-5 is a set of statements. We saw no questions with answer keys, hidden handoff or software block. Whether the 2012 tool held back the transfer is not settled. | Abstract; one row of the table; the passages naming I-5 in the ICU paper. The full text is closed: Europe PMC marks it subscription only and OpenAlex lists no repository copy. |
+| [Assuring Sustainable Gains in Interdisciplinary Performance Improvement: Creating a Shared Mental Model During Operating Room to Cardiac ICU Handoff](https://pubmed.ncbi.nlm.nih.gov/28654551/), Riley et al., 2017, doi 10.1097/pcc.0000000000001231 | Four-year follow-up of a theatre to paediatric cardiac ICU handoff process whose "I-5" mnemonic validates and verifies a shared mental model. Discussion of all information elements rose from 85% at 8 weeks to 94% at 4 years. | Verification of understanding built into a handoff. | The abstract describes no software and no block. Audits measure what was discussed. | Abstract |
+| [Implementing receiver-driven handoffs to the emergency department to reduce miscommunication](https://pubmed.ncbi.nlm.nih.gov/32299957/), Huth et al., 2021, doi 10.1136/bmjqs-2019-010540 | Template, receiver training, campaign and feedback for clinic to emergency department calls, 162 handoffs. Synthesis rose from 2% to 73%. Miscommunications fell from 48% to 26% (the abstract's "relative reduction" figure does not match these, so we do not quote it). Some authors hold equity in the I-PASS Institute. | The receiver leads the handoff. | No gate or hidden questions in the abstract. A before and after study. | Abstract |
+| [Obstetric shift-to-shift handover in Kerala, India: A cross-sectional mixed method study](https://doi.org/10.1371/journal.pone.0268239), Pilcher et al., 2022, doi 10.1371/journal.pone.0268239 | Observed nurses hand over 258 patients at three Kerala hospitals in 2015. A median of 6 of 25 information items was included. Allergies were mentioned for 7 patients (3%). Information was repeated back in 242 handovers (93.8%). | Evidence from India that handovers miss important items, although repeating back was usual. | No software and no test of the receiver. It measures what was said, not what was understood. | Full text (results, limitations) |
+| [The portfolio effect: an opportunity for improving handoffs quality in ICU](https://doi.org/10.1186/s12913-024-12007-7), Monard et al., 2024, doi 10.1186/s12913-024-12007-7 | Timed 2,470 patient handoffs by doctors in two French ICUs: mean 2.92 minutes each (SD 1.81). Synthesis by receiver was done in 15% (20.7% and 0.6% by unit). Cases in the second half of the round got less time. | A baseline for time per patient, and how rarely the receiver's synthesis happens. | Observation only. No receiver check. | Full text (results) |
 
 ### 2.3 Other safety-critical fields
 
 | Source (title, authors, year, link) | What it does | Closest overlap with us | What is left for us | Read |
 |---|---|---|---|---|
+| [ShiftShield AI (hackathon prototype for industrial shift handover)](https://github.com/vigneshwari099/Shiftshield-AI), vigneshwari099, 2026 | The incoming worker types an answer to a scenario question on each instruction. The server refuses the transfer (409) while a critical or high one is unresolved. Keyword rules on the instruction record (equipment and free-text restriction) make the question; text patterns, and optionally a language model, mark the answer. Two failed attempts go to a supervisor. | A hard block on a handover until the receiver's typed answers pass. It blocks a bare "yes". | Not clinical. The instruction's summary is shown above the question. A supervisor can acknowledge a miss by hand. The restriction is free text matched by keywords. We saw no answer key computed from a field's value. | README, and parts of `vhipEngine.ts`, `api.ts`, `db.ts` and `HandoverPage.tsx` at commit `35a2c35`. Not run. |
+| [ShiftRelay (shift handover for car assembly lines)](https://github.com/danial-001/shiftrelay), danial-001, 2026 | The incoming lead must open every station and write a read-back of at least 20 characters for each stop or warning before signing. | The server and database refuse acceptance without a read-back. | Not clinical. The read-back is not marked against anything. We saw no step that hides the handover. | README, one decision record (006) and keyword lines of the console source. Not run. |
+| [Shift handover software for plant control rooms](https://www.botminds.ai/solutions/shift-handover-management), Botminds, undated | Vendor page. "Each item crosses only when the on-coming lead opens it and reads it back by tag or state." Copied wording is refused. There is no accept-all. | A product claim of a block, item by item, on the incoming person's own words. | Process industry, not clinical. No questions. The page's example shows the item's text while it is read back. | Product page. Product not seen or run. |
 | [DOE-STD-1038-93 Change Notice 1, Guide to Good Practices for Operations Turnover](https://www.energy.gov/sites/default/files/2026-05/DOE-STD-1038-93_Chg_Notice_1.pdf), US Department of Energy, 1993 and 1998; archived. Also a [copy of one section](https://nuclearpowerradiation.tpub.com/s1038cn1/Good-Practices-S1038Cn10017-17.htm). | Turnover guide. Risk-graded checklists. The off-going person hands over once satisfied the relief is "fully cognizant". Then acceptance is logged. | A manual gate on understanding and acceptance. The sender keeps responsibility until then. | The sender judges. No scored questions or software gate seen. It is "should" guidance. | Selected sections of full text |
 | [Handoff strategies in settings with high consequences for failure: lessons for health care operations](https://www.interruptions.net/literature/Patterson-IntJQualHealthCare04.pdf), Patterson, Roth, Woods, Chow, Gomes, 2004, doi 10.1093/intqhc/mzh026 ([PubMed](https://pubmed.ncbi.nlm.nih.gov/15051706/)) | 21 strategies seen in space, nuclear, rail and ambulance settings. | Catalogue of receiver-side checks. Read-back was not observed during handoff updates. | No quiz or test among the strategies. | Selected sections of full text |
 | [Appendix A. Standard Operating Practice (SOP) for the Transfer of Position Responsibility (FAA JO 7110.65BB, mirror)](https://pointsixtyfive.com/xenforo/wiki/711065_appendix_a/), FAA, 2026 change | Briefing, then explicit assumption of responsibility. | Questions must be resolved before acceptance. | The receiver judges their own understanding. | Full text, mirror only |
@@ -142,6 +151,7 @@ Terms used below:
 | [Annex 11 to the Convention on International Civil Aviation: Air Traffic Services (Fifteenth Edition)](https://www.bazl.admin.ch/dam/en/sd-web/q5pNzgbPZhc4/an11_cons.pdf), ICAO, 2018 | One controlling unit per flight. No transfer without consent. | The one-owner rule. | Flights, not clinical tasks. | Selected paragraphs |
 | [EUROCONTROL Specification for On-Line Data Interchange (OLDI), Edition 6.0 (draft for public consultation)](https://www.eurocontrol.int/sites/default/files/2025-12/eurocontrol-specification-olid-6-0-for-public-consultation.pdf), EUROCONTROL, 2025 | Per-flight accept, counter-propose, reject and stand-by messages. | Maps closely to accept, decline and query. | Flights. No ownership check found in the sections read. | Selected sections |
 | [Timely follow-up of abnormal diagnostic imaging test results in an outpatient setting: are electronic medical records achieving their potential?](https://pubmed.ncbi.nlm.nih.gov/19786677/), Singh et al., 2009, doi 10.1001/archinternmed.2009.263 | Tracks acknowledged alerts. | A caution: acknowledgement was not linked to better follow-up. | Acknowledgement was not task acceptance. | Abstract |
+| [Designing Interruptive Clinical Decision Support for Unacknowledged Critical Results Through Explicit Escalation Rules, Transfer of Responsibility, and Safeguards Against Duplicate Alerts](https://doi.org/10.68159/h818574697), Bianchi, Ricci, dated 2022, doi 10.68159/h818574697 | A conceptual framework with no data of its own. It records receipt, ownership, action and resolution separately, and responsibility changes only through an accepted transfer. The publisher dates it February 2022, but Crossref's record of the DOI was created in December 2026. | Explicit acceptance before responsibility moves, with escalation. | About critical test results, not shift handoff. No check of what the receiver knows seen in the abstract or in our keyword search of the page. | Abstract and keyword passages |
 
 ### 2.5 Evaluation of AI text and safeguards (idea C and contrast)
 
@@ -153,6 +163,7 @@ Terms used below:
 | [Can LLM Judges Catch Unsafe Clinical Actions? A Fault-Injection Study](https://arxiv.org/abs/2611.33012), Ghafouri, 2026 | 416 faulty clinical agent trajectories in eight error categories. | Paired correct and faulty design, with a rule checker. | Agent actions, not handoff gates. | Abstract |
 | [National Trends in the Safety Performance of Electronic Health Record Systems From 2009 to 2018](https://pubmed.ncbi.nlm.nih.gov/32469412/), Classen et al., 2020, doi 10.1001/jamanetworkopen.2020.5547 | 8,657 hospital-years of the Leapfrog order-entry test. | Planted dangerous inputs test a clinical safeguard. | Medication orders, not handoffs. | Abstract |
 | [Relationship between medication event rates and the Leapfrog computerized physician order entry evaluation tool](https://pmc.ncbi.nlm.nih.gov/articles/PMC3715361/), Leung et al., 2013, doi 10.1136/amiajnl-2012-001549 | Describes the test. | Same. | The test scenarios are not published. | Tool description passages |
+| [AI-Based Structured Information Extraction From Synthetic Nursing Handover Transcripts: Comparative Evaluation of Large Language Models](https://doi.org/10.2196/106133), Conway et al., 2026, doi 10.2196/106133 | Language models label 203 synthetic handover transcripts, so that gaps could be raised before responsibility moves. Best micro F1 for detecting content was 0.85. | Aims at the same moment, before transfer, with synthetic data. | It checks what was said, not what the receiver knows. No gate built. The authors claim no clinical effectiveness. | Abstract |
 
 ### 2.6 Evidence on evaluation, hard stops, overrides and time
 
@@ -191,6 +202,7 @@ Figures are from the sources. Quotation marks show their own words. None of thes
 - Recall with SBAR rose from 43.4% to 52.6% (P=0.004). The gain was not significant against the comparison hospital ([Randmaa 2016](https://pubmed.ncbi.nlm.nih.gov/26760400/)).
 - Printed handout kept 99% of information, note-taking 85.5%, verbal only 2.5% ([Bhabra 2007](https://pubmed.ncbi.nlm.nih.gov/17394718/)).
 - Concept accuracy was 35% for incoming and 62% for outgoing nurses ([Drach-Zahavy 2017](https://pubmed.ncbi.nlm.nih.gov/28595111/)).
+- In two ICUs, synthesis by the receiver was done in 15% of 2,470 patient handoffs ([Monard 2024](https://doi.org/10.1186/s12913-024-12007-7)).
 - In simulated crises, anaesthetists who read back an item were "8.27 (p<0.001)" times "more likely to know the information compared with no verbal response" ([Boyd 2014](https://pubmed.ncbi.nlm.nih.gov/25114268/)). This was observational.
 - Deliberate processing gave more inferences (7.24 vs 3.22) but fewer correct idea units (21.1% vs 25.3%) ([van Heesch 2021](https://pubmed.ncbi.nlm.nih.gov/33637429/)).
 - Incoming refinery operators recalled 51.06% with a structured logbook and 42.10% without. Probe accuracy was 48.57% to 56.43% ([Plocher 2011](https://process.honeywell.com/content/dam/process/en/documents/document-lists/doc_asm-consortium/white-papers/July%2031%202011%20-%20Effective%20Shift%20Handover.pdf)). Differences between logbooks were trends only.
@@ -217,6 +229,7 @@ These are medication and imaging alerts. They are only an analogy for a handoff 
 - I-PASS, residents: oral handoff 2.4 and 2.5 minutes per patient, P=0.55 ([Starmer 2014](https://pubmed.ncbi.nlm.nih.gov/25372088/)).
 - I-PASS, nurses: median 18.8 min vs 19.9 min, p=0.48 ([Starmer et al., 2017](https://pubmed.ncbi.nlm.nih.gov/28679836/), doi 10.1136/bmjqs-2016-006224, abstract). Some authors hold equity in the I-PASS Institute.
 - Theatre to ICU: duration rose "from 4.1 ± 3.3 to 8.0 ± 3.9 minutes (P < 0.001)" across 165 transfers. Omissions fell from 4.7 to 3.7. ICU mortality and length of stay did not change ([Lane-Fall et al., 2020](https://pubmed.ncbi.nlm.nih.gov/30499797/), doi 10.1097/SLA.0000000000003137, abstract).
+- ICU doctors, morning handoff: mean 2.92 minutes per patient, SD 1.81 ([Monard et al., 2024](https://doi.org/10.1186/s12913-024-12007-7)).
 - We found no added-time figure for a comprehension gate. We must measure it.
 
 ## 4. The case against us
@@ -276,7 +289,7 @@ All points mean "not found in our searches".
 - **B.** An engineering result. A "query" state beside accept and decline, and an executable check of the ownership rule across all states of a shift handoff. Say what was checked, on which model and under which assumptions.
 - **C.** A public resource, not a new method. It should work against gates other than our own. It needs correct cases to measure false blocks, and fault types drawn from real handoff failures.
 
-Suggested wording: "In searches to 24 December 2026 we found no clinical handoff system that combines a hidden handoff, a hard block on responsibility, and rule-generated questions and keys."
+Suggested wording: "In searches to 25 December 2026 we found no clinical handoff system that combines a hidden handoff, a hard block on responsibility, and rule-generated questions and keys."
 
 ## 5. Corrections to the earlier report
 
@@ -305,6 +318,7 @@ The first research round left both items unresolved. Both now check out.
 - After merging repeats, the verified lane records cover 79 works.
 - We added 4 works from the first round and 17 opened only by sceptics. One record that failed only on a missing DOI (Plocher) was also opened by a sceptic, so it is included with its corrected citation. That makes 101 works used.
 - Tools included web search, PubMed, Crossref, OpenAlex, arXiv, Google Patents pages and GitHub.
+- Added on 25 December 2026, on top of the count above: Berger, Riley, Huth, Pilcher, Monard, Bianchi and Ricci, and Conway. We also checked the papers that cite PKAT (6.3).
 
 ### 6.2 Read only as an abstract
 
@@ -313,6 +327,7 @@ The first research round left both items unresolved. Both now check out.
 - **Hard stops and overrides:** Powers, Strom, Nanji, Poly, Wright, Adelman, Bails, Lane-Fall, Singh.
 - **Ownership:** Grando 2011, Papapanagiotou 2012 and 2013/2014, Manataki 2017, Gonzalo.
 - **Other:** Ghafouri, Fox, Classen, Chaisson, Politis.
+- **Added on 25 December:** Berger, Riley, Huth, Conway.
 - Abraham and Davis come from the first round, and rest largely on abstracts.
 
 ### 6.3 Not searched, or searched thinly
@@ -322,8 +337,8 @@ The first research round left both items unresolved. Both now check out.
 - Vendor documentation behind logins, such as Epic and Oracle Health build guides.
 - Non-English sources.
 - Idea C had no dedicated lane search. Sceptic searches on it were short.
-- An audited emergency override of a comprehension gate was not specifically searched.
-- Papers citing PKAT were checked only in part, so a later build of its suggestion is not ruled out.
+- An audited emergency override of a comprehension gate got one web query, on 25 December (6.5). Still thin.
+- Papers citing PKAT ([Bates 2014](https://pubmed.ncbi.nlm.nih.gov/24482325/)), checked on 25 December 2026. Semantic Scholar listed 20, OpenAlex 22 and Europe PMC 13: 23 different works together. We read the abstract of 17. None of those 17 abstracts describes the questionnaire made into a check before responsibility moves. The nearest we saw adapted it to measure agreement on daily goals during cardiac ICU rounds, where agreement rose from 62% to 85% with goals written on a whiteboard (doi 10.1097/pcc.0000000000000790). The other 6 are not ruled out: one thesis of which we saw only the start of the abstract (doi 10.3384/diss.diva-126346), and five with no abstract we could get (doi 10.1053/j.jvca.2015.01.003, 10.1007/978-3-030-66919-5_27, 10.1007/s10588-021-09326-z, 10.1007/978-3-031-24709-5_6, and "Improving documentation at transitions of care for complex patients", 2017, listed without a DOI). No full texts were read for this, and Scopus and Google Scholar were not searched.
 
 ### 6.4 Lanes and access failures
 
@@ -334,9 +349,55 @@ The first research round left both items unresolved. Both now check out.
 - Some PubMed calls failed. One sceptic's GitHub searches all returned zero, so they show nothing.
 - An unresolved lead on idea C: a GitHub issue about a maritime handover readiness benchmark returned "not found".
 
+### 6.5 Search of 25 December 2026 for close work
+
+The aim was to prove the claim wrong. Nothing we opened has all of it. These are additions to the count in 6.1.
+
+**The four closest projects, opened again**
+
+- For each: hides the handoff, asks typed answers, blocks acceptance.
+- shift-handoff-kit: last commit 23 December, `9bb263f`, "Fix a login loop". It changed one login component. Not hidden. A typed read-back, no questions. It blocks acceptance, and a tick still clears a miss.
+- Handoff Quiz: last commit 18 October, `f3434a0`. README and keyword lines of `index.html`: a study app with multiple-choice and flashcard modes. It asks without showing the sign-out (as read before). We saw no typed answers and no acceptance or transfer step.
+- Sealed-Plan publication: one commit, 7 December, `c59a9f9`. README: hides plan items, the receiver speaks rather than types, and slots open on a tap, the word "show" or after 90 seconds. An unresolved top-criticality item keeps the patient "open".
+- Unjuno issue 6112: open, last updated 1 October, two comments. The second reports a test of the protocol on fixed responses with no participants. A proposal: restated critical fields, with mismatches resolved before responsibility starts. No app to hide anything.
+
+**GitHub repository search** (public API, 31 queries answered; one, "handoff comprehension clinical", failed three times with a gateway timeout)
+
+- All dates, number of results in brackets: "handover quiz nurse" (0), "handoff quiz patient" (2), "handoff read-back clinical" (0), "handover read-back nurse" (0), "teach-back handoff" (1), "clinical handoff receiver" (0), "handoff comprehension" (3), "handoff \"acceptance gate\"" (6), "handover receiver verification" (0), "I-PASS synthesis receiver" (0), "incoming nurse acknowledge handover quiz" (0), "watch turnover quiz relieving" (0), "shift handover quiz incoming operator" (0), "handover comprehension" (1), "handoff \"teach back\" nurse" (0), "shift handover quiz" (0), "handoff understanding check patient" (0).
+- Created since 1 September: "I-PASS handoff" (2), "SBAR handover" (19), "nurse handoff" (17), "nurse handover" (22), "clinical handover" (36, 30 looked at), "shift handoff clinical" (3), "handoff comprehension check" (0), "handoff quiz" (14), "handover quiz" (1), "read-back handoff" (11), "handover \"read back\" shift" (1).
+- Updated since 1 September: "I-PASS handoff" (2), "SBAR handoff" (13), "I-PASS" (2,443, almost all unrelated, 30 looked at).
+- We looked at names and descriptions, keyword-searched the READMEs of about 35, and opened source code only for those in the tables and HikaruIchijyo/Baton. That app records "read-back" with a button. We also keyword-searched one source or README file of relief2027/shift-handover, BillyBigBro/nurse-handoff, codeme370-lgtm/3D-Ward-Nurse-HandOver and anandkgupta-dev/PULSE-Clinical-Handover: no quiz or read-back found. The akash0810-07 HandoverMind repository we checked holds only a README.
+- Code search needs a login and was not used.
+
+**Web search** (we read the titles of the 9 or 10 links each query returned, and the search tool's summary; pages were not opened unless a table lists them)
+
+- Papers: "electronic handoff tool receiver must answer questions before accepting patient responsibility comprehension check 2025 2026"; "quiz or retrieval practice to verify receiver recall after clinical handoff, software, 2025 study"; "free recall typed synthesis by receiver checked automatically electronic handoff closed-loop verification study"; "2026 arXiv OR medRxiv receiver comprehension gate handoff LLM quiz incoming clinician before accepting patient".
+- Patents: "patent patient handoff receiving clinician must correctly answer question before transfer of responsibility is accepted"; "Google Patents \"shift change\" handover incoming person must answer test questions before handover is accepted system"; "交接班 系统 接班人员 答题 通过后 才能接班 专利"; "护士 交接班 接班护士 回答问题 正确 才能 确认接班 系统 发明专利".
+- Products: "Epic handoff tool \"receiver\" acknowledge \"knowledge check\" OR \"comprehension\" before assuming care nursing handoff EHR feature 2026"; "Oracle Health Cerner handoff acknowledge receiver shift report \"accept responsibility\" comprehension check feature"; "I-PASS Institute software 2026 synthesis by receiver electronic verification new product".
+- Other fields: "shift handover software incoming operator must pass quiz before accepting shift process industry"; "military watch turnover app oncoming watchstander quiz before assuming the watch software"; "air traffic control position relief briefing electronic checklist verify relieving controller understanding before assuming position software test 2025"; "aviation maintenance shift handover software incoming technician comprehension verification quiz before sign-on"; "nuclear control room shift turnover software oncoming operator knowledge check questions before assuming the shift".
+- Override: "emergency override of comprehension check OR quiz gate with logged reason healthcare handoff \"override\" knowledge check gate software".
+- Berger: "Berger Sten Stockwell \"Patient handoffs: delivering content efficiently and effectively is not enough\" I-5 receiver tool"; "\"I-5\" handoff mnemonic receiver Children's National cardiac intensive care Berger Stockwell what the five I's stand for".
+
+**Indexes** (2024 to 2026 unless said)
+
+- Europe PMC, titles and abstracts unless said: handoff or handover with "comprehension check", "knowledge check" or "quiz" and a receiver word, any field (16 results, mostly conference abstract books); with "read-back" or "closed-loop" and electronic, software or app (3); with "retrieval practice", "quiz", "free recall" or "recall test" (3); with "receiver understanding", "receiver comprehension" or "verification of understanding" (0); with "transfer of responsibility" and understanding, recall or verification (2); with "teach-back" and a clinician word (0); with "synthesis by receiver" (9); with recall or retention and receiver, incoming or oncoming (0). Titles read. None showed a gated check.
+- Europe PMC, all years: papers citing Berger (13 titles); "I-5" with handoff and receiver words (32 and 6 results). Semantic Scholar listed 19 citations of Berger.
+- arXiv: three queries joining handoff or handover with quiz, comprehension check or read-back (0 each).
+- Google Patents query address: "(handover)(quiz)(shift)" and "(patient handoff)(comprehension)(receiver)" returned mostly radio and other unrelated patents; "(handoff)(\"correct answer\")(patient)(responsibility)" 16; "(\"shift change\")(\"answer questions\")(\"take over\")" 1; "(交接班)(答题)(接班)" 17. Titles only.
+
+**Still thin or not opened**
+
+- Google Patents began refusing requests (503). CN110838363A, CN120634179A, CN110458395A and CN114694808A matched our query words and were **not opened**; the first and last were tried twice. They may hold something close. The patent search was not systematic.
+- Berger 2012: full text closed. childrenshospitals.org refused our request, so its article on I-5 was not read.
+- We read no vendor documentation behind a login (Epic, Oracle Health), and found no public page from them or the I-PASS Institute describing a receiver knowledge check. That does not show the products lack one.
+- We found no military, air traffic control, nuclear or aviation maintenance software that tests the incoming person. Those searches were single queries of mostly guidance and vendor pages.
+- No Scopus, CINAHL or Google Scholar.
+
 ## Not verified
 
 Do not cite these without checking them by hand.
+
+**AHRQ TeamSTEPPS handoff guidance.** Not opened: ahrq.gov refused our requests (403) on 25 December 2026. A search engine's summary suggests it says responsibility stays with the sender until the receiver acknowledges the handoff. We did not read that on the page, so it is in no table. Open it by hand before citing it.
 
 **Records that failed the checking pass.** Most failed on citation details only, and the quoted text was found. The corrected citations are below.
 

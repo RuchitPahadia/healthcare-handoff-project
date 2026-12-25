@@ -2,7 +2,20 @@
 // this only hides buttons that would be refused.
 import type { Handoff, HandoffItem, User } from '../types'
 
-export const canCreateRecords = (user: User) => user.role === 'doctor' || user.role === 'admin'
+type Who = Pick<User, 'role' | 'ward'>
+
+const anywhere = (user: Who) => user.role === 'doctor' || user.role === 'admin'
+
+/** New patients and handoffs. A nurse or intern needs a ward for both. */
+export const canCreateRecords = (user: Who) => anywhere(user) || !!user.ward
+
+/** A nurse or intern may start a handoff only for a patient of their own ward. */
+export const ownWardOnly = (user: Who) => !anywhere(user)
+
+/** A shift handover is between two people of one ward, whatever their role. */
+export const canStartShift = (user: Who) => !!user.ward
+
+export const seesShifts = (user: Who) => !!user.ward || user.role === 'admin'
 
 /** Only these may open a handoff; owning one of its tasks is not enough. */
 export const mayOpen = (

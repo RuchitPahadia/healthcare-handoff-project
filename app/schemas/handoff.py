@@ -203,6 +203,7 @@ class HandoffEntry(BaseModel):
     assigned_to: str
     assigned_to_email: Optional[str] = None
     assigned_to_name: Optional[str] = None
+    session_id: Optional[str] = None
     status: str
     priority: str
     is_ready: bool

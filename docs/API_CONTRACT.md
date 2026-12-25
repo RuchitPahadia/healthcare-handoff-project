@@ -57,7 +57,7 @@ Patient: `{id, mrn, name, date_of_birth, created_by, created_at, updated_at}`; `
 | Call | Who |
 |---|---|
 | `GET /patients?q=` | list, scoped; see Searching, filtering and order |
-| `POST /patients` `{mrn, name, date_of_birth?}` | doctor, admin |
+| `POST /patients` `{mrn, name, date_of_birth?}` | doctor, admin; nurse and intern with a ward, see Wards |
 | `GET /patients/{id}` | scoped, else 403 |
 
 Scope: admin sees all. Others see patients they created, or that appear in a handoff they sent, received or have a task in.
@@ -66,7 +66,7 @@ Scope: admin sees all. Others see patients they created, or that appear in a han
 | Call | Who |
 |---|---|
 | `GET /handoffs?status=&role=&sort=&q=&patient_id=` | list, scoped: sender, receiver, task owner, admin; see Searching, filtering and order |
-| `POST /handoffs` | doctor, admin; must have access to the patient; the receiver must be an active user and not the sender |
+| `POST /handoffs` | doctor, admin; nurse and intern for a patient of their ward, see Wards; must have access to the patient; the receiver must be an active user and not the sender |
 | `GET /handoffs/{id}` | sender, receiver, admin |
 | `PATCH /handoffs/{id}` | sender, DRAFT only, partial body: a field left out is kept, null clears `pending_tests`, `medication_changes` or `additional_notes` and is 422 for the other fields; `patient_id` cannot be changed |
 | `POST /handoffs/{id}/submit` | sender; DRAFT to PENDING_REVIEW; runs the readiness gate (409 `HANDOFF_NOT_READY`, `details.failures`) |
@@ -251,3 +251,58 @@ While a user has an OPEN check, **every handoff of that patient** is locked for 
 The seconds of a check run from the `asked_at` of its first question to the `answered_at` of its last, as whole seconds. Only checks answered to the end have one: not VOID ones, nor those ended by reopening, by an override or by an escalation. Reading a line shown after a miss is part of it.
 - History: `seconds` on CHECK_PASSED and CHECK_FAILED, null if the check was not answered to the end.
 - `GET /me/missed-facts`: `time.checks` is how many such checks there are on handoffs I sent, `time.median_seconds` their median, rounded, or null if there are none. No handoff or person is named.
+
+# Wards and shift handover (added 25 December 2026; replaces the above where they differ)
+
+## Wards
+A ward is `{id, name}`. An account and a patient each have at most one. Nobody has one until an admin gives it, also not after signing up.
+
+| Call | Who | Notes |
+|---|---|---|
+| `GET /wards` | admin | `{items: [{id, name}]}`, by name |
+| `POST /wards` `{name}` | admin | 201. 1 to 100 characters, trimmed. 409 `WARD_ALREADY_EXISTS` for the same name in any case |
+| `PATCH /users/{id}` `{..., ward_id?}` | admin | a ward id, or null for none; left out: kept. 404 for an unknown ward. Audited with the old and the new ward |
+| `PATCH /patients/{id}` `{ward_id}` | admin | moves the patient to a ward, or to none with null. Audited. Nothing else of a patient can be changed |
+| `GET /users?ward=<id>` | that ward's own people, admin | the active accounts of one ward, in the usual shape. 403 for another ward. No list says who belongs to which ward otherwise: the search for a person in a check uses the same call |
+
+- The `user` object of login and `GET /auth/me` gets `ward: {id, name} | null`. A patient gets `ward_id` and `ward_name`.
+- A new patient gets the ward of whoever creates it, or none.
+
+### Who may create what
+| | Doctor, admin | Nurse, intern |
+|---|---|---|
+| See a patient | created it, meets it in a handoff, or it is in their ward; an admin all | the same |
+| `POST /patients` | always | with a ward, else 403 |
+| `POST /handoffs` | for a patient they may see | with a ward, and only for a patient of that ward, else 403 |
+
+A ward gives sight of its patients (name, MRN, date of birth) and of nothing else. Handoffs stay with their sender, receiver, responsible person, task owners and admins. The ward is read from the database on every request, and again once a write holds its lock. **No ward never matches no ward:** somebody without one gets nothing from these rules, and a patient without one belongs to nobody's ward.
+
+## Shift handover
+One person hands several patients of their ward to one other person of the same ward. Each patient keeps their own handoff, with its own gate, check and acceptance. **There is no call that sends or accepts more than one.**
+
+**Session**: `{id, ward_id, ward_name, sender_id, sender_name, receiver_id, receiver_name, started_at, ended_at, version, total, done}`. `done` counts the handoffs that are accepted (also completed), accepted with an override, or returned. The others are drafts that were never returned, and those waiting or escalated. A returned handoff that is sent again is not done.
+
+**Session page**: a Session with `items: [entry of GET /handoffs]`, `locked: [reduced entry]` and `taken_out: [{handoff_id, patient_name}]`. `items` is in the order of `sort=urgent`. Locked handoffs are in `locked` only, ordered by id, and take no part in the sorting. `total` and `done` count them by the status that `locked` shows anyway.
+
+| Call | Who | Notes |
+|---|---|---|
+| `GET /shift-sessions/candidates?q=&limit=&offset=` | with a ward, else 403 | `{total, limit, offset, items: [{id, name, mrn, date_of_birth, held, session_id}]}`: the patients of the caller's ward, those the caller holds first, then by name. `held`: the caller is responsible in the handoff of this patient that was accepted last, or nobody has accepted one and the caller created the patient. `session_id`: the caller's own open session that has the patient, or null |
+| `POST /shift-sessions` `{receiver_id, patient_ids}` | with a ward, else 403 | 201 with the Session page. 1 to 60 different patients of that ward (403 otherwise). The receiver is active, in the same ward and not the sender (422 `INVALID_RECEIVER`). Creates the session and one empty draft for each patient in one transaction, or nothing. 409 `ALREADY_IN_SESSION` with `details.patient_ids` for patients in another open session of the sender. 423 if the sender's own check hides one of them |
+| `GET /shift-sessions?open=&limit=&offset=` | signed in | `{total, limit, offset, items: [Session]}` that the caller sends or receives, newest first; an admin sees all. `open=true`: those not ended |
+| `GET /shift-sessions/{id}` | its sender, its receiver, admin | Session page |
+| `POST /shift-sessions/{id}/patients` `{patient_ids, expected_version?}` | its sender, still in that ward | adds patients late, under the same rules. Session page |
+| `POST /shift-sessions/{id}/take-out` `{handoff_id, expected_version?}` | its sender | only a draft (409 `INVALID_STATE_TRANSITION`). It stays an ordinary draft, and the sender stays responsible. Session page |
+| `POST /shift-sessions/{id}/end` `{expected_version?}` | its sender, its receiver, admin | 409 `SESSION_NOT_FINISHED` with `details.handoff_ids` of those that are not done; 423 if the caller's own check hides one of them. Session page, which says who is responsible for each patient |
+
+- After the end, adding, taking out and ending again are 409 `SESSION_ENDED`. The handoffs go on as usual.
+- **An empty draft** has the summary `""`, no deadline, no facts, no tasks, priority MEDIUM, no severity and the allergy status UNKNOWN. Nothing is copied from an earlier handoff. The gate stops it from being sent like that.
+- A handoff entry gets `session_id`, null outside a shift handover. It stays after the end.
+- While its session is open, the receiver of such a draft cannot be changed: 409 `HANDOFF_IN_SESSION`. Take it out first.
+- Session rows have a version like handoffs. Two changes that read the same version cannot both succeed: 409 `VERSION_CONFLICT`.
+- Audit rows: `SESSION_START`, `SESSION_ADD`, `SESSION_TAKE_OUT`, `SESSION_END`, entity `SHIFT_SESSION`, with the ids of the patients and handoffs. Each draft also has its own `CREATE`.
+- **Next patient** in the web app is the first one after the open one in the order of `items`, read anew, and from the top again after the last. A severity that is set can move the open patient. For the sender: a draft that was never sent (never returned), and once there is none, one that was returned. For the receiver: one waiting for their review. Never the one that is open.
+- After the end, a returned draft can get another receiver. The one before no longer sees it in the session, and it leaves their `total` and `done`. The sender and admins still see it.
+- `done` of the person taking a check can be one lower than for the others: a locked entry does not say that it was returned. A patient their check hides is never `held`.
+- A session's version changes only with the session itself, not when one of its handoffs is sent or accepted.
+- An unknown ward is 404 `WARD_NOT_FOUND`, an unknown session 404 `SHIFTSESSION_NOT_FOUND`, a handoff that is not in the session 404 `HANDOFF_NOT_FOUND`.
+- A Session page and a session list take the same number of database queries for 5 patients as for 20.

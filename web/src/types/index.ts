@@ -71,6 +71,11 @@ export interface HandoffQuery {
   offset?: number
 }
 
+export interface Ward {
+  id: string
+  name: string
+}
+
 export interface User {
   id: string
   email: string
@@ -78,6 +83,8 @@ export interface User {
   role: Role
   is_active: boolean
   created_at: string
+  /** Missing in a session stored before there were wards. */
+  ward?: Ward | null
 }
 
 export interface UserSummary {
@@ -115,6 +122,8 @@ export interface Patient {
   created_by: string
   created_at: string
   updated_at: string
+  ward_id: string | null
+  ward_name: string | null
 }
 
 export interface CreatePatientRequest {
@@ -151,6 +160,8 @@ export interface HandoffEntry {
   responsible_email: string | null
   responsible_name: string | null
   content_version: number
+  /** The shift handover it belongs to; stays after the end. */
+  session_id: string | null
   check: CheckSummary
   override: Override | null
   /** The latest return, while the handoff is a draft again. */
@@ -426,4 +437,39 @@ export interface Toast {
   id: string
   type: 'success' | 'error' | 'warning' | 'info'
   message: string
+}
+
+/** One person handing several patients of a ward to another. */
+export interface ShiftSession {
+  id: string
+  ward_id: string
+  ward_name: string | null
+  sender_id: string
+  sender_name: string | null
+  receiver_id: string
+  receiver_name: string | null
+  started_at: string
+  ended_at: string | null
+  version: number
+  total: number
+  /** Accepted, accepted by override, or returned. */
+  done: number
+}
+
+export interface ShiftSessionPage extends ShiftSession {
+  /** In the order of `sort=urgent`. Never sorted again here. */
+  items: HandoffEntry[]
+  locked: LockedHandoff[]
+  taken_out: { handoff_id: string; patient_name: string | null }[]
+}
+
+/** A patient of the caller's ward, to choose for a shift handover. */
+export interface ShiftCandidate {
+  id: string
+  name: string
+  mrn: string
+  date_of_birth: string | null
+  held: boolean
+  /** The caller's own open session that has the patient. */
+  session_id: string | null
 }

@@ -106,7 +106,9 @@ export const HandoffContent: React.FC<HandoffContentProps> = ({ handoff, items, 
   return (
     <div className="panel print:border-0 print:p-0">
       <Section id="summary" title="Summary">
-        <p className="break-words whitespace-pre-line">{handoff.diagnosis_summary}</p>
+        <p className="break-words whitespace-pre-line">
+          {handoff.diagnosis_summary || <span className="text-muted">No summary yet</span>}
+        </p>
         <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3">
           <div>
             <dt className="text-sm text-muted">Follow-up deadline</dt>

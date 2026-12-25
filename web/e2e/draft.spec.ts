@@ -30,7 +30,7 @@ test('a doctor writes a handoff, is told what is missing, and sends it', async (
   await page.goto(`${app.url}/handoffs/new`)
   await page.getByLabel('Patient').selectOption({ label: 'Synthetic Patient One (MRN DEMO-001)' })
   const receiver = page.getByLabel('Receiver', { exact: true })
-  const nurse = receiver.locator('option', { hasText: 'demo.nurse' })
+  const nurse = receiver.locator('option', { hasText: 'demo.nurse@' })
   await receiver.selectOption((await nurse.getAttribute('value'))!)
   await page.getByLabel('Diagnosis summary').fill('Day three after a hip fracture repair.')
   await page.getByLabel('Follow-up deadline').fill(await localInput(page, inHours(30)))

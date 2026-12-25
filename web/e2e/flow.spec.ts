@@ -1,7 +1,7 @@
 // The main path, from waiting to completed, and the ways out of it.
 import { expect, test, type Page } from '@playwright/test'
 import {
-  answer, checkIsOpen, closeChecks, demoHandoffs, enter, openQuestion, question, settled, startApp, type App,
+  answer, checkIsOpen, closeChecks, demoHandoffs, enter, openQuestion, passCheck, question, settled, startApp, type App,
 } from './app'
 import { inHours, sentHandoff } from './make'
 
@@ -13,16 +13,6 @@ test.beforeAll(async () => {
 })
 test.afterEach(() => void closeChecks(app))
 test.afterAll(() => app?.stop())
-
-async function passCheck(page: Page) {
-  await expect(page.getByRole('heading', { name: 'Receiver check' })).toBeVisible()
-  for (let asked = 0; asked < 6; asked++) {
-    if (await page.getByText('Check passed').isVisible()) return
-    const { prompt } = await answer(app, page, true)
-    await expect(question(page)).not.toHaveText(prompt)
-  }
-  await expect(page.getByText('Check passed')).toBeVisible()
-}
 
 test('a receiver logs in, reads, decides, passes the check, accepts and completes', async ({
   page,
@@ -48,7 +38,7 @@ test('a receiver logs in, reads, decides, passes the check, accepts and complete
   await expect(page.getByText('All decided')).toBeVisible()
 
   await page.getByRole('button', { name: 'Start the check' }).click()
-  await passCheck(page)
+  await passCheck(app, page)
   await page.getByRole('link', { name: 'Go to the handoff to accept' }).click()
   await page.getByRole('button', { name: 'Accept handoff' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'You are now responsible' })).toContainText(
@@ -141,7 +131,7 @@ test('a dose in another unit and a misspelled name are right, and nonsense costs
   await enter(page, { amount: '1000', unit: 'mg' })
   await expect(page.getByText('Question 2 of 2')).toBeVisible()
   await expect(page.getByLabel('Date and time')).toBeFocused()
-  await passCheck(page)
+  await passCheck(app, page)
 
   const name = await sentHandoff(app, 'doctor1', 'intern', {
     facts: [{ kind: 'MEDICATION', payload: { drug: 'Furosemide', action: 'STOP' } }],
@@ -153,7 +143,7 @@ test('a dose in another unit and a misspelled name are right, and nonsense costs
   await expect(question(page)).toHaveText('Which medication is to be stopped?')
   await enter(page, { text: 'furosemde' })
   await expect(page.getByText('Question 2 of 2')).toBeVisible()
-  await passCheck(page)
+  await passCheck(app, page)
 })
 
 test('a test, the person who owns it and a time are entered, and a wrong time shows the line', async ({

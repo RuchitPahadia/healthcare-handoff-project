@@ -6,7 +6,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { useLogout } from '../../hooks/useLogout'
 import { ownName } from '../../utils/people'
-import { MORE, RAIL, settings, TABS } from './navigation'
+import { more, rail, settings, TABS } from './navigation'
 import { ShortcutHelp } from './ShortcutHelp'
 
 interface LayoutProps {
@@ -49,7 +49,7 @@ export const Layout: React.FC<LayoutProps> = ({
   }, [title])
 
   // Pages reached through "More" light it up.
-  const inMore = MORE.some(({ to }) => pathname.startsWith(to))
+  const inMore = more(user).some(({ to }) => pathname.startsWith(to))
 
   return (
     <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[13rem_minmax(0,1fr)]">
@@ -61,7 +61,7 @@ export const Layout: React.FC<LayoutProps> = ({
           HandoffPro
           <span className="block text-sm font-normal">Synthetic data only</span>
         </p>
-        {RAIL.map(({ to, label, icon: Icon }) => (
+        {rail(user).map(({ to, label, icon: Icon }) => (
           <NavLink key={to} to={to} end={to === '/'} className={railLink}>
             <Icon size={20} aria-hidden="true" /> {label}
           </NavLink>

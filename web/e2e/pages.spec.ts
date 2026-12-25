@@ -7,11 +7,23 @@ import { demoHandoffs, settled, startApp, type App, type DemoHandoff, type Perso
 
 let app: App
 let demo: Record<string, DemoHandoff>
+let shift = ''
 
 test.beforeAll(async () => {
   test.setTimeout(180_000)
   app = await startApp()
   demo = await demoHandoffs(app)
+  // A doctor's, so that the nurse's lists stay empty.
+  const patient = (await app.api('doctor1', 'POST', '/patients', {
+    mrn: 'PAGES-1',
+    name: 'Synthetic Patient With A Rather Long Name',
+  })) as { id: string }
+  const [receiver] = app.sql("SELECT id FROM users WHERE email = 'demo.nurse2@example.com'")
+  const made = await app.api('doctor1', 'POST', '/shift-sessions', {
+    receiver_id: receiver.id,
+    patient_ids: [patient.id],
+  })
+  shift = (made as { id: string }).id
 })
 test.afterAll(() => app?.stop())
 
@@ -37,6 +49,10 @@ const PAGES: [name: string, who: Person | null, path: () => string][] = [
   ['missed-facts', 'doctor1', () => '/missed-facts'],
   ['settings', 'doctor1', () => '/settings'],
   ['more', 'doctor1', () => '/more'],
+  ['shifts', 'doctor1', () => '/shifts'],
+  ['shift', 'doctor1', () => `/shifts/${shift}`],
+  ['shift-new', 'doctor1', () => '/shifts/new'],
+  ['wards', 'admin', () => '/wards'],
   ['not-found', 'doctor1', () => '/no-such-page'],
   ['check', 'doctor2', () => `/checks/${check}`],
 ]

@@ -19,6 +19,8 @@ interface LayoutProps {
   banner?: React.ReactNode
   /** Takes the place of the bottom bar on phones: the page's main action. */
   actionBar?: React.ReactNode
+  /** The part of the app this page belongs to, where its address does not say. */
+  section?: string
   /** For lists: they show handoffs whose receiver has not passed the check yet. */
   noPrint?: boolean
 }
@@ -32,12 +34,30 @@ export const Footer: React.FC = () => (
 const railLink =
   'flex min-h-11 items-center gap-3 rounded-control px-3 py-2 hover:bg-shell-current aria-[current=page]:bg-shell-current aria-[current=page]:font-semibold'
 
+/** Lit for its own addresses, or, on a page of another part, for that part. */
+const NavItem: React.FC<{
+  to: string
+  section?: string
+  className: string
+  children: React.ReactNode
+}> = ({ to, section, className, children }) =>
+  section ? (
+    <Link to={to} className={className} aria-current={to === section ? 'page' : undefined}>
+      {children}
+    </Link>
+  ) : (
+    <NavLink to={to} end={to === '/'} className={className}>
+      {children}
+    </NavLink>
+  )
+
 export const Layout: React.FC<LayoutProps> = ({
   title,
   children,
   back,
   banner,
   actionBar,
+  section,
   noPrint,
 }) => {
   const { user } = useAuth()
@@ -49,7 +69,7 @@ export const Layout: React.FC<LayoutProps> = ({
   }, [title])
 
   // Pages reached through "More" light it up.
-  const inMore = more(user).some(({ to }) => pathname.startsWith(to))
+  const inMore = more(user).some(({ to }) => (section ?? pathname).startsWith(to))
 
   return (
     <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[13rem_minmax(0,1fr)]">
@@ -62,9 +82,9 @@ export const Layout: React.FC<LayoutProps> = ({
           <span className="block text-sm font-normal">Synthetic data only</span>
         </p>
         {rail(user).map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} end={to === '/'} className={railLink}>
+          <NavItem key={to} to={to} section={section} className={railLink}>
             <Icon size={20} aria-hidden="true" /> {label}
-          </NavLink>
+          </NavItem>
         ))}
         <div className="mt-auto space-y-1 pt-6">
           <NavLink to={settings.to} className={railLink}>
@@ -124,16 +144,16 @@ export const Layout: React.FC<LayoutProps> = ({
           className="on-shell sticky bottom-0 z-30 grid grid-cols-4 bg-shell p-1 text-on-shell lg:hidden print:hidden"
         >
           {TABS.map(({ to, label, icon: Icon }) => (
-            <NavLink
+            <NavItem
               key={to}
               to={to}
-              end={to === '/'}
+              section={section}
               className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-control text-sm aria-[current=page]:bg-shell-current aria-[current=page]:font-semibold ${
                 to === '/more' && inMore ? 'bg-shell-current font-semibold' : ''
               }`}
             >
               <Icon size={20} aria-hidden="true" /> {label}
-            </NavLink>
+            </NavItem>
           ))}
         </nav>
       )}

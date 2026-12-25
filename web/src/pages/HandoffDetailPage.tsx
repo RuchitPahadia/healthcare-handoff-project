@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Printer } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, leaveForCheck } from '../api/client'
@@ -24,7 +24,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useNow } from '../hooks/useNow'
 import { useReloadOnCheck } from '../hooks/useReloadOnCheck'
 import { useResource } from '../hooks/useResource'
-import { useShift } from '../hooks/useShift'
+import { shiftPlace, useShift } from '../hooks/useShift'
 import { useToast } from '../hooks/useToast'
 import { useRun } from '../hooks/useRun'
 import type { Handoff, User } from '../types'
@@ -118,6 +118,21 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
   const navigate = useNavigate()
   const page = useRef<HTMLDivElement>(null)
 
+  // Accepting inside a shift handover: on to the next patient, once its button is there.
+  const statusSeen = useRef<string>(undefined)
+  const toNext = useRef(false)
+  const nextButton = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const status = data?.handoff.status
+    if (statusSeen.current === 'PENDING_REVIEW' && status === 'ACCEPTED') toNext.current = true
+    statusSeen.current = status
+    const button = nextButton.current?.querySelector('button')
+    if (!toNext.current || !button) return
+    toNext.current = false
+    // After the dialog of an override has closed and the focus was put back.
+    setTimeout(() => button.focus())
+  })
+
   if (!data) {
     return (
       <Layout title="Handoff" back={BACK}>
@@ -208,9 +223,12 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
     }
   }
   const hasNext = !!shift && !shift.ended_at && !!nextPatient(shift, user.id, id)
+  // Once it is accepted, the next patient matters more than completing this one.
+  const nextFirst = hasNext && can.complete
 
   const mainButton = main && (
     <Button
+      variant={nextFirst ? 'secondary' : 'primary'}
       className="w-full"
       disabled={!!busy || !!main.blocked}
       aria-describedby={main.blocked ? 'main-blocked' : main.describedBy}
@@ -327,6 +345,7 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
     <Layout
       title="Handoff"
       back={BACK}
+      {...shiftPlace(shift)}
       banner={
         <div className={mayPrint ? '' : 'print:hidden'}>
           <PatientLine handoff={handoff} />
@@ -353,9 +372,14 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
           <ShiftLine shift={shift} onBack={(to) => maySetOff() && navigate(to)}>
             {hasNext && (
               // The page's one filled button, if nothing else on it is.
-              <Button variant={main ? 'secondary' : 'primary'} onClick={() => void openNext()}>
-                Next patient
-              </Button>
+              <span ref={nextButton}>
+                <Button
+                  variant={main && !nextFirst ? 'secondary' : 'primary'}
+                  onClick={() => void openNext()}
+                >
+                  Next patient
+                </Button>
+              </span>
             )}
           </ShiftLine>
         )}

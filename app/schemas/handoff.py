@@ -197,6 +197,7 @@ class HandoffEntry(BaseModel):
     id: str
     patient_id: str
     patient_name: Optional[str] = None
+    patient_mrn: Optional[str] = None
     created_by: str
     created_by_email: Optional[str] = None
     created_by_name: Optional[str] = None

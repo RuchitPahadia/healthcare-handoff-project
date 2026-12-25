@@ -7,7 +7,7 @@ import { Layout } from '../components/common/Layout'
 import { Modal } from '../components/common/Modal'
 import { PageHeading } from '../components/common/PageHeading'
 import { LockedRow } from '../components/handoffs/HandoffRow'
-import { AddPatients, EndShift, TakeOut } from '../components/shifts/ShiftDialogs'
+import { AddPatients, CHECK_FIRST, EndShift, TakeOut } from '../components/shifts/ShiftDialogs'
 import { ShiftHeadings, ShiftPatientRow } from '../components/shifts/ShiftPatientRow'
 import { useAuth } from '../hooks/useAuth'
 import { useNow } from '../hooks/useNow'
@@ -15,7 +15,7 @@ import { useReloadOnCheck } from '../hooks/useReloadOnCheck'
 import { useResource } from '../hooks/useResource'
 import { lockedChecks } from '../utils/home'
 import { personName } from '../utils/people'
-import { nextPatient, progressText, runningText } from '../utils/shift'
+import { nextPatient, patientText, progressText, runningText } from '../utils/shift'
 import { whenText } from '../utils/time'
 import { buttonClass } from '../utils/ui'
 
@@ -92,11 +92,21 @@ const Shift: React.FC<{ id: string }> = ({ id }) => {
               </Button>
             )}
             {mayEnd && (
-              <Button variant={next ? 'secondary' : 'primary'} onClick={() => setDialog('end')}>
+              <Button
+                variant={next ? 'secondary' : 'primary'}
+                disabled={locked.length > 0}
+                aria-describedby={locked.length > 0 ? 'end-check-first' : undefined}
+                onClick={() => setDialog('end')}
+              >
                 End the shift handover
               </Button>
             )}
           </div>
+        )}
+        {mayEnd && locked.length > 0 && (
+          <p id="end-check-first" className="text-muted">
+            {CHECK_FIRST}
+          </p>
         )}
 
         {locked.length > 0 && (
@@ -133,10 +143,10 @@ const Shift: React.FC<{ id: string }> = ({ id }) => {
                       to={`/handoffs/${entry.handoff_id}`}
                       className="link inline-flex min-h-11 items-center lg:min-h-9"
                     >
-                      {entry.patient_name ?? 'Unknown patient'}
+                      {patientText(entry)}
                     </Link>
                   ) : (
-                    (entry.patient_name ?? 'Unknown patient')
+                    patientText(entry)
                   )}
                 </li>
               ))}

@@ -1,5 +1,5 @@
 // Adding a patient late, taking a draft out, and ending a shift handover.
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../../api/client'
 import { errorCode, errorMessage, isVersionConflict, namedIds } from '../../api/errors'
 import { useBlockClose } from '../../hooks/useBlockClose'
@@ -7,11 +7,13 @@ import { useResource } from '../../hooks/useResource'
 import { useToast } from '../../hooks/useToast'
 import type { ShiftSessionPage } from '../../types'
 import { personName } from '../../utils/people'
-import { leftText, leftToDo, MAX_PATIENTS } from '../../utils/shift'
+import { leftText, leftToDo, MAX_PATIENTS, patientText } from '../../utils/shift'
 import { Button } from '../common/Button'
 import { ErrorMessage } from '../common/ErrorMessage'
 import { Field } from '../common/Field'
 import { PatientPicker } from './PatientPicker'
+
+export const CHECK_FIRST = 'Finish your open check before ending the shift handover.'
 
 const CHANGED =
   'The shift handover changed. It has been reloaded: check it, then try again.'
@@ -115,7 +117,7 @@ export const TakeOut: React.FC<Props> = ({ session, reload, onClose }) => {
               .filter((h) => h.status === 'DRAFT')
               .map((h) => (
                 <option key={h.id} value={h.id}>
-                  {h.patient_name ?? 'Unknown patient'}
+                  {patientText(h)}
                 </option>
               ))}
           </select>
@@ -136,6 +138,15 @@ export const EndShift: React.FC<Props> = ({ session, reload, onClose }) => {
   const [left, setLeft] = useState<ReturnType<typeof leftToDo>>([])
   const { write, busy, error } = useWrite(reload, onClose)
   const data = fresh.data
+  const checking = !!data?.locked.length
+  // Above the list, and brought into view: the button that was pressed is below it.
+  const refusal = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!left.length) return
+    refusal.current?.focus({ preventScroll: true })
+    // Its top: the list of those left can be taller than the dialog.
+    refusal.current?.scrollIntoView({ block: 'start' })
+  }, [left])
 
   const refused = async (failure: unknown) => {
     await fresh.reload()
@@ -152,28 +163,8 @@ export const EndShift: React.FC<Props> = ({ session, reload, onClose }) => {
 
   return (
     <div className="space-y-4">
-      <ErrorMessage message={fresh.error} />
-      {!data && !fresh.error && <p className="text-muted">Loading...</p>}
-      {data && (
-        <>
-          <p>Who is responsible for each patient now:</p>
-          <ul className="rows">
-            {data.locked.map((entry) => (
-              <li key={entry.id} className="px-4 py-2 break-words">
-                {entry.patient_name ?? 'A patient'}: hidden while your check is open
-              </li>
-            ))}
-            {data.items.map((h) => (
-              <li key={h.id} className="px-4 py-2 break-words">
-                {h.patient_name ?? 'Unknown patient'}:{' '}
-                <strong>{personName(h.responsible_name)}</strong>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
       {left.length > 0 && (
-        <div role="alert" className="space-y-1">
+        <div ref={refusal} tabIndex={-1} role="alert" className="space-y-1">
           <p className="font-semibold">
             The shift handover cannot end yet. {leftText(left.length)}
           </p>
@@ -187,7 +178,38 @@ export const EndShift: React.FC<Props> = ({ session, reload, onClose }) => {
         </div>
       )}
       <ErrorMessage message={error} />
-      <Button className="w-full" isLoading={busy} disabled={!data} onClick={end}>
+      {checking && (
+        <p id="end-dialog-check-first" className="font-semibold">
+          {CHECK_FIRST}
+        </p>
+      )}
+      <ErrorMessage message={fresh.error} />
+      {!data && !fresh.error && <p className="text-muted">Loading...</p>}
+      {data && (
+        <>
+          <p>Who is responsible for each patient now:</p>
+          <ul className="rows">
+            {data.locked.map((entry) => (
+              <li key={entry.id} className="px-4 py-2 break-words">
+                {entry.patient_name ?? 'A patient'}: hidden while your check is open
+              </li>
+            ))}
+            {data.items.map((h) => (
+              <li key={h.id} className="px-4 py-2 break-words">
+                {patientText(h)}:{' '}
+                <strong>{personName(h.responsible_name)}</strong>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <Button
+        className="w-full"
+        isLoading={busy}
+        disabled={!data || checking}
+        aria-describedby={checking ? 'end-dialog-check-first' : undefined}
+        onClick={end}
+      >
         End the shift handover
       </Button>
     </div>

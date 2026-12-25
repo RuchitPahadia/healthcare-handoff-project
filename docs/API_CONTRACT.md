@@ -88,7 +88,7 @@ Replacing the receiver of a draft moves the old receiver's tasks to the new one 
 
 submit, accept, resolve-escalation, complete and PATCH return the handoff; escalate returns `{escalation_event, handoff_status}`.
 
-Handoff: `id, patient_id, patient_name, created_by, created_by_email, assigned_to, assigned_to_email, status, priority, is_ready, diagnosis_summary, pending_tests, medication_changes, follow_up_deadline, additional_notes, version, created_at, updated_at, sent_at, accepted_at, completed_at`.
+Handoff: `id, patient_id, patient_name, patient_mrn, created_by, created_by_email, assigned_to, assigned_to_email, status, priority, is_ready, diagnosis_summary, pending_tests, medication_changes, follow_up_deadline, additional_notes, version, created_at, updated_at, sent_at, accepted_at, completed_at`.
 `sent_at` is the time of the latest submit (from the audit log), null while the status is DRAFT.
 `status`: DRAFT, PENDING_REVIEW, ACCEPTED, COMPLETED, ESCALATED. `priority`: LOW, MEDIUM, HIGH, CRITICAL.
 
@@ -282,7 +282,7 @@ One person hands several patients of their ward to one other person of the same 
 
 **Session**: `{id, ward_id, ward_name, sender_id, sender_name, receiver_id, receiver_name, started_at, ended_at, version, total, done}`. `done` counts the handoffs that are accepted (also completed), accepted with an override, or returned. The others are drafts that were never returned, and those waiting or escalated. A returned handoff that is sent again is not done.
 
-**Session page**: a Session with `items: [entry of GET /handoffs]`, `locked: [reduced entry]` and `taken_out: [{handoff_id, patient_name}]`. `items` is in the order of `sort=urgent`. Locked handoffs are in `locked` only, ordered by id, and take no part in the sorting. `total` and `done` count them by the status that `locked` shows anyway.
+**Session page**: a Session with `items: [entry of GET /handoffs]`, `locked: [reduced entry]` and `taken_out: [{handoff_id, patient_name, patient_mrn}]`. `items` is in the order of `sort=urgent`. Locked handoffs are in `locked` only, ordered by id, and take no part in the sorting. `total` and `done` count them by the status that `locked` shows anyway.
 
 | Call | Who | Notes |
 |---|---|---|
@@ -300,7 +300,7 @@ One person hands several patients of their ward to one other person of the same 
 - While its session is open, the receiver of such a draft cannot be changed: 409 `HANDOFF_IN_SESSION`. Take it out first.
 - Session rows have a version like handoffs. Two changes that read the same version cannot both succeed: 409 `VERSION_CONFLICT`.
 - Audit rows: `SESSION_START`, `SESSION_ADD`, `SESSION_TAKE_OUT`, `SESSION_END`, entity `SHIFT_SESSION`, with the ids of the patients and handoffs. Each draft also has its own `CREATE`.
-- **Next patient** in the web app is the first one after the open one in the order of `items`, read anew, and from the top again after the last. A severity that is set can move the open patient. For the sender: a draft that was never sent (never returned), and once there is none, one that was returned. For the receiver: one waiting for their review. Never the one that is open.
+- **Next patient** in the web app is the first one after the open one in the order of `items`, read anew, and from the top again after the last. A severity that is set can move the open patient. For the sender, three groups, in this order: drafts nobody has started (no summary and no severity), then other drafts never sent (never returned), then returned ones; inside a group, the first after the open one. For the receiver: one waiting for their review. Never the one that is open.
 - After the end, a returned draft can get another receiver. The one before no longer sees it in the session, and it leaves their `total` and `done`. The sender and admins still see it.
 - `done` of the person taking a check can be one lower than for the others: a locked entry does not say that it was returned. A patient their check hides is never `held`.
 - A session's version changes only with the session itself, not when one of its handoffs is sent or accepted.

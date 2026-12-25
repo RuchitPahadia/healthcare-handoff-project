@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { api } from '../api/client'
 import type { Handoff, ShiftSessionPage } from '../types'
+import { isStarted } from '../utils/shift'
 import { useResource } from './useResource'
 
 /** Of a session, only what one handoff's page needs: no other patient's content. */
@@ -16,16 +17,27 @@ function slim(session: ShiftSessionPage, handoffId: string) {
     total,
     // False once it was taken out.
     holds: [...session.items, ...session.locked].some((h) => h.id === handoffId),
-    items: session.items.map(({ id, status, returned, assigned_to }) => ({
-      id,
-      status,
-      returned,
-      assigned_to,
+    items: session.items.map((h) => ({
+      id: h.id,
+      status: h.status,
+      returned: h.returned,
+      assigned_to: h.assigned_to,
+      // Whether, not what.
+      started: isStarted(h),
     })),
   }
 }
 
 export type Shift = ReturnType<typeof slim>
+
+/** Where the arrow and the menu of a handoff in an open shift handover lead, else null. */
+export const shiftPlace = (shift: Shift | null) =>
+  shift?.holds && !shift.ended_at
+    ? {
+        section: '/shifts',
+        back: { to: `/shifts/${shift.id}`, label: 'Shift handover' },
+      }
+    : null
 
 /**
  * The shift handover of a handoff, or null: none, not yet read, or not for this user to

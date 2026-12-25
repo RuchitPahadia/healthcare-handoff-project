@@ -5,14 +5,25 @@ import { personName } from './people.ts'
 /** How many patients one handover takes. */
 export const MAX_PATIENTS = 60
 
-type Entry = Pick<HandoffEntry, 'id' | 'status' | 'returned' | 'assigned_to'>
+/** `started` stands in for the content where only that much of it is kept. */
+type Entry = Pick<HandoffEntry, 'id' | 'status' | 'returned' | 'assigned_to'> &
+  ({ started: boolean } | Pick<HandoffEntry, 'diagnosis_summary' | 'illness_severity'>)
 type People = Pick<ShiftSession, 'sender_id' | 'receiver_id'>
+
+/** A draft somebody has started has a summary or a severity. */
+export const isStarted = (handoff: Entry) =>
+  'started' in handoff
+    ? handoff.started
+    : !!(handoff.diagnosis_summary || handoff.illness_severity)
 
 /**
  * The handoff to open next, or null: the first one after the open one in the order of
  * `items`, and from the top again after the last. The caller reads `items` anew, because a
- * severity that is set moves the patient. A draft that was never sent is one that was never
- * returned.
+ * severity that is set moves the patient.
+ *
+ * The sender gets drafts in three groups: those nobody has started, then the others never
+ * sent (never returned), then the returned ones. Without the first group, a row that moved
+ * up would put drafts just written after the open one again.
  */
 export function nextPatient(
   { sender_id, receiver_id, items }: People & { items: Entry[] },
@@ -24,13 +35,20 @@ export function nextPatient(
   let next: Entry | undefined
   if (userId === sender_id) {
     const drafts = others.filter((h) => h.status === 'DRAFT')
-    next = drafts.find((h) => !h.returned) ?? drafts[0]
+    const unsent = drafts.filter((h) => !h.returned)
+    next = unsent.find((h) => !isStarted(h)) ?? unsent[0] ?? drafts[0]
   } else if (userId === receiver_id) {
     // Reassigned by an admin, it is no longer theirs to open.
     next = others.find((h) => h.status === 'PENDING_REVIEW' && h.assigned_to === userId)
   }
   return next?.id ?? null
 }
+
+type Named = Pick<HandoffEntry, 'patient_name' | 'patient_mrn'>
+
+/** As a list says who is meant: two patients of one ward can share a name. */
+export const patientText = ({ patient_name, patient_mrn }: Named) =>
+  `${patient_name ?? 'Unknown patient'}${patient_mrn ? `, MRN ${patient_mrn}` : ''}`
 
 /** Whole minutes since the start, until the end once it ended. */
 export function minutesRunning(
@@ -41,10 +59,15 @@ export function minutesRunning(
   return Math.max(0, Math.floor((until - Date.parse(started_at)) / 60_000))
 }
 
-export const runningText = (
+export function runningText(
   session: Pick<ShiftSession, 'started_at' | 'ended_at'>,
   now: number,
-) => `${session.ended_at ? 'Took' : 'Running for'} ${minutesRunning(session, now)} min`
+) {
+  const minutes = minutesRunning(session, now)
+  const hours = Math.floor(minutes / 60)
+  const length = hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`
+  return `${session.ended_at ? 'Took' : 'Running for'} ${length}`
+}
 
 export const progressText = ({ done, total }: Pick<ShiftSession, 'done' | 'total'>) =>
   `${done} of ${total} done`
@@ -61,10 +84,13 @@ export function withText(
   return `From ${from} to ${to}`
 }
 
-type Left = Pick<HandoffEntry, 'id' | 'patient_name' | 'status' | 'returned' | 'assigned_to_name'>
+type Left = Pick<
+  HandoffEntry,
+  'id' | 'patient_name' | 'patient_mrn' | 'status' | 'returned' | 'assigned_to_name'
+>
 
 /** What a patient still needs before the handover can end, or '' if nothing. */
-export function stillNeeds(handoff: Omit<Left, 'id' | 'patient_name'>): string {
+export function stillNeeds(handoff: Omit<Left, 'id' | keyof Named>): string {
   switch (handoff.status) {
     case 'DRAFT':
       return handoff.returned ? '' : 'Still a draft: it has not been sent'
@@ -86,7 +112,7 @@ export function leftToDo(items: Left[], ids: string[]) {
     const handoff = items.find((h) => h.id === id)
     return {
       id,
-      name: handoff ? (handoff.patient_name ?? 'Unknown patient') : 'A patient not listed here',
+      name: handoff ? patientText(handoff) : 'A patient not listed here',
       // The page was older than the refusal: say no more than is known.
       need: (handoff && stillNeeds(handoff)) || 'Not done yet: load the page again',
     }

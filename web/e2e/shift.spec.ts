@@ -3,7 +3,7 @@
 // browser; without it, three are written there and the rest goes through the API.
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { checkIsOpen, passCheck, settled, startApp, type App, type Person } from './app'
+import { checkIsOpen, closeChecks, passCheck, settled, startApp, type App, type Person } from './app'
 import { checkAndAccept, inHours, writeAndSend } from './make'
 
 const FULL = process.env.FULL === '1'
@@ -289,7 +289,7 @@ test('a draft can be taken out, and the page names it', async ({ page, context }
   await page.goto(`${app.url}/shifts/${id}`)
   await page.getByRole('button', { name: 'Take a patient out' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Patient to take out').selectOption({ label: 'Ward Patient Out' })
+  await dialog.getByLabel('Patient to take out').selectOption({ label: 'Ward Patient Out, MRN W-OUT' })
   await dialog.getByRole('button', { name: 'Take out' }).click()
   const out = page.getByRole('region', { name: 'Taken out' })
   await expect(out).toContainText('Ward Patient Out')
@@ -323,4 +323,159 @@ test('an admin makes a ward and puts a person and a patient in it', async ({ pag
   await page.getByRole('dialog').getByLabel('Ward').selectOption({ label: 'Ward 9' })
   await page.getByRole('button', { name: 'Save the ward' }).click()
   await expect(page.getByRole('listitem').filter({ hasText: 'DEMO-001' })).toContainText('Ward 9')
+})
+
+/** A shift handover from the nurse to the next one, of patients made for one test. */
+async function handover(mrn: string, names: string[]) {
+  const patients: string[] = []
+  for (const [n, name] of names.entries()) {
+    const made = await app.api('nurse', 'POST', '/patients', { mrn: `${mrn}-${n + 1}`, name })
+    patients.push((made as { id: string }).id)
+  }
+  const [receiver] = app.sql("SELECT id FROM users WHERE email = 'demo.nurse2@example.com'")
+  return (await app.api('nurse', 'POST', '/shift-sessions', {
+    receiver_id: receiver.id,
+    patient_ids: patients,
+  })) as { id: string; items: Entry[] }
+}
+
+const numbered = (name: string, count: number) =>
+  Array.from({ length: count }, (_, n) => `${name} ${n + 1}`)
+
+test('"Save and next" reaches every draft once while severities move them', async ({
+  page,
+  context,
+}) => {
+  const { id } = await handover('WALK', numbered('Walk Patient', 5))
+  await app.signIn(context, 'nurse')
+  await page.goto(`${app.url}/shifts/${id}`)
+  await page.getByRole('link', { name: 'Next patient' }).click()
+  const visited: string[] = []
+  for (const severity of ['Stable', 'Watcher', 'Unstable', 'Stable', 'Watcher']) {
+    await onDraft(page)
+    const here = openId(page)
+    visited.push(here)
+    await page.getByRole('radio', { name: severity, exact: true }).check()
+    await page.getByLabel('Diagnosis summary').fill(`Seen, ${visited.length}.`)
+    await page.getByRole('button', { name: 'Save and next' }).click()
+    await expect(page).not.toHaveURL(new RegExp(here))
+  }
+  expect(new Set(visited).size).toBe(5)
+})
+
+test('a lost reply to the start leads to the shift handover that was made', async ({
+  page,
+  context,
+}) => {
+  await app.api('nurse', 'POST', '/patients', { mrn: 'LOST-1', name: 'Lost Reply Patient' })
+  await app.signIn(context, 'nurse')
+  await page.goto(`${app.url}/shifts/new`)
+  const receiver = page.getByLabel('Receiver', { exact: true })
+  const other = receiver.locator('option', { hasText: 'demo.nurse2' })
+  await receiver.selectOption((await other.getAttribute('value'))!)
+  await expect(page.getByRole('checkbox', { name: /Lost Reply Patient/ })).toBeChecked()
+  let lose = true
+  await page.route('**/api/shift-sessions', async (route) => {
+    if (route.request().method() !== 'POST' || !lose) return route.continue()
+    lose = false
+    await route.fetch()
+    await route.abort('connectionreset')
+  })
+  const start = page.getByRole('button', { name: 'Start the shift handover' })
+  await start.click()
+  await expect(page.getByRole('alert')).toContainText('Cannot reach the server')
+  await start.click()
+  await page.getByRole('link', { name: 'another open shift handover' }).click()
+  await expect(page.getByRole('region', { name: 'Patients' })).toContainText('Lost Reply Patient')
+})
+
+test('a refused end is in view, and an open check comes before ending', async ({
+  page,
+  context,
+}) => {
+  const { id, items } = await handover('END', numbered('End Patient', 20))
+  for (const { id: handoff } of items) await writeAndSend(app, 'nurse', handoff)
+  await app.signIn(context, 'nurse2')
+  await page.goto(`${app.url}/shifts/${id}`)
+  const dialog = await end(page)
+  const refusal = dialog.getByRole('alert')
+  await expect(refusal).toContainText('20 patients are left.')
+  await expect(refusal.getByText('cannot end yet')).toBeInViewport()
+  await expect(refusal).toBeFocused()
+  const list = dialog.getByText('Who is responsible for each patient now')
+  expect((await refusal.boundingBox())!.y).toBeLessThan((await list.boundingBox())!.y)
+
+  await app.api('nurse2', 'POST', `/handoffs/${items[0].id}/checks`, { timezone: 'Asia/Kolkata' })
+  await page.goto(`${app.url}/shifts/${id}`)
+  await expect(page.getByRole('button', { name: 'End the shift handover' })).toBeDisabled()
+  await expect(page.getByText('Finish your open check before ending')).toBeVisible()
+  closeChecks(app)
+})
+
+test('after accepting, "Next patient" is the filled button and has the focus', async ({
+  page,
+  context,
+}) => {
+  const { id, items } = await handover('ACC', numbered('Accept Patient', 3))
+  for (const { id: handoff } of items) await writeAndSend(app, 'nurse', handoff)
+  await app.signIn(context, 'nurse2')
+  await page.goto(`${app.url}/shifts/${id}`)
+  await page.getByRole('link', { name: 'Next patient' }).click()
+  await checkAndAcceptHere(page)
+  const next = page.getByRole('button', { name: 'Next patient' })
+  await expect(next).toBeFocused()
+  await expect(next).toHaveClass(/bg-accent/)
+  await expect(page.getByRole('button', { name: 'Complete handoff' })).not.toHaveClass(/bg-accent/)
+
+  // The same after an emergency override.
+  await next.click()
+  await page.getByRole('button', { name: 'Emergency override' }).click()
+  const override = page.getByRole('dialog')
+  await override.getByRole('textbox').fill('Cardiac arrest on the ward')
+  await override.getByRole('button', { name: 'Override and accept' }).click()
+  await expect(override).toHaveCount(0)
+  await expect(next).toBeFocused()
+})
+
+test('patients are told apart by their MRN, in rows of 36 px', async ({ page, context }) => {
+  const { id } = await handover('TWIN', [
+    'Ramesh Patil',
+    'Ramesh Patil',
+    'Mohammed Ansari',
+    'Harpreet Kaur',
+  ])
+  await app.signIn(context, 'nurse')
+  await page.goto(`${app.url}/shifts/${id}`)
+  const rows = page.locator('li[data-handoff]')
+  await expect(rows.filter({ hasText: 'MRN TWIN-1' })).toHaveCount(1)
+  await expect(rows.filter({ hasText: 'MRN TWIN-2' })).toHaveCount(1)
+  await settled(page)
+  for (const row of await rows.all()) {
+    expect((await row.boundingBox())!.height, await row.innerText()).toBeLessThanOrEqual(37)
+  }
+  await page.getByRole('button', { name: 'End the shift handover' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Ramesh Patil, MRN TWIN-2')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Take a patient out' }).click()
+  await dialog
+    .getByLabel('Patient to take out')
+    .selectOption({ label: 'Ramesh Patil, MRN TWIN-2' })
+  await dialog.getByRole('button', { name: 'Take out' }).click()
+  await expect(page.getByRole('region', { name: 'Taken out' })).toContainText(
+    'Ramesh Patil, MRN TWIN-2',
+  )
+})
+
+test('a handoff of an open shift handover leads back to it', async ({ page, context }) => {
+  const { id, items } = await handover('BACK', ['Back Patient'])
+  await app.signIn(context, 'nurse')
+  const main = page.getByRole('navigation', { name: 'Main' })
+  const lit = main.locator('[aria-current="page"]')
+  await page.goto(`${app.url}/handoffs/${items[0].id}`)
+  await expect(lit).toHaveText('Shift handover')
+  await page.setViewportSize({ width: 360, height: 740 })
+  await expect(main.getByRole('link', { name: 'Handoffs' })).not.toHaveAttribute('aria-current')
+  await page.locator('header').getByRole('link', { name: 'Shift handover' }).click()
+  await expect(page).toHaveURL(new RegExp(`/shifts/${id}$`))
 })

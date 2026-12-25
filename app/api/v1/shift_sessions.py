@@ -10,7 +10,7 @@ from app import policy
 from app.api.check_lock import locked_entries
 from app.api.v1.handoffs import URGENT
 from app.api.v1.search import MAX_SEARCH, patient_matches
-from app.api.v1.serializers import entries_for, patient_names
+from app.api.v1.serializers import entries_for, patient_labels
 from app.db.database import get_db
 from app.db.unit_of_work import unit_of_work
 from app.dependencies import CurrentUser, get_current_user
@@ -67,13 +67,15 @@ def _page(db: Session, user: CurrentUser, shift: ShiftSession) -> ShiftPage:
     # a check started since the rows were read still hides its handoff
     hidden = {entry.id for entry in locked}
     taken_out = ShiftService(db).taken_out(shift.id)
-    names = patient_names(db, {patient_id for _, patient_id in taken_out})
+    patients = patient_labels(db, {patient_id for _, patient_id in taken_out})
     return ShiftPage(
         **dict(_sessions(db, user, [shift])[0]),
         items=entries_for(db, user, [h for h in rows if h.id not in hidden]),
         locked=locked,
-        taken_out=[TakenOut(handoff_id=handoff_id, patient_name=names.get(patient_id))
-                   for handoff_id, patient_id in taken_out],
+        taken_out=[TakenOut(handoff_id=handoff_id, patient_name=name, patient_mrn=mrn)
+                   for handoff_id, (name, mrn) in (
+                       (handoff_id, patients.get(patient_id, (None, None)))
+                       for handoff_id, patient_id in taken_out)],
     )
 
 

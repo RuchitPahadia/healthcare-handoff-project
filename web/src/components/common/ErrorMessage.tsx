@@ -5,10 +5,16 @@ interface ErrorMessageProps {
   message: string
   /** For a failed background load: announce it, but leave focus where it is. */
   quiet?: boolean
+  /** Under the message, inside the alert. */
+  children?: React.ReactNode
 }
 
 /** A new error takes focus and is scrolled into view: it may be far from the button. */
-export const ErrorMessage: React.FC<ErrorMessageProps> = ({ message, quiet = false }) => {
+export const ErrorMessage: React.FC<ErrorMessageProps> = ({
+  message,
+  quiet = false,
+  children,
+}) => {
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -34,10 +40,13 @@ export const ErrorMessage: React.FC<ErrorMessageProps> = ({ message, quiet = fal
       className="flex gap-3 rounded-control border border-unstable bg-unstable-tint px-4 py-3"
     >
       <OctagonX size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-unstable" />
-      <p className="min-w-0 break-words whitespace-pre-line">
-        <strong>Error: </strong>
-        {message}
-      </p>
+      <div className="min-w-0">
+        <p className="break-words whitespace-pre-line">
+          <strong>Error: </strong>
+          {message}
+        </p>
+        {children}
+      </div>
     </div>
   ) : null
 }

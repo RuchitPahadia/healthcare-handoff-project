@@ -112,6 +112,7 @@ export async function startApp(): Promise<App> {
     sql: (query, ...values) => {
       const db = new DatabaseSync(file)
       try {
+        db.exec('PRAGMA busy_timeout = 5000') // the app may be writing
         return db.prepare(query).all(...values) as Record<string, unknown>[]
       } finally {
         db.close()

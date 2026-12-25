@@ -84,6 +84,36 @@ test('a question is asked, seen first by the sender, answered, and read by both'
   expect(app.sql('SELECT status FROM handoffs WHERE id = ?', id)).toEqual([{ status: 'DRAFT' }])
 })
 
+test('a question that is still being sent does not take the focus from the next one', async ({
+  page,
+  context,
+}) => {
+  const id = await sentHandoff(app, 'doctor1', 'nurse', CONTENT)
+  await app.signIn(context, 'nurse')
+  await page.goto(`${app.url}/handoffs/${id}`)
+  await settled(page)
+  let answered = () => {}
+  const slow = new Promise<void>((resolve) => (answered = resolve))
+  await page.route(`**/api/handoffs/${id}/questions`, async (route) => {
+    if (route.request().method() === 'POST') await slow
+    await route.continue()
+  })
+
+  await page.getByRole('button', { name: 'Ask the sender' }).click()
+  await page.getByLabel('Your question to the sender').fill('Is a relative coming today?')
+  await page.getByRole('button', { name: 'Send the question' }).click()
+  await page.getByRole('button', { name: /^Ask about this\s*: Furosemide$/ }).click()
+  const next = page.getByLabel('Your question about Furosemide')
+  await expect(next).toBeFocused()
+
+  answered()
+  await expect(page.getByLabel('Your question to the sender')).toHaveCount(0)
+  await settled(page)
+  await expect(next).toBeFocused()
+  await page.keyboard.type('Before food?')
+  await expect(next).toHaveValue('Before food?')
+})
+
 test('questions and answers are hidden while a check of the patient is open', async ({
   page,
   context,

@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { InboxQuestion, Question } from '../../types'
+import { focusLost } from '../../utils/focus'
 import { formatDateTime } from '../../utils/format'
 import { personName } from '../../utils/people'
 import { agoText } from '../../utils/time'
@@ -29,9 +30,9 @@ export const AskSender: React.FC<AskProps> = ({ button, about, disabled, onAsk }
     if (open) root.current?.querySelector('textarea')?.focus()
   }, [open])
 
-  // The form is gone: back to the button that opened it.
+  // The form is gone: back to the button that opened it, unless the user is elsewhere by now.
   useEffect(() => {
-    if (asked) root.current?.querySelector('button')?.focus()
+    if (asked && focusLost()) root.current?.querySelector('button')?.focus()
   }, [asked])
 
   return (

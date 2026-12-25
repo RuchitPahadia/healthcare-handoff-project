@@ -3,7 +3,7 @@
 
 const HOMES = 'li, section, main'
 
-const lost = () => !document.activeElement || document.activeElement === document.body
+export const focusLost = () => !document.activeElement || document.activeElement === document.body
 
 export function focusHeading(container: Element | null | undefined) {
   if (!container) return
@@ -25,8 +25,8 @@ export function rememberFocus(): () => void {
     homes.push(home)
   }
   return () => {
-    if (!lost()) return
+    if (!focusLost()) return
     if (from?.isConnected && !from.matches(':disabled')) from.focus()
-    if (lost()) focusHeading(homes.find((h) => h.isConnected) ?? document.querySelector('main'))
+    if (focusLost()) focusHeading(homes.find((h) => h.isConnected) ?? document.querySelector('main'))
   }
 }

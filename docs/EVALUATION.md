@@ -136,3 +136,20 @@ Simulated, on the same handoffs, before and after. The reader misses each asked 
 - E3, the restart experiment and the arm of E1 with the receiver check also run on this code. They are run again under new file names, and old and new are reported.
 
 **Time per check** comes from the stored times of questions and answers. No time from an automated run is reported as if a person had taken it.
+
+# Amendment 3
+
+Added 25 December 2026, 07:35 IST, on the branch `receiver-check-exact`, after the results of amendment 2 (`typed`, `typed_extra`, `marking`, `e1_typed`, `e3_typed`, `restart_typed`) and **before the code changes it describes and any result with them**. Everything above stays as it was, and so do those results.
+
+**Reason.** Three fresh reviewers read the finished code. They found faults that hurt a receiver who did read, and one hint at an answer:
+1. A drug class with a remark in brackets could not be answered with its own name: "Penicillin" was wrong for "Penicillin (anaphylaxis)".
+2. Common ways to write a strength left a word behind that was then required: "Fentanyl 25 micrograms/hour patch", "100 micrograms per puff", "1 in 1000", "2 L/min".
+3. A strength copied without its unit was taken for another strength: "Levothyroxine 100" for "Levothyroxine 100 micrograms".
+4. "Factor VII" passed for "Factor VIII", because a Roman numeral was treated as a word.
+5. An option of one question, such as "Give furosemide and call the registrar", could name the medicine that a later question asks for by typing.
+
+**What changes.** Points 1 to 4 are a **second correction of the marking rules. Amendment 2 allowed one**, so this departs from it, and the figures of the first correction stay the registered ones. Point 5 is the first of the two rounds of changes to the check that amendment 2 allows. Nothing else in the rules changes.
+
+**What is run again,** with the same seeds, cells, attackers, target and test cases: the simulation as `typed_final` ("before" is taken from `typed`), the marking list as `marking_final`, and E1's arm with the check, E3 and the restart experiment under their present names. Old and new are reported side by side.
+
+**Expected.** Nearly no change in any rate. The faults were found with wordings that our generated handoffs and the list of misspellings hardly hold, and the target stays missed by far. If a rate for attackers falls, it is not because these changes were meant to lower it.

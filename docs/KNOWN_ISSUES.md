@@ -49,5 +49,16 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 - **The time a shift handover "took" is the time between start and end.** Breaks are in it.
 - **Whether this saves anybody time is not known.** No nurse has used it.
 
+## Study mode
+- **Nobody has taken part.** The cases, the time of a session and the wording of the questions have not been tried with a person.
+- **The cases were written for this project and no clinician has read them.** They were checked by the gate, by their length and by tests, not for whether a ward would write them like this.
+- **Asked facts are few.** The check asks about 2 of 8 key facts in a stable case and 3 or 4 in an unstable one, so one person's share of asked facts moves in steps of 17 to 20 points.
+- **Whoever takes part learns during the session that questions follow.** From the second handoff on, people may read differently in every condition. The order is balanced, so this does not favour one condition, but it can make the difference smaller.
+- **N and R have no way to return a handoff or to ask the sender,** and in C a participant with no attempts left can only use the override or stop.
+- **Answers typed on a page of the recall test are lost if the page is loaded again** before "Save and go on". They are kept nowhere in the browser on purpose.
+- **The facilitator knows the condition** and sits beside the participant. Only the two people who score do not know it.
+- **Whoever can open the files of this computer can read the study database.** It is not encrypted. It holds no name.
+- **Deleting rewrites the database file.** Copies made by a backup or by an earlier export are not reached.
+
 ## Not tested
 PostgreSQL (including the upgrade and downgrade of the database to and from typed answers and questions, and searching for names with accents), several server processes at once, browsers other than Edge, and screen readers. Load is tested on SQLite with one server process (`python -m experiments.load_test`).

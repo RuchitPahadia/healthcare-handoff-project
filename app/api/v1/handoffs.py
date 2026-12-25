@@ -8,7 +8,7 @@ from app.models.patient import Patient
 
 from app.api.check_lock import ensure_not_locked, locked_entries, locked_stub
 from app.api.v1.search import MAX_SEARCH, patient_matches
-from app.api.v1.serializers import handoff_response, handoff_responses, patient_names
+from app.api.v1.serializers import handoff_entries, handoff_response, patient_names
 from app import policy
 from app.db.database import get_db
 from app.db.unit_of_work import unit_of_work
@@ -138,7 +138,7 @@ def list_handoffs(
         total=total,
         limit=limit,
         offset=offset,
-        items=handoff_responses(db, [h for h in rows if h.id not in hidden]),
+        items=handoff_entries(db, [h for h in rows if h.id not in hidden]),
         locked=locked,
     )
 

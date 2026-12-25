@@ -1,6 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import type { Handoff } from '../../types'
+import type { HandoffEntry } from '../../types'
 import { useAuth } from '../../hooks/useAuth'
 import { acceptedByOverride } from '../../utils/custody'
 import type { LockedCheck } from '../../utils/home'
@@ -21,7 +21,7 @@ const Person: React.FC<{ name: string | null; email: string | null }> = ({ name,
 )
 
 interface HandoffRowProps {
-  handoff: Handoff
+  handoff: HandoffEntry
   now: number
   action: { to: string; label: string; primary?: boolean }
   /** A further line under the people. */

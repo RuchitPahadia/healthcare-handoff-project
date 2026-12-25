@@ -20,7 +20,7 @@ from app.models.receiver_check import CheckStatusEnum, ReceiverCheck
 from app.models.user import User
 from app.schemas.fact import FactResponse
 from app.schemas.handoff import (
-    CheckSummary, EscalationRecord, HandoffResponse, ReturnRecord,
+    CheckSummary, EscalationRecord, HandoffEntry, HandoffResponse, ReturnRecord,
 )
 from app.schemas.item import ItemResponse
 from app.schemas.patient import PatientResponse
@@ -135,14 +135,14 @@ def _sent_times(db: Session, handoffs: List[Handoff]) -> dict:
             for row in _latest_audits(db, sent, AuditActionEnum.SUBMIT)}
 
 
-def handoff_responses(db: Session, handoffs: List[Handoff]) -> List[HandoffResponse]:
+def handoff_entries(db: Session, handoffs: List[Handoff]) -> List[HandoffEntry]:
+    """Handoffs as a list shows them, without their content."""
     returns, escalations = _returns_and_escalations(db, handoffs)
     people = {u for h in handoffs for u in (h.created_by, h.assigned_to, h.responsible_id)}
     people |= {row.user_id for row in returns.values()}
     people |= {user_id for _, user_id in escalations.values()}
     emails = _emails(db, people - {None})
     called = labels(db) if handoffs else {}
-    facts = _facts(db, [h.id for h in handoffs])
     names = patient_names(db, {h.patient_id for h in handoffs})
     checks = _check_summaries(db, handoffs)
     sent = _sent_times(db, handoffs)
@@ -163,7 +163,7 @@ def handoff_responses(db: Session, handoffs: List[Handoff]) -> List[HandoffRespo
             by_email=emails.get(user_id), by_name=called.get(user_id))
 
     return [
-        HandoffResponse(
+        HandoffEntry(
             id=h.id,
             patient_id=h.patient_id,
             patient_name=names.get(h.patient_id),
@@ -177,10 +177,7 @@ def handoff_responses(db: Session, handoffs: List[Handoff]) -> List[HandoffRespo
             priority=h.priority.value,
             is_ready=h.is_ready,
             diagnosis_summary=h.diagnosis_summary,
-            pending_tests=h.pending_tests,
-            medication_changes=h.medication_changes,
             follow_up_deadline=utc_iso(h.follow_up_deadline),
-            additional_notes=h.additional_notes,
             version=h.version,
             created_at=utc_iso(h.created_at),
             updated_at=utc_iso(h.updated_at),
@@ -188,13 +185,10 @@ def handoff_responses(db: Session, handoffs: List[Handoff]) -> List[HandoffRespo
             accepted_at=utc_iso(h.accepted_at),
             completed_at=utc_iso(h.completed_at),
             illness_severity=h.illness_severity.value if h.illness_severity else None,
-            allergy_status=h.allergy_status.value,
-            facts=facts.get(h.id, []),
             responsible_id=h.responsible_id,
             responsible_email=emails.get(h.responsible_id),
             responsible_name=called.get(h.responsible_id),
             content_version=h.content_version,
-            acknowledged_warnings=h.acknowledged_warnings,
             override=h.override,
             check=checks[h.id],
             returned=returned(h.id),
@@ -205,7 +199,15 @@ def handoff_responses(db: Session, handoffs: List[Handoff]) -> List[HandoffRespo
 
 
 def handoff_response(db: Session, handoff: Handoff) -> HandoffResponse:
-    return handoff_responses(db, [handoff])[0]
+    return HandoffResponse(
+        **dict(handoff_entries(db, [handoff])[0]),
+        pending_tests=handoff.pending_tests,
+        medication_changes=handoff.medication_changes,
+        additional_notes=handoff.additional_notes,
+        allergy_status=handoff.allergy_status.value,
+        facts=_facts(db, [handoff.id]).get(handoff.id, []),
+        acknowledged_warnings=handoff.acknowledged_warnings,
+    )
 
 
 def item_responses(db: Session, items: List[HandoffItem]) -> List[ItemResponse]:

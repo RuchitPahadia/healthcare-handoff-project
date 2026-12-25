@@ -55,7 +55,7 @@ export interface Page<T> {
 }
 
 /** A page of GET /handoffs. */
-export interface HandoffList extends Page<Handoff> {
+export interface HandoffList extends Page<HandoffEntry> {
   /** Every handoff hidden by the user's open check, whatever was asked for. */
   locked: LockedHandoff[]
 }
@@ -123,7 +123,8 @@ export interface CreatePatientRequest {
   date_of_birth?: string
 }
 
-export interface Handoff {
+/** A handoff in a list: what a row shows, without what the receiver check asks. */
+export interface HandoffEntry {
   id: string
   patient_id: string
   patient_name: string | null
@@ -137,10 +138,7 @@ export interface Handoff {
   priority: Priority
   is_ready: boolean
   diagnosis_summary: string
-  pending_tests: string | null
-  medication_changes: string | null
   follow_up_deadline: string | null
-  additional_notes: string | null
   version: number
   created_at: string
   updated_at: string
@@ -149,19 +147,25 @@ export interface Handoff {
   accepted_at: string | null
   completed_at: string | null
   illness_severity: Severity | null
-  allergy_status: AllergyStatus
-  facts: Fact[]
   responsible_id: string
   responsible_email: string | null
   responsible_name: string | null
   content_version: number
-  acknowledged_warnings: AcknowledgedWarning[]
   check: CheckSummary
   override: Override | null
   /** The latest return, while the handoff is a draft again. */
   returned?: Returned | null
   /** The latest escalation, while it is open. */
   escalation?: Escalation | null
+}
+
+export interface Handoff extends HandoffEntry {
+  pending_tests: string | null
+  medication_changes: string | null
+  additional_notes: string | null
+  allergy_status: AllergyStatus
+  facts: Fact[]
+  acknowledged_warnings: AcknowledgedWarning[]
 }
 
 export interface Returned {

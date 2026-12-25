@@ -191,8 +191,8 @@ class LockedHandoff(BaseModel):
     check_id: str
 
 
-class HandoffResponse(BaseModel):
-    """A handoff, as listed in docs/API_CONTRACT.md."""
+class HandoffEntry(BaseModel):
+    """A handoff in a list: what a row shows, and nothing else the receiver check asks."""
 
     id: str
     patient_id: str
@@ -207,10 +207,7 @@ class HandoffResponse(BaseModel):
     priority: str
     is_ready: bool
     diagnosis_summary: str
-    pending_tests: Optional[str]
-    medication_changes: Optional[str]
     follow_up_deadline: Optional[str]
-    additional_notes: Optional[str]
     version: int
     created_at: str
     updated_at: str
@@ -218,22 +215,30 @@ class HandoffResponse(BaseModel):
     accepted_at: Optional[str]
     completed_at: Optional[str]
     illness_severity: Optional[str] = None
-    allergy_status: str = "UNKNOWN"
-    facts: List[FactResponse] = Field(default_factory=list)
     responsible_id: Optional[str] = None
     responsible_email: Optional[str] = None
     responsible_name: Optional[str] = None
     content_version: int = 1
-    acknowledged_warnings: List[AcknowledgedWarning] = Field(default_factory=list)
     check: CheckSummary = Field(default_factory=CheckSummary)
     override: Optional[Override] = None
     returned: Optional[ReturnRecord] = None
     escalation: Optional[EscalationRecord] = None
 
 
+class HandoffResponse(HandoffEntry):
+    """A handoff, as listed in docs/API_CONTRACT.md."""
+
+    pending_tests: Optional[str]
+    medication_changes: Optional[str]
+    additional_notes: Optional[str]
+    allergy_status: str = "UNKNOWN"
+    facts: List[FactResponse] = Field(default_factory=list)
+    acknowledged_warnings: List[AcknowledgedWarning] = Field(default_factory=list)
+
+
 class HandoffList(BaseModel):
     total: int
     limit: int
     offset: int
-    items: List[HandoffResponse]
+    items: List[HandoffEntry]
     locked: List[LockedHandoff]

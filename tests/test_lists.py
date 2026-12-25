@@ -79,6 +79,39 @@ def test_a_task_owner_sees_the_entry_once(world, url):
     assert len(page["items"]) == 1
 
 
+CONTENT = {"facts", "allergy_status", "medication_changes", "pending_tests",
+           "additional_notes", "acknowledged_warnings"}
+
+
+def test_a_list_does_not_send_what_the_check_asks(world):
+    """The home page loads it for every handoff, and a receiver could read it there."""
+    facts = [{"kind": "MEDICATION", "payload": {
+                 "drug": "Canaricillin", "action": "START", "dose": "77 mg"}},
+             {"kind": "ALLERGY", "payload": {"substance": "Canarylatex"}},
+             {"kind": "CONTINGENCY", "payload": {
+                 "condition": "canary sings", "action": "open the canary cage"}}]
+    changed = world.client.patch(world.url, headers=world.sender, json={
+        "expected_version": world.handoff()["version"], "facts": facts,
+        "allergy_status": "HAS_ALLERGIES", "medication_changes": "canary note",
+        "pending_tests": "canary test", "additional_notes": "canary more"})
+    assert changed.status_code == 200, changed.text
+    owner_id, owner = helpers.user(world.client, "owner@example.com", "nurse")
+    admin = helpers.user(world.client, "boss@example.com", "admin")[1]
+    item = world.add_item()
+    world.client.post(f"{world.url}/items/{item['id']}/reassign",
+                      json={"to": owner_id, "reason": "cover"}, headers=admin)
+
+    alone = world.handoff()
+    assert CONTENT <= set(alone) and "Canaricillin" in str(alone)
+    for headers in (world.sender, world.receiver, owner, admin):
+        for query in ("", "?sort=urgent", "?status=DRAFT", "?q=Synthetic"):
+            listed = get(world, f"/handoffs{query}", headers)["items"]
+            assert len(listed) == 1 and "canar" not in str(listed).lower()
+            # everything else is the same as on the handoff itself
+            assert set(alone) - set(listed[0]) == CONTENT
+            assert listed[0] == {name: alone[name] for name in listed[0]}
+
+
 def test_names_and_emails_are_filled_everywhere(world):
     item = world.add_item()
     listed = get(world, "/handoffs")["items"][0]

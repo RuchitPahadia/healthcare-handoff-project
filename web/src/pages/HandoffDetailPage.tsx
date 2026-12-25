@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Printer } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, leaveForCheck } from '../api/client'
@@ -96,8 +96,11 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
     return write(name, request, success)
   }
 
-  const act = async (name: string, request: () => Promise<unknown>, success: string) =>
-    setError(await run(name, request, success))
+  const act = async (name: string, request: () => Promise<unknown>, success: string) => {
+    const failure = await run(name, request, success)
+    setError(failure)
+    return failure
+  }
 
   // Not through run(): nothing of the handoff may be loaded once the check is open.
   const startCheck = async () => {
@@ -117,6 +120,17 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
   const shift = useShift(data?.handoff)
   const navigate = useNavigate()
   const page = useRef<HTMLDivElement>(null)
+
+  // Accepting inside a shift handover: on to the next patient, once its button is there.
+  const toNext = useRef(false)
+  const nextButton = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const button = nextButton.current?.querySelector('button')
+    if (!toNext.current || !button || data?.handoff.status !== 'ACCEPTED') return
+    toNext.current = false
+    // After the dialog of an override has closed and the focus was put back.
+    setTimeout(() => button.focus())
+  })
 
   if (!data) {
     return (
@@ -163,7 +177,10 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
     if (handoff.check.passed) {
       main = {
         label: 'Accept handoff',
-        run: () => void act('accept', () => api.accept(id, version), taken),
+        run: () =>
+          void act('accept', () => api.accept(id, version), taken).then((failure) => {
+            toNext.current = !failure
+          }),
         blocked: undecided.length ? `Decide ${undecided.length} task(s) first.` : undefined,
       }
     } else if (handoff.check.open_check_id) {
@@ -208,9 +225,12 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
     }
   }
   const hasNext = !!shift && !shift.ended_at && !!nextPatient(shift, user.id, id)
+  // Once it is accepted, the next patient matters more than completing this one.
+  const nextFirst = hasNext && can.complete
 
   const mainButton = main && (
     <Button
+      variant={nextFirst ? 'secondary' : 'primary'}
       className="w-full"
       disabled={!!busy || !!main.blocked}
       aria-describedby={main.blocked ? 'main-blocked' : main.describedBy}
@@ -223,13 +243,15 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
     <OverrideButton
       disabled={!!busy}
       className="w-full"
-      onSubmit={(reason) =>
-        run(
+      onSubmit={async (reason) => {
+        const failure = await run(
           'override',
           () => api.override(id, reason, version),
           `${taken}, by emergency override`,
         )
-      }
+        toNext.current = !failure
+        return failure
+      }}
     />
   )
   const mayPrint = printAllowed(handoff, can)
@@ -353,9 +375,14 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
           <ShiftLine shift={shift} onBack={(to) => maySetOff() && navigate(to)}>
             {hasNext && (
               // The page's one filled button, if nothing else on it is.
-              <Button variant={main ? 'secondary' : 'primary'} onClick={() => void openNext()}>
-                Next patient
-              </Button>
+              <span ref={nextButton}>
+                <Button
+                  variant={main && !nextFirst ? 'secondary' : 'primary'}
+                  onClick={() => void openNext()}
+                >
+                  Next patient
+                </Button>
+              </span>
             )}
           </ShiftLine>
         )}

@@ -411,3 +411,28 @@ test('a refused end is in view, and an open check comes before ending', async ({
   await expect(page.getByText('Finish your open check before ending')).toBeVisible()
   closeChecks(app)
 })
+
+test('after accepting, "Next patient" is the filled button and has the focus', async ({
+  page,
+  context,
+}) => {
+  const { id, items } = await handover('ACC', numbered('Accept Patient', 3))
+  for (const { id: handoff } of items) await writeAndSend(app, 'nurse', handoff)
+  await app.signIn(context, 'nurse2')
+  await page.goto(`${app.url}/shifts/${id}`)
+  await page.getByRole('link', { name: 'Next patient' }).click()
+  await checkAndAcceptHere(page)
+  const next = page.getByRole('button', { name: 'Next patient' })
+  await expect(next).toBeFocused()
+  await expect(next).toHaveClass(/bg-accent/)
+  await expect(page.getByRole('button', { name: 'Complete handoff' })).not.toHaveClass(/bg-accent/)
+
+  // The same after an emergency override.
+  await next.click()
+  await page.getByRole('button', { name: 'Emergency override' }).click()
+  const override = page.getByRole('dialog')
+  await override.getByRole('textbox').fill('Cardiac arrest on the ward')
+  await override.getByRole('button', { name: 'Override and accept' }).click()
+  await expect(override).toHaveCount(0)
+  await expect(next).toBeFocused()
+})

@@ -362,3 +362,29 @@ test('"Save and next" reaches every draft once while severities move them', asyn
   }
   expect(new Set(visited).size).toBe(5)
 })
+
+test('a lost reply to the start leads to the shift handover that was made', async ({
+  page,
+  context,
+}) => {
+  await app.api('nurse', 'POST', '/patients', { mrn: 'LOST-1', name: 'Lost Reply Patient' })
+  await app.signIn(context, 'nurse')
+  await page.goto(`${app.url}/shifts/new`)
+  const receiver = page.getByLabel('Receiver', { exact: true })
+  const other = receiver.locator('option', { hasText: 'demo.nurse2' })
+  await receiver.selectOption((await other.getAttribute('value'))!)
+  await expect(page.getByRole('checkbox', { name: /Lost Reply Patient/ })).toBeChecked()
+  let lose = true
+  await page.route('**/api/shift-sessions', async (route) => {
+    if (route.request().method() !== 'POST' || !lose) return route.continue()
+    lose = false
+    await route.fetch()
+    await route.abort('connectionreset')
+  })
+  const start = page.getByRole('button', { name: 'Start the shift handover' })
+  await start.click()
+  await expect(page.getByRole('alert')).toContainText('Cannot reach the server')
+  await start.click()
+  await page.getByRole('link', { name: 'another open shift handover' }).click()
+  await expect(page.getByRole('region', { name: 'Patients' })).toContainText('Lost Reply Patient')
+})

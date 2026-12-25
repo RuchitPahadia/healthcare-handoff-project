@@ -1,5 +1,5 @@
 // Handoffs made through the API, sent and waiting for their receiver.
-import type { App, Person } from './app'
+import { storedQuestions, type App, type Person } from './app'
 
 export interface Content {
   illness_severity?: string
@@ -29,11 +29,52 @@ export async function sentHandoff(app: App, from: Person, to: Person, content: C
     ...fields,
   })) as { id: string }
   for (const task of tasks) await app.api(from, 'POST', `/handoffs/${id}/items`, task)
+  await submit(app, from, id)
+  return id
+}
+
+/** Send a draft, giving every warning a reason. */
+async function submit(app: App, from: Person, id: string) {
   const { warnings } = (await app.api(from, 'POST', `/handoffs/${id}/readiness-check`, {})) as {
     warnings: { code: string; field: string }[]
   }
   await app.api(from, 'POST', `/handoffs/${id}/submit`, {
     acknowledgements: warnings.map(({ code, field }) => ({ code, field, reason: 'Test data' })),
   })
-  return id
+}
+
+/** Fill the empty draft of a shift handover through the API, and send it. */
+export async function writeAndSend(app: App, from: Person, id: string, content: Content = {}) {
+  const { version } = (await app.api(from, 'GET', `/handoffs/${id}`)) as { version: number }
+  await app.api(from, 'PATCH', `/handoffs/${id}`, {
+    expected_version: version,
+    illness_severity: 'STABLE',
+    allergy_status: 'NONE_KNOWN',
+    diagnosis_summary: 'Recovering well after a community-acquired pneumonia.',
+    follow_up_deadline: inHours(30),
+    ...content,
+  })
+  await submit(app, from, id)
+}
+
+/** Pass the receiver check through the API, and accept. */
+export async function checkAndAccept(app: App, to: Person, id: string) {
+  interface Check {
+    id: string
+    status: string
+    question: { id: string } | null
+  }
+  let check = (await app.api(to, 'POST', `/handoffs/${id}/checks`, {
+    timezone: 'Asia/Kolkata',
+  })) as Check
+  while (check.status === 'OPEN' && check.question) {
+    const [asked] = storedQuestions(app, 'c.id = ? AND q.id = ?', check.id, check.question.id)
+    const answered = await app.api(to, 'POST', `/checks/${check.id}/answers`, {
+      question_id: check.question.id,
+      ...asked.body,
+    })
+    check = (answered as { check: Check }).check
+  }
+  const { version } = (await app.api(to, 'GET', `/handoffs/${id}`)) as { version: number }
+  await app.api(to, 'POST', `/handoffs/${id}/accept`, { expected_version: version })
 }

@@ -11,7 +11,7 @@ import { expect, type BrowserContext, type Page } from '@playwright/test'
 const ROOT = resolve(process.env.APP_DIR ?? join(import.meta.dirname, '..', '..'))
 const PORT = Number(process.env.E2E_PORT ?? 8123)
 
-export type Person = 'admin' | 'doctor1' | 'doctor2' | 'nurse' | 'intern'
+export type Person = 'admin' | 'doctor1' | 'doctor2' | 'nurse' | 'nurse2' | 'intern'
 
 interface Session {
   token: string
@@ -248,6 +248,17 @@ export async function answer(app: App, page: Page, right: boolean): Promise<Stor
     await page.getByRole('button', { name: 'I am not sure' }).click()
   }
   return asked
+}
+
+/** Answer every question of the check on screen rightly, until it says it is passed. */
+export async function passCheck(app: App, page: Page) {
+  await expect(page.getByRole('heading', { name: 'Receiver check' })).toBeVisible()
+  for (let asked = 0; asked < 6; asked++) {
+    if (await page.getByText('Check passed').isVisible()) return
+    const { prompt } = await answer(app, page, true)
+    await expect(question(page)).not.toHaveText(prompt)
+  }
+  await expect(page.getByText('Check passed')).toBeVisible()
 }
 
 /** The page has settled: what it loads is there. */

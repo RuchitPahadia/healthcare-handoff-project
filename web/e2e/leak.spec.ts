@@ -5,7 +5,7 @@ import { chromium, expect, test, type Page } from '@playwright/test'
 import {
   checkIsOpen, closeChecks, demoHandoffs, settled, startApp, storedQuestions, type App,
 } from './app'
-import { inHours, sentHandoff, type Content } from './make'
+import { inHours, sentHandoff, writeAndSend, type Content } from './make'
 
 let app: App
 
@@ -282,4 +282,97 @@ test('every right answer is on the handoff page, letter for letter', async ({ pa
   }
   expect(checked).toBeGreaterThan(40)
   expect([...types].sort()).toEqual(['CHOICE', 'DOSE', 'NAME', 'PERSON', 'TIME'])
+})
+
+test('an open check shows nothing of it on the shift handover pages', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(150_000)
+  const patients: string[] = []
+  for (const name of ['Leak Patient A', 'Leak Patient B']) {
+    const mrn = name.replaceAll(' ', '-')
+    const made = (await app.api('nurse', 'POST', '/patients', { mrn, name })) as { id: string }
+    patients.push(made.id)
+  }
+  const [receiver] = app.sql("SELECT id FROM users WHERE email = 'demo.nurse2@example.com'")
+  const session = (await app.api('nurse', 'POST', '/shift-sessions', {
+    receiver_id: receiver.id,
+    patient_ids: patients,
+  })) as { id: string; items: { id: string; patient_name: string }[] }
+  const id = (name: string) => session.items.find((h) => h.patient_name === name)!.id
+  const [hidden, open] = [id('Leak Patient A'), id('Leak Patient B')]
+  await writeAndSend(app, 'nurse', hidden, {
+    illness_severity: 'UNSTABLE',
+    diagnosis_summary: 'Quokka fever, watched overnight.',
+    facts: [
+      { kind: 'MEDICATION', payload: { drug: 'Gentamicin', action: 'HOLD', dose: '80 mg' } },
+      { kind: 'CONTINGENCY', payload: { condition: 'Narwhal sign', action: 'Call the registrar' } },
+    ],
+  })
+  await writeAndSend(app, 'nurse', open)
+  const words = ['Quokka', 'Gentamicin', 'Narwhal', 'registrar', 'Unstable']
+
+  await app.signIn(context, 'nurse2')
+  await app.api('nurse2', 'POST', `/handoffs/${hidden}/checks`, { timezone: 'Asia/Kolkata' })
+
+  // The handoffs of the hidden patient, wherever an answer names them.
+  const named: string[] = []
+  page.on('response', async (response) => {
+    const { pathname } = new URL(response.url())
+    if (!pathname.startsWith('/api/') || pathname.startsWith('/api/checks/')) return
+    const body = await response.json().catch(() => null)
+    for (const key of ['items', 'locked', 'owned', 'proposed']) {
+      for (const entry of body?.[key] ?? []) {
+        if (entry.id === hidden || entry.handoff_id === hidden) {
+          named.push(`${key}: ${Object.keys(entry).sort().join()}`)
+        }
+      }
+    }
+  })
+
+  const paths = [`/shifts/${session.id}`, '/shifts', '/', '/shifts/new']
+  const at = new Date()
+  await page.clock.setFixedTime(at)
+  const read = async () => {
+    const seen: Record<string, string> = {}
+    for (const path of paths) {
+      await page.goto(app.url + path)
+      await settled(page)
+      seen[path] = await text(page)
+      expect(words.filter((word) => seen[path].includes(word)), path).toEqual([])
+    }
+    return seen
+  }
+  const before = await read()
+  expect(before[`/shifts/${session.id}`]).toContain('Hidden while your check is open')
+  expect(before['/']).toContain('Continue your check')
+
+  // The page of another patient of the same handover reads the session too.
+  await page.goto(`${app.url}/handoffs/${open}`)
+  await expect(page.getByText('Shift handover: 0 of 2 done')).toBeVisible()
+  await settled(page)
+  const sibling = await text(page)
+  expect(words.filter((word) => sibling.includes(word))).toEqual([])
+  expect(new Set(named)).toEqual(new Set(['locked: check_id,id,locked,patient_name,status']))
+
+  app.sql(
+    `UPDATE handoffs SET illness_severity = 'STABLE', priority = 'CRITICAL',
+     follow_up_deadline = '2020-01-01 00:00:00' WHERE id = ?`,
+    hidden,
+  )
+  expect(await read()).toEqual(before)
+
+  // The check page itself asks nothing about shift handovers.
+  const asked: string[] = []
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname))
+  const [check] = app.sql(
+    "SELECT id FROM receiver_checks WHERE handoff_id = ? AND status = 'OPEN'",
+    hidden,
+  )
+  await page.goto(`${app.url}/checks/${check.id}`)
+  await checkIsOpen(page)
+  await settled(page)
+  expect(asked.filter((path) => path.startsWith('/api/shift-sessions'))).toEqual([])
+  closeChecks(app)
 })

@@ -16,7 +16,7 @@ from typing import NamedTuple
 from experiments.benchmark.adapter import when
 
 # a number with a unit, as a dose is said
-DOSE = re.compile(r"(\d+(?:\.\d+)?)(\s*(?:mg|mcg|g|ml|mls|l|units?|tabs?|puffs?)\b)", re.I)
+DOSE = re.compile(r"(\d+(?:,\d{3})*(?:\.\d+)?)(\s*(?:mg|mcg|g|ml|mls|l|units?|tabs?|puffs?)\b)", re.I)
 VAGUE_TITLE = "Follow up"
 
 
@@ -107,7 +107,7 @@ def start_and_stop(case, medicines, donors, rng):
 
 
 def _ten_times(match) -> str:
-    number = f"{float(match[1]) * 10:.3f}".rstrip("0").rstrip(".")
+    number = f"{float(match[1].replace(',', '')) * 10:.3f}".rstrip("0").rstrip(".")
     return number + match[2]
 
 

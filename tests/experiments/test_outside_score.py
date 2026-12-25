@@ -107,6 +107,14 @@ def test_start_and_stop_adds_only_what_is_missing(seed):
     assert all(f["payload"].keys() <= {"drug", "action", "dose"} for f in case["handoff"]["facts"])
 
 
+def test_a_dose_with_a_thousands_separator_is_read_whole():
+    one = record()
+    one["case"]["handoff"]["facts"][0]["payload"]["dose"] = "1,000 units"
+    one["case"]["handoff"]["medication_notes"] = None
+    case, _ = planted("dose ten times too high", one)
+    assert case["handoff"]["facts"][0]["payload"]["dose"] == "10000 units"
+
+
 def test_an_error_needs_what_it_changes():
     bare = convert.filled(4, [sentence(("sore elbow", DIAGNOSIS))])
     one = {"case": bare.case(), "medicines": []}

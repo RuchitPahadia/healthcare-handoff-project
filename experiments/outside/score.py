@@ -112,6 +112,11 @@ def found(error: str, planted: dict, findings: list, unaltered: list) -> bool:
                for code, field in said(findings))
 
 
+def asks(case: dict, place: dict) -> bool:
+    """Whether the receiver check asks about one of the faulty entries. Not a find."""
+    return bool(set(place["entries"]) & gates.asked_refs(gates.blind(case), SEED))
+
+
 def false_alarms(findings: list) -> list:
     return [f for f in findings if f["code"] not in MISSING]
 
@@ -140,13 +145,15 @@ def main_measure(half: list, base: list, planted: list, arms: dict) -> dict:
     size = round(len(half) * MAIN_SHARE[0] / MAIN_SHARE[1])
     rng = Random(SEED)
     chosen = rng.sample(range(len(half)), size)
-    drawn, hits = [], Counter()
+    drawn, hits, asked = [], Counter(), []
     for index in chosen:
         error = rng.choice([e for e in ERRORS if planted[index][e]])
         case, place = planted[index][error]
         findings = run_gates(case, arms)
         by_version = {v: found(error, place, findings[v], base[index][v]) for v in VERSIONS}
         hits.update(v for v in VERSIONS if by_version[v])
+        if place["entries"]:
+            asked.append(asks(case, place))
         drawn.append({"case": half[index]["case"]["case_id"], "error": error, **place,
                       "found": [v for v in VERSIONS if by_version[v]]})
     others = [i for i in range(len(half)) if i not in chosen]
@@ -163,7 +170,8 @@ def main_measure(half: list, base: list, planted: list, arms: dict) -> dict:
                 sum(bool(a) and not b for a, b in zip(alarms, blocked)), len(others)),
             "false_alarm_codes": dict(sorted(codes.items()))}
     return {"planted_in": size, "left_unaltered": len(others), "versions": versions,
-            "drawn": drawn}
+            "drawn": drawn,
+            "check_asks": rate(sum(asked), len(asked))}
 
 
 def by_kind(half: list, base: list, planted: list, arms: dict) -> dict:
@@ -185,9 +193,9 @@ def by_kind(half: list, base: list, planted: list, arms: dict) -> dict:
             if place.get("only_task"):
                 notes["it was the only task"] += 1
             # a check can only ask about an entry that is there
-            if place["entries"] or place.get("place") == "notes":
+            if place["entries"]:
                 askable += 1
-                asked += bool(set(place["entries"]) & gates.asked_refs(gates.blind(case), SEED))
+                asked += asks(case, place)
         table[error] = {
             "expected": expected, "codes_that_count": sorted(RIGHT[error]), "allowed": allowed,
             "found": {v: rate(hits[v], allowed) for v in VERSIONS},
@@ -261,7 +269,9 @@ def half_markdown(half: dict) -> list:
         [[NAMES[v], show(r["found"]), show(r["false_alarms"]), show(r["false_by_block"]),
           show(r["false_by_warnings_only"])] for v, r in main_["versions"].items()])
     lines += ["A false alarm is a record with a finding that is not about something missing. "
-              "Version 4 has the findings of version 3 by design.", ""]
+              "Version 4 has the findings of version 3 by design.", "",
+              "Among the drawn errors that are in an entry, the check of version 4 asks about "
+              f"the faulty entry: {show(main_['check_asks'])}. That is not a find.", ""]
     codes = sorted({c for r in main_["versions"].values() for c in r["false_alarm_codes"]})
     lines += table(["false alarm code (records)", *(NAMES[v] for v in VERSIONS)],
                    [[c, *(main_["versions"][v]["false_alarm_codes"].get(c, 0)
@@ -313,10 +323,10 @@ def markdown(data: dict) -> str:
              f"{data['gate_commit'][:7]}, original rules at {data['original_commit']}. "
              "Intervals are 95% Wilson.", "",
              "Receiver is the sender, task to the sender and a task called \"Follow up\": the "
-             "protocol expects a rule, and neither gate has one for the first two, nor the "
-             "present gate's list of vague phrases the third. The app itself refuses a handoff "
-             "sent to its own sender (app/policy.py), which is not a gate and is not counted.",
-             ""]
+             "protocol expects a rule for these three. Neither gate has a rule for the first "
+             "two, and neither gate's list of vague phrases contains \"Follow up\". All three "
+             "are therefore missed by construction. The app itself refuses a handoff sent to "
+             "its own sender (app/policy.py), which is not a gate and is not counted.", ""]
     for name, half in data["halves"].items():
         title = ("Held-out half of Set 1: the final figures" if name == HELD_OUT else
                  "DEVELOPMENT HALF: the rules were written on it. Not a final figure")

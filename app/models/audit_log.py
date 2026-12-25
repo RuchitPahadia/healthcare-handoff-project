@@ -1,6 +1,7 @@
 """AuditLog model for immutable audit trail."""
 
-from sqlalchemy import Column, String, DateTime, ForeignKey, Text, JSON, Enum as SQLEnum
+from sqlalchemy import Column, String, DateTime, ForeignKey, Text, JSON, Enum as SQLEnum, event
+from sqlalchemy.orm import object_session
 from datetime import datetime
 import enum
 from app.db.base import Base
@@ -68,3 +69,12 @@ class AuditLog(Base):
             "reason": self.reason,
             "created_at": utc_iso(self.created_at),
         }
+
+
+@event.listens_for(AuditLog, "before_update")
+@event.listens_for(AuditLog, "before_delete")
+def _refuse(mapper, connection, row):
+    """Guards against a mistake in the app, not against somebody with the database file."""
+    session = object_session(row)
+    if row in session.deleted or session.is_modified(row):
+        raise RuntimeError("A row of the audit trail is never changed or deleted")

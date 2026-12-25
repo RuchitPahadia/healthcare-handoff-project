@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 from datetime import timedelta
+import logging
 import uuid
 
 from app.db.database import get_db
@@ -26,6 +27,7 @@ from app.api.v1.serializers import user_response
 from app.dependencies import CurrentUser, get_current_user
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+logger = logging.getLogger(__name__)
 
 SELF_ASSIGNABLE_ROLES = (RoleEnum.INTERN, RoleEnum.NURSE)
 
@@ -114,6 +116,8 @@ def login(request: LoginRequest, http: Request, db: Session = Depends(get_db)):
     
     hashed = user.hashed_password if user else _UNKNOWN_USER_HASH
     if not verify_password(request.password, hashed) or not user or not user.is_active:
+        # never what was typed: people type a password into the wrong field
+        logger.warning("Sign-in refused: %s", f"account {user.id}" if user else "no such account")
         raise InvalidCredentials()
 
     login_failures.forget(account)

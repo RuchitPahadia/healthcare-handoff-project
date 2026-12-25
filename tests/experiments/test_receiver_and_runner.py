@@ -178,7 +178,17 @@ def test_every_section_has_a_job_or_is_kept_and_no_job_writes_over_a_kept_result
     assert set(run_all.WRITERS) | set(run_all.SCRIPTS) | {"model"} == set(run_all.WEIGHTS)
 
 
+def test_without_the_records_e4_is_skipped_and_its_file_is_kept(tmp_path, monkeypatch):
+    monkeypatch.setenv("OUTSIDE_DATA", str(tmp_path / "nowhere"))
+    (tmp_path / "outside.json").write_text("from before", encoding="utf-8")
+    monkeypatch.setattr(run_all, "command", lambda *a: pytest.fail("nothing is to be run"))
+    message = run_all.run_job("outside", tmp_path, False)
+    assert message.startswith("outside: skipped") and "kept" in message
+    assert (tmp_path / "outside.json").read_text(encoding="utf-8") == "from before"
+
+
 def test_a_job_writes_under_its_own_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(run_all.outside, "missing_data", lambda: [])
     calls = {}
 
     def command(module, *args):

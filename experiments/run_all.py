@@ -10,6 +10,9 @@ are from before amendment 3, and marking_first from before the first correction.
 are kept and shown, and never written again: e1_typed, e3_typed, restart_typed, typed_final and
 marking_final are the same measurements on the check as it is now.
 
+outside (E4) needs the records of docs/EVALUATION.md, Amendment 4, which are not in git: without
+them it is skipped and its file from before is kept.
+
 At most 3 working processes at a time; a parent that only waits for its child is not
 counted. Each job writes <name>.json to the results folder, and
 RESULTS.md is rebuilt from whatever is there, so --only keeps the other sections.
@@ -29,6 +32,7 @@ from importlib import import_module
 from pathlib import Path
 
 from experiments.custody.tables import TABLES
+from experiments.outside import score as outside
 from experiments.stats import MASTER_SEED, ROOT, git, meta
 
 LIMIT = 3
@@ -50,17 +54,19 @@ SECTIONS = (
     ("restart_typed", "Amendment 2: guess and restart again, with typed answers"),
     ("model", "E2. Model exploration of app/domain/custody.py"),
     ("builds", "E2. The same harness on three builds"),
-    ("races", "E2. Simultaneous requests and crashes"))
+    ("races", "E2. Simultaneous requests and crashes"),
+    ("outside", "E4. Records that somebody else wrote"))
 # working processes of each job: E1 has the original-rules worker; races runs two servers and
 # the worker that calls them; builds is given the whole limit because it is heavy
 WEIGHTS = {"e1_ablation": 2, "e1_revised": 2, "typed_final": 3, "marking_final": 1,
-           "e1_typed": 2, "e3_typed": 1, "restart_typed": 1, "model": 1, "builds": 3, "races": 3}
+           "e1_typed": 2, "e3_typed": 1, "restart_typed": 1, "model": 1, "builds": 3, "races": 3, "outside": 2}
 WRITERS = {"e1_ablation": "experiments.benchmark.ablation",
            "e1_revised": "experiments.benchmark.revised",
            "typed_final": "experiments.receiver.typed",
            "marking_final": "experiments.receiver.marking",
            "e1_typed": "experiments.benchmark.score", "e3_typed": "experiments.receiver.e3",
-           "restart_typed": "experiments.receiver.restart"}  # these write <name>.json themselves
+           "restart_typed": "experiments.receiver.restart",
+           "outside": "experiments.outside.score"}  # these write <name>.json themselves
 # measured on code that has changed since, and kept as they are
 KEPT = {"e1": "experiments.benchmark.score", "e3": "experiments.receiver.e3",
         "restart": "experiments.receiver.restart", "unread": "experiments.receiver.unread",
@@ -83,7 +89,9 @@ DEPENDS_ON = {
     "e1_typed": ("app/domain/receiver_check.py", "app/domain/answers.py"),
     "e3_typed": ("app/domain",), "restart_typed": ("app/domain",),
     "model": ("app/domain/custody.py", "app/domain/text.py", "app/domain/types.py"),
-    "builds": ("app",), "races": ("app",)}
+    "builds": ("app",), "races": ("app",),
+    "outside": ("app/domain/gate.py", "app/domain/types.py", "app/domain/receiver_check.py",
+                "app/domain/answers.py", "experiments/outside")}
 TIMEOUT = 900
 # one call of compare_builds searches one SEARCHES entry, at most 2 x 900 s plus extraction
 TIMEOUTS = {"experiments.receiver.typed": 7200,
@@ -186,8 +194,11 @@ def not_run(report) -> list:
 def run_job(name: str, out: Path, dev: bool) -> str:
     began = time.perf_counter()
     target = out / f"{FILES.get(name, name)}.json"
-    if dev and name in ("e1_ablation", "e1_revised", "typed_final", "marking_final"):
+    if dev and name in ("e1_ablation", "e1_revised", "typed_final", "marking_final", "outside"):
         return f"{name}: skipped, it runs the real rules on the test cases"
+    if name == "outside" and outside.missing_data():
+        return (f"{name}: skipped, no records in {outside.convert.data_folder()} (set "
+                "OUTSIDE_DATA); the file from before is kept")
     if name in WRITERS:
         module = WRITERS[name]
         args = ["--out", str(out)] + (["--name", name] if module in KEPT.values() else [])

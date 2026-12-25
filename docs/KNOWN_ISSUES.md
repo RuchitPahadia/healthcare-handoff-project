@@ -13,7 +13,7 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 
 ## Receiver check
 - **Time zones.** The page uses the browser's time zone data and the check uses the server's. In a few zones the two can differ if the browser's data is old, so someone who did read could be marked wrong on a time.
-- **A right name with two wrong letters is refused.** One is allowed, in names of 6 letters or more. On our hand-written list 36 of 186 right answers are refused, 32 of them for a second wrong letter (`experiments/results/marking.md`).
+- **A right name with two wrong letters is refused.** One is allowed, in names of 6 letters or more. On our hand-written list 36 of 185 right answers are refused, 32 of them for a second wrong letter (`experiments/results/marking.md`).
 - **A slip that lies between two medicines counts for the written one.** "Prednisolne" is one letter from prednisolone and one from prednisone. It is refused only if what was typed is itself another known name.
 - **Some wrong or right names are marked the wrong way.** Accepted, and should not be: "clorazepam", which is on none of our lists, for lorazepam or clonazepam, and "24 hour ECG" for "Repeat 12-lead ECG". Refused, and should not be: "vit K" for "phytomenadione (vitamin K)", "NaCl 0.9%", "venous gas" and "urine MC&S". Found after the one correction of the marking rules that amendment 2 allows, so they stay.
 - **A time in the hour that a clock change repeats counts for both readings.** The receiver's browser says which time zone applies, so somebody could pick a zone with a clock change near the deadline. In a simulation on 217 handoffs near such a change, each with one medicine and nothing else, this passed 4 instead of none.

@@ -14,9 +14,10 @@ How it works:
 
 1. The sender fills in structured fields: severity, allergies, medication changes, "if X, do Y" plans, and tasks with deadlines. A readiness gate blocks the gaps it has a rule for, such as a missing dose or an unset allergy status, and warns about others. It misses faults it has no rule for (see Results).
 2. The receiver reads it, then accepts, declines or queries **each task**. Nobody becomes a task's owner without agreeing to it, apart from an audited reassignment by an admin.
-3. The handoff is hidden and the receiver gets 2 questions for a stable patient, 3 for a watcher, 4 for an unstable patient or a critical-priority handoff.
+3. The handoff is hidden, and so is every other handoff of the same patient. The receiver gets 2 questions for a stable patient, 3 for a watcher, 4 for an unstable patient or a critical-priority handoff, and one more if it has fewer than two medicines or allergies. At least two are answered by typing a name, a dose or a date and time whenever two facts allow it; the rest offer four options.
 4. A wrong answer shows the exact source line and then, where another can be built, a different question on the same fact. That follow-up teaches but does not count. Passing needs every first answer right. After three failed checks the receiver must return the handoff or use the override.
 5. Passing lets them accept. The emergency override is always there: it needs a reason, is recorded, and is shown to the sender.
+6. The receiver can ask the sender about the handoff, or about one line of it. This never blocks accepting. The sender sees open questions on the home page, and how long each finished check took.
 
 Questions come from fixed rules, never from a language model, so an answer key cannot be made up.
 
@@ -98,31 +99,52 @@ That first test showed one rule, about tasks due after the follow-up date, warni
 
 - We also searched every state the rules can reach with four users and up to two tasks, treating equivalent states as one: 986,880 states, and no broken rule. With three tasks the search ran out of time.
 - A similar search through the real API showed that the original code could close a handoff with open work, or reopen a closed one. In the finished app it found nothing, but it **stopped at its time limit**, so that is not proof.
-- All of this ran on SQLite on one laptop, before the last two rule changes (the dropped gate rule and the stricter pass rule). Neither touches the ownership code.
+- All of this ran on SQLite on one laptop, before the dropped gate rule, the stricter pass rule and the typed answers. None of them changed the ownership code.
 
 ### 3. What does the receiver check do?
 
-- **It surfaces only some of what was missed.** Take a handoff of 10 facts for an unstable patient, and a receiver who misses each fact with a chance of 20% and guesses right one time in four. Without a check, 2.0 missed facts go unnoticed on average; with our 4 questions, 1.4, if every correction it shows is taken in.
+- **It surfaces only some of what was missed.** Take a handoff of 10 facts for an unstable patient, and a receiver who misses each fact with a chance of 20% and guesses an option right one time in four. Without a check, 2.0 missed facts go unnoticed on average; with our 4 questions, 1.3, if every correction it shows is taken in. (It was 1.4 when all four questions had options.)
 - **A plain read-back can do better.** In the same setting, a receiver who must go through all 10 points, but ticks one in four of the missed ones unread, is left with 0.5.
-- **It can be passed without opening the handoff.** Share of simulated attackers who passed before running out of attempts (exploratory: we wrote this test after seeing the attacks):
+- **It can still be passed without opening the handoff.** Until 25 December every question had four options. Now at least two answers must be typed: a name, a dose, or a date and time. We had aimed for the best attacker to pass fewer than 1% of single checks. **That target was missed everywhere.** Simulated, 2,000 handoffs per row, the first check on each:
 
-| Patient | Questions | Guessing | Best attack we know, typical handoff | The same, handoff with only one fact |
+| Handoff | Patient | Best attacker, four options | Best attacker, typed answers | Best that has not read the lists, typed answers |
 |---|---|---|---|---|
-| Stable | 2 | 17% | 36% | 96% |
-| Watcher | 3 | 6% | 27% | 100% |
-| Unstable | 4 | 2% | **45%** | 99% |
+| Typical | Stable | 97.5% | **57.3%** | 12.2% |
+| Typical | Watcher | 96.2% | **53.5%** | 7.4% |
+| Typical | Unstable | 94.0% | **49.5%** | 4.3% |
+| Only one fact | Stable | 98.9% | **48.4%** | 0.7% |
+| Only one fact | Watcher | 98.7% | **48.4%** | 0.7% |
+| Only one fact | Unstable | 99.1% | **48.4%** | 0.7% |
 
-Until 24 December one of the four answers for an unstable patient could be wrong, and the best attack passed 76% of the time. Now every first answer must be right. That cut it to 45%, still the highest of the three. **The price is paid by honest readers:** by calculation, someone who misses 1 fact in 10 now passes a four-question check at the first try 66% of the time instead of 95%, and 96% of the time within three tries.
+- **The best attacker reads the lists, not the handoff.** They show the summary, the deadline and the offered tasks before the handoff is opened. In our made-up cases the summary nearly fixes the medicine, so this attacker is stronger here than on real handoffs; by how much is not known. A search for better attacks after these results found one that passes 66 to 72% of typical handoffs, also from the lists ([exploratory](experiments/results/further.md)).
+- **Over all attempts nearly every attacker gets through.** Each failed check shows the lines it asked about. Within three failed checks and two free restarts the best attacker passed at least 99% of the time, before and after.
+- **One more question on short handoffs did not help.** Handoffs with fewer than two medicines or allergies now get one, as planned for a missed target. The best attacker passed exactly as often.
 
-The one-fact column is a stress test written straight to the database. For watcher and unstable patients the gate would refuse such a handoff, because it has no contingency plan.
+**The price is paid by honest readers.** This is how often somebody who misses 1 fact in 10 fails the first check. We assume that they misspell 1 name in 10; we have no data on that.
 
-Rerun everything with `python -m experiments.run_all` (over an hour on our laptop). The protocol was committed before any result: [docs/EVALUATION.md](docs/EVALUATION.md). Departures from it are in [experiments/DEVIATIONS.md](experiments/DEVIATIONS.md).
+| Handoff | Patient | Four options | Typed answers |
+|---|---|---|---|
+| Typical | Stable | 14.1% | 26.6% |
+| Typical | Watcher | 20.5% | 33.1% |
+| Typical | Unstable | 25.5% | 38.1% |
+| Only one fact | Stable | 13.1% | 28.0% |
+| Only one fact | Watcher | 19.9% | 32.2% |
+| Only one fact | Unstable | 26.2% | 38.0% |
+
+Part of the difference is that a typed answer cannot be guessed. The rest is right answers that get refused, and the extra question.
+
+**How typed answers are marked.** On 321 hand-written answers that could be asked for, the rules refused 36 of 185 right ones and accepted 0 of 136 wrong ones. Of 82 misspelled names 34 were refused: 2 of 49 with one slip, and 32 of 33 with two. One wrong letter is allowed in names of six letters or more. Later we found a few wrong names that do pass ([known issues](docs/KNOWN_ISSUES.md)).
+
+The one-fact rows are a stress test written straight to the database. For watcher and unstable patients the gate would refuse such a handoff, because it has no contingency plan.
+
+Rerun everything with `python -m experiments.run_all` (several hours on our laptop). The protocol was committed before any result: [docs/EVALUATION.md](docs/EVALUATION.md). Departures from it are in [experiments/DEVIATIONS.md](experiments/DEVIATIONS.md).
 
 ## Limitations
 
 - **No people have used it.** Every number comes from synthetic cases and simulated receivers. Nothing here shows that clinicians understand more or that patients are safer. [docs/PILOT_STUDY.md](docs/PILOT_STUDY.md) describes a first small study.
-- **A simpler design may do as well or better.** An app that makes the receiver say back or tick every point covers all facts; our check samples 2 to 4. If people ignore a correction equally often in both designs, our own model says read-back never leaves more missed facts than our check. What ours adds is that the handoff is hidden and a miss cannot be ticked away.
-- **It can be gamed.** Someone who never opens the handoff often passes, using what the check itself shows (prompts, options and the lines shown after a miss) and knowledge of the source code (table above). So a passed check does not prove that the handoff was read. A second tab opened beforehand, a screenshot or a colleague also defeats the hiding.
+- **A simpler design may do as well or better.** An app that makes the receiver say back or tick every point covers all facts; our check asks 2 to 5 questions. If people ignore a correction equally often in both designs, our own model says read-back never leaves more missed facts than our check. What ours adds is that the handoff is hidden and a miss cannot be ticked away.
+- **It can be gamed.** Someone who never opens the handoff passes about half of first checks from what the lists show, and nearly always within the attempts allowed (table above). So a passed check does not prove that the handoff was read. Another browser or device opened beforehand, a screenshot or a colleague also defeats the hiding.
+- **How long a check takes a person is not known.** We aim for a median under 30 seconds. The app shows the times, but nobody has used it yet.
 - **A right answer shows recall of a fact, not understanding.**
 - **The gate warns too often.** It warns about 220 of 600 clean handoffs; we aimed for fewer than 60. Its drug and allergy matching is illustrative, not a clinical reference.
 - Nothing escalates by itself: overdue handoffs are only escalated by a person.

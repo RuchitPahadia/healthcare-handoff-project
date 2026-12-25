@@ -146,7 +146,8 @@ that was kept. They fill gaps and change no question, metric, seed or sample siz
     The two changes above are in `app/domain/gate.py` and `app/domain/receiver_check.py`.
 
 ## Amendment 2 (typed answers)
-Written on 25 December 2026, 26 and 27 before the registered run, 28 to 32 after its results.
+Written on 25 December 2026, after the results. What 26 and 27 describe was in the code before the
+registered run.
 
 26. **E3 and the restart attack with typed answers.** Only a question with options can be
     guessed, so the formulas have a second number, c: how many of the b questions have options.

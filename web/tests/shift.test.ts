@@ -108,3 +108,32 @@ test('going on without sending or accepting reaches everybody, not only the firs
     assert.equal(nextPatient(session([...items]), who, 'c'), 'a')
   }
 })
+
+test('the sender reaches every draft once while severities move the rows', () => {
+  const rank = { UNSTABLE: 0, WATCHER: 1, STABLE: 2 }
+  let items = ['a', 'b', 'c', 'd', 'e'].map((id) =>
+    entry(id, { diagnosis_summary: '', illness_severity: null }),
+  )
+  const visited = [nextPatient(session(items), 's')!]
+  for (const severity of ['STABLE', 'WATCHER', 'UNSTABLE', 'STABLE'] as const) {
+    const open = visited.at(-1)!
+    items = items
+      .map((h) => (h.id === open ? { ...h, illness_severity: severity } : h))
+      .sort((x, y) => (rank[x.illness_severity!] ?? 3) - (rank[y.illness_severity!] ?? 3))
+    visited.push(nextPatient(session(items), 's', open)!)
+  }
+  assert.equal(new Set(visited).size, 5, visited.join())
+})
+
+test('a draft nobody has started comes before one that has something in it', () => {
+  const items = [
+    entry('open', { diagnosis_summary: 'x' }),
+    entry('severity', { illness_severity: 'STABLE' }),
+    entry('summary', { diagnosis_summary: 'x' }),
+    entry('empty', { diagnosis_summary: '', illness_severity: null }),
+    entry('back', { returned, diagnosis_summary: 'x' }),
+  ]
+  assert.equal(nextPatient(session(items), 's', 'open'), 'empty')
+  const written = items.filter((h) => h.id !== 'empty')
+  assert.equal(nextPatient(session(written), 's', 'open'), 'severity')
+})

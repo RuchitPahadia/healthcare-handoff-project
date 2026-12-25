@@ -324,3 +324,41 @@ test('an admin makes a ward and puts a person and a patient in it', async ({ pag
   await page.getByRole('button', { name: 'Save the ward' }).click()
   await expect(page.getByRole('listitem').filter({ hasText: 'DEMO-001' })).toContainText('Ward 9')
 })
+
+/** A shift handover from the nurse to the next one, of patients made for one test. */
+async function handover(mrn: string, names: string[]) {
+  const patients: string[] = []
+  for (const [n, name] of names.entries()) {
+    const made = await app.api('nurse', 'POST', '/patients', { mrn: `${mrn}-${n + 1}`, name })
+    patients.push((made as { id: string }).id)
+  }
+  const [receiver] = app.sql("SELECT id FROM users WHERE email = 'demo.nurse2@example.com'")
+  return (await app.api('nurse', 'POST', '/shift-sessions', {
+    receiver_id: receiver.id,
+    patient_ids: patients,
+  })) as { id: string; items: Entry[] }
+}
+
+const numbered = (name: string, count: number) =>
+  Array.from({ length: count }, (_, n) => `${name} ${n + 1}`)
+
+test('"Save and next" reaches every draft once while severities move them', async ({
+  page,
+  context,
+}) => {
+  const { id } = await handover('WALK', numbered('Walk Patient', 5))
+  await app.signIn(context, 'nurse')
+  await page.goto(`${app.url}/shifts/${id}`)
+  await page.getByRole('link', { name: 'Next patient' }).click()
+  const visited: string[] = []
+  for (const severity of ['Stable', 'Watcher', 'Unstable', 'Stable', 'Watcher']) {
+    await onDraft(page)
+    const here = openId(page)
+    visited.push(here)
+    await page.getByRole('radio', { name: severity, exact: true }).check()
+    await page.getByLabel('Diagnosis summary').fill(`Seen, ${visited.length}.`)
+    await page.getByRole('button', { name: 'Save and next' }).click()
+    await expect(page).not.toHaveURL(new RegExp(here))
+  }
+  expect(new Set(visited).size).toBe(5)
+})

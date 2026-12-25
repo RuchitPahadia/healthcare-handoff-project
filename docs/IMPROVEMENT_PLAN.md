@@ -10,7 +10,7 @@ Add this file's name to `.git/info/exclude`, then save a copy as `docs/IMPROVEME
 
 Finish the ten improvements from my research report. Go phase by phase without waiting for me, except where a step says "ask me". Use ultracode workflows to build and to review.
 
-| # | Improvement | Where | State on `420dbd6` | Now: 25 December 2026, 16:15, from running it on branch `integration` at `7b83ca6` |
+| # | Improvement | Where | State on `420dbd6` | Now: 25 December 2026. Tests, build and load test ran on `integration` at `7b83ca6`. The figures of item 5 were measured at `7eeae29` and those of item 8 at `08ed190`; the code they depend on has not changed since. Item 10 is about documents, not a run |
 |---|---|---|---|---|
 | 1 | Save safely, then make it fast | Frontend plan, Step 0 | Fix written and tested, not applied | Load test passes: home page for 40 people 1.2 s, 100 people logging in at once 6.3 s for the slowest, worst wait during 30 logins 41 ms. The tests of simultaneous saves pass |
 | 2 | Deadlines that work in every time zone | Done | Done | Holds: the backend and browser tests with other time zones pass |

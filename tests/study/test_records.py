@@ -12,7 +12,7 @@ from app.models.handoff import Handoff
 from app.study import __main__ as cli
 from app.study.analysis import compute, report
 from app.study.models import StudyAnswer, StudyInfo, StudyRatings, StudyStep
-from app.study.place import StudyRefused
+from app.study.place import DATABASE, OWN, StudyRefused, database_name
 from app.study.records import (
     ANSWERS, COLUMNS, PARTICIPANTS, RATINGS, RECORD, SHEET_COLUMNS, SHEETS, STEPS, delete, export)
 from tests.study.conftest import REASON, participant, seat
@@ -158,7 +158,7 @@ def test_from_sessions_to_the_report(either, tmp_path):
     assert result["checks"][0]["handoffs"] == 6 and result["checks"][0]["override"] == 0
     assert all(t["people"] == 3 for t in result["time"])
     assert "# NOT STUDY DATA. Feasibility study" in report(result)
-    assert "comes from a-test.db, not study.db" in report(result)
+    assert "comes from a-test.db, not study-data/study.db" in report(result)
 
 
 # ---------------------------------------------------------------- delete
@@ -239,7 +239,7 @@ def test_seconds_are_counted_from_consent(two, tmp_path):
 def test_only_an_unchanged_export_of_the_study_database_is_called_the_study(two, tmp_path):
     """The rest is a try-out or made up, and the title of the report says so."""
     two.session(3)
-    folder = exported(two, tmp_path / "out", "study.db")
+    folder = exported(two, tmp_path / "out", OWN)
     score(folder, lambda *_: (1, 1))
     title = lambda: report(compute(folder)).splitlines()[0]
 
@@ -249,6 +249,33 @@ def test_only_an_unchanged_export_of_the_study_database_is_called_the_study(two,
     (folder / RATINGS).write_text(ratings.replace("5", "6"), encoding="utf-8-sig")
     assert title().startswith("# NOT STUDY DATA. ")
     assert "Changed since the export: ratings.csv." in report(compute(folder))
+
+
+def test_another_file_called_study_db_is_not_the_studys_own(tmp_path):
+    assert database_name(DATABASE) == OWN == "study-data/study.db"
+    assert database_name(tmp_path / "study.db") == "another study.db"
+    assert database_name("tryout.db") == "tryout.db"
+
+
+@pytest.mark.parametrize("record", ["", "{", "{}", "[]", '{"files": [], "database": 1}', "\x00"])
+def test_a_damaged_record_of_the_export_is_refused_by_name(two, tmp_path, record):
+    two.session(3)
+    folder = exported(two, tmp_path / "out", OWN)
+    score(folder, lambda *_: (1, 1))
+    (folder / "export.json").write_text(record, encoding="utf-8")
+
+    with pytest.raises(StudyRefused, match="export.json is damaged"):
+        compute(folder)
+
+
+def test_a_record_saved_with_a_byte_order_mark_is_read(two, tmp_path):
+    two.session(3)
+    folder = exported(two, tmp_path / "out", OWN)
+    score(folder, lambda *_: (1, 1))
+    (folder / "export.json").write_text(
+        (folder / "export.json").read_text(encoding="utf-8"), encoding="utf-8-sig")
+
+    assert compute(folder)["not_study_data"] == ""
 
 
 def test_an_export_after_the_cases_changed_is_refused(two, tmp_path, monkeypatch, capsys):

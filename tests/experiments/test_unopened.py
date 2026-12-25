@@ -81,6 +81,19 @@ def test_a_cell_repeats_and_leaves_the_registered_attackers_alone():
     assert first["before"] in unopened.SIDES["before"] and first["after"] in unopened.SIDES["after"]
 
 
+def test_kept_files_belong_to_their_learning_cases(tmp_path):
+    """The added attackers played on with what they had learnt in another run."""
+    names = lambda: {path.name for path in tmp_path.iterdir()}
+    one = (*SMALL, "realistic", "STABLE")
+    other = tuple((learning[0] + 1, learning[1]) if isinstance(learning, tuple) else learning
+                  for learning in one)
+    assert one != other
+    unopened.whole_cell(one, str(tmp_path))
+    before = names()
+    unopened.whole_cell(other, str(tmp_path))
+    assert len(names()) == 2 * len(before)
+
+
 def test_a_run_that_was_stopped_goes_on_and_ends_the_same(tmp_path, capsys):
     small = ["--single", "2", "--all", "1", "--learning-cases", "20", "--processes", "1"]
     unopened.main(["--out", str(tmp_path / "whole"), *small])

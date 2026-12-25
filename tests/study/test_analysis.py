@@ -172,6 +172,8 @@ def test_everybody_who_started_is_listed_and_counts_for_what_they_finished(tmp_p
 
 def test_half_a_recall_test_does_not_count(tmp_path):
     fake = Fake()
+    fake.of(PARTICIPANTS, participant=5)[0].update(status="stopped", stop_reason="TIME")
+    fake.drop(RATINGS, fake.of(RATINGS, participant=5))
     last = fake.of(STEPS, participant=5, kind="RECALL")[-1]
     last.update(finished_s="", seconds="")
 
@@ -277,6 +279,52 @@ def swapped(fake):
         row["condition"] = {"N": "C", "C": "N"}[row["condition"]]
 
 
+def conditions_of_the_cases_swapped(fake):
+    for row in fake.of(STEPS, kind="CASE"):
+        row["condition"] = {"N": "C", "C": "N"}[row["condition"]]
+
+
+def everything_of_one_person_lost(fake):
+    gone = {a["id"] for a in fake.of(ANSWERS, participant=2)}
+    for name in (STEPS, ANSWERS, RATINGS):
+        fake.drop(name, fake.of(name, participant=2))
+    for name in SHEETS:
+        fake.drop(name, [r for r in fake.rows[name] if r["id"] in gone])
+
+
+def open_pages_of_a_stopped_person_lost(fake):
+    stop(fake, 4, ("RECALL",))
+    fake.drop(STEPS, fake.of(STEPS, participant=4, kind="RECALL"))
+
+
+def a_recall_page_and_its_step_lost(fake):
+    page = dict(participant=4, case="case1")
+    gone = {a["id"] for a in fake.of(ANSWERS, **page)}
+    fake.drop(ANSWERS, fake.of(ANSWERS, **page))
+    fake.drop(STEPS, fake.of(STEPS, kind="RECALL", **page))
+    for name in SHEETS:
+        fake.drop(name, [r for r in fake.rows[name] if r["id"] in gone])
+
+
+def numbers_of_a_sheet_sorted_alone(fake):
+    rows = fake.rows[SHEETS[1]]
+    for number, row in enumerate(rows):
+        row["answer"] = f"FAKE {number}"
+    texts = {row["id"]: row["answer"] for row in rows}
+    for row in (*fake.rows[ANSWERS], *fake.rows[SHEETS[0]]):
+        row["answer"] = texts[row["id"]]
+    for row, key in zip(rows, sorted(texts, reverse=True)):
+        row["id"] = key
+
+
+def finished_with_an_open_step(fake):
+    fake.of(STEPS, participant=5, kind="CASE")[0].update(finished_s="", seconds="")
+
+
+def something_left_of_a_deleted_person(fake):
+    fake.of(PARTICIPANTS, participant=6)[0].update(status="deleted")
+
+
 def true_and_false(fake):
     for row in fake.rows[ANSWERS]:
         row["asked"] = "TRUE" if row["asked"] else "FALSE"
@@ -292,9 +340,18 @@ def true_and_false(fake):
     (lambda fake: fake.rows[PARTICIPANTS].append(fake.rows[PARTICIPANTS][0]), "participants.csv holds"),
     (lambda fake: fake.rows[PARTICIPANTS].pop(0), "has participant 1, participants.csv has not"),
     (lambda fake: fake.drop(STEPS, fake.of(STEPS, participant=1)), "do not fit together"),
+    (lambda fake: fake.drop(STEPS, fake.of(STEPS, participant=1, kind="CASE")[:1]), "participant 1 .* plan"),
+    (conditions_of_the_cases_swapped, "participant 1 .* plan"),
+    (everything_of_one_person_lost, "participant 2 .* plan"),
+    (open_pages_of_a_stopped_person_lost, "participant 4 .* plan"),
+    (a_recall_page_and_its_step_lost, "participant 4 .* plan"),
+    (lambda fake: fake.rows[RATINGS].pop(2), "participant 3 finished"),
+    (finished_with_an_open_step, "participant 5 finished"),
+    (something_left_of_a_deleted_person, "participant 6 was deleted"),
+    (numbers_of_a_sheet_sorted_alone, "score_b.csv: the question or the answer of"),
 ])
 def test_files_that_contradict_each_other_are_refused(tmp_path, damage, words):
-    """Each of these changed a mean before, or dropped somebody, without a word."""
+    """Each of these changed a mean once, or dropped somebody, without a word."""
     fake = Fake()
     damage(fake)
 
@@ -302,10 +359,40 @@ def test_files_that_contradict_each_other_are_refused(tmp_path, damage, words):
         compute(fake.write(tmp_path))
 
 
+@pytest.mark.parametrize("name, change, words", [
+    (PARTICIPANTS, lambda rows: rows[0].update(conditions="x"), "participants.csv: row 2 has \"x\""),
+    (PARTICIPANTS, lambda rows: rows[0].update(conditions=""), "participant 1 .* plan"),
+    (STEPS, lambda rows: rows[3].update(seconds="12s"), "steps.csv: row 5 has \"12s\""),
+    (RATINGS, lambda rows: rows[1].update(annoying="nan"), "ratings.csv: row 3 has \"nan\""),
+    (STEPS, lambda rows: next(r for r in rows if r["kind"] == "CASE").update(seconds=""), "no time"),
+])
+def test_a_cell_that_is_no_number_is_refused_by_name(tmp_path, name, change, words):
+    fake = Fake()
+    change(fake.rows[name])
+
+    with pytest.raises(StudyRefused, match=words):
+        compute(fake.write(tmp_path))
+
+
+@pytest.mark.parametrize("name, column", [
+    (PARTICIPANTS, "conditions"), (STEPS, "seconds"), (SHEETS[0], "right_by_sent"),
+    (STEPS, "participant"),
+])
+def test_a_missing_column_is_refused_by_name(tmp_path, name, column):
+    file = Fake().write(tmp_path) / name
+    text = file.read_text(encoding="utf-8-sig")
+    # the whole file is empty, or a heading was changed
+    file.write_text("" if column == "participant" else text.replace(column, "other", 1), encoding="utf-8")
+
+    with pytest.raises(StudyRefused, match=f"{name} has no column {column}"):
+        compute(tmp_path)
+
+
 @pytest.mark.parametrize("mark", ["\u2028", "\u0085", "\v", "\f", "\x1c", "\r"])
 def test_a_line_separator_pasted_into_an_answer_is_a_part_of_it(tmp_path, mark):
     fake = Fake()
-    fake.rows[ANSWERS][0]["answer"] = fake.rows[SHEETS[0]][0]["answer"] = f"aspirin{mark}75"
+    for name in (ANSWERS, *SHEETS):
+        fake.rows[name][0]["answer"] = f"aspirin{mark}75"
 
     assert compute(fake.write(tmp_path / "a")) == compute(Fake().write(tmp_path / "b"))
 
@@ -313,7 +400,8 @@ def test_a_line_separator_pasted_into_an_answer_is_a_part_of_it(tmp_path, mark):
 def test_an_answer_of_a_control_character_was_scored_like_any_other(tmp_path):
     """The server keeps it as an answer, so it is on the sheets."""
     fake = Fake()
-    fake.rows[ANSWERS][0]["answer"] = "\x1f"
+    for name in (ANSWERS, *SHEETS):
+        fake.rows[name][0]["answer"] = "\x1f"
 
     assert compute(fake.write(tmp_path))["answers"] == {"all": 640, "empty": 0}
 

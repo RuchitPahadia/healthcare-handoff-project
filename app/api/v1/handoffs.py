@@ -260,24 +260,30 @@ def accept_handoff(
 
     service = HandoffService(db)
     request = request or AcceptRequest()
-    with unit_of_work(db, Handoff, handoff_id):
-        authorised = service.require_handoff(handoff_id)
-        policy.require_receiver(current_user, authorised)
-        # the override is the way out that never depends on the check
-        expected = request.expected_version
-        if not request.override:
-            ensure_not_locked(db, authorised, current_user)
-        elif policy.open_check_id(db, current_user.user_id, handoff_id):
-            expected = None  # a refusal would give the version, which counts tasks and edits
-        handoff = service.accept_handoff(
-            handoff_id, current_user.user_id, expected, request.override, request.reason)
-        # an override ends the check on this handoff only; one on another may still hide it
-        check_id = policy.open_check_id(db, current_user.user_id, handoff_id)
-        if check_id is None:
-            response = _whole(db, current_user, handoff)
-        else:
-            names = patient_names(db, {handoff.patient_id})
-            response = locked_stub(handoff, names.get(handoff.patient_id), check_id)
+    try:
+        with unit_of_work(db, Handoff, handoff_id):
+            authorised = service.require_handoff(handoff_id)
+            policy.require_receiver(current_user, authorised)
+            # the override is the way out that never depends on the check
+            expected = request.expected_version
+            if not request.override:
+                ensure_not_locked(db, authorised, current_user)
+            elif policy.open_check_id(db, current_user.user_id, handoff_id):
+                expected = None  # a refusal would give the version, which counts tasks and edits
+            handoff = service.accept_handoff(
+                handoff_id, current_user.user_id, expected, request.override, request.reason)
+            # an override ends the check on this handoff only; one on another may still hide it
+            check_id = policy.open_check_id(db, current_user.user_id, handoff_id)
+            if check_id is None:
+                response = _whole(db, current_user, handoff)
+            else:
+                names = patient_names(db, {handoff.patient_id})
+                response = locked_stub(handoff, names.get(handoff.patient_id), check_id)
+    except VersionConflict:
+        # another request was faster; its number counts the same tasks and edits
+        if policy.open_check_id(db, current_user.user_id, handoff_id) is None:
+            raise
+        raise VersionConflict(None) from None
 
     return response
 

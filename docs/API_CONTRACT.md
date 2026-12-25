@@ -16,7 +16,7 @@ Shared by the backend and web lanes. Change it here first, then in code.
 - Abuse limits, counted per server process: after 10 failed logins for one account from one address, or 50 from one address, within 5 minutes, and after 20 signups from one address within an hour, the answer is 429 `TOO_MANY_ATTEMPTS` with `Retry-After`. The address is the one the connection comes from: `X-Forwarded-For` is not believed, so behind a proxy everybody shares one address.
 - `/docs`, `/redoc` and `/openapi.json` exist only in development (`DEBUG=True` or a SQLite database).
 - Lists: `{"total": int, "limit": int, "offset": int, "items": [...]}`; query `limit` (1-100, default 50), `offset` (0 to 2^63-1).
-- Concurrency: handoffs and items carry an integer `version`. Every write is compare-and-swap. Mutating bodies accept optional `expected_version`; if it is stale the answer is 409 `VERSION_CONFLICT` with `details.current_version`. Any change to an item also bumps its parent handoff's version. An accept with `override: true` during the caller's own check pays no attention to `expected_version`: refusing it would say how many tasks and edits the hidden handoff has had.
+- Concurrency: handoffs and items carry an integer `version`. Every write is compare-and-swap. Mutating bodies accept optional `expected_version`; if it is stale the answer is 409 `VERSION_CONFLICT` with `details.current_version` (null while a check hides the handoff). Any change to an item also bumps its parent handoff's version. An accept with `override: true` during the caller's own check pays no attention to `expected_version`: refusing it would say how many tasks and edits the hidden handoff has had.
 
 ## Auth and users
 | Call | Who | Notes |
@@ -36,7 +36,7 @@ Only when the app was started as `python main.py --demo` and listens on `127.0.0
 | `GET /demo/people` | `{"items": [{email, name, role}]}`: the demo accounts of `app/seed.py` that exist and are active |
 | `POST /demo/sign-in` `{email}` | the same body as `POST /auth/login`, without a password |
 
-Both answer 404 `NOT_FOUND`, like an unknown address, to a client that is not on this computer and to a `Host` header other than `localhost`, `127.0.0.1` or `[::1]` (with or without a port). `sign-in` answers that same 404 for any address that is not an active demo account, whether or not an account has it; case is ignored. Every sign-in is written to the server log with the email.
+Both answer 404 `NOT_FOUND`, like an unknown address, to a client that is not on this computer, to a request that a proxy passed on (it has a `Forwarded`, `X-Forwarded-For`, `X-Forwarded-Host` or `X-Real-IP` header) and to a `Host` header other than `localhost`, `127.0.0.1` or `[::1]` (with or without a port). `sign-in` answers that same 404 for any address that is not an active demo account, whether or not an account has it; case is ignored. Every sign-in is written to the server log with the email.
 
 The role and active flag are read from the database on every request, never trusted from the token.
 
@@ -258,7 +258,7 @@ Added 25 December 2026 (`docs/EVALUATION.md`, Amendment 5). The receiver of a ha
 Until then, in every list (`GET /handoffs`, a Session page, `GET /me/tasks`):
 - An entry has `opened: false`, and `diagnosis_summary`, `priority`, `override`, `version`, `content_version`, and the `reason` and `action_taken` of `returned` and `escalation` are null. (Every task and every edit adds one to the versions, so they would count the tasks.) Everything else is as before: patient, people, severity, deadline, status, times and the state of the check. For everybody else, and afterwards, `opened` is true.
 - `proposed` in `GET /me/tasks` leaves the tasks of that handoff out. They are on the handoff's page.
-- `owned` gives a task of that handoff as `{id, handoff_id, patient_name, handoff_status, unopened: true}` and nothing more. These come after the locked entries and before the others, ordered by id.
+- `owned` gives a task of that handoff as `{id, handoff_id, patient_name, handoff_status, unopened: true}` and nothing more. These come before the others, ordered by id. (The locked entries are in `proposed`.)
 
 This holds for the receiver of the handoff only, an admin included. It does not depend on any filter, order or page, and no order or count uses a hidden field.
 

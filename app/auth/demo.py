@@ -27,7 +27,14 @@ LOCAL_HOST = re.compile(r"(localhost|127\.0\.0\.1|\[::1\])(:\d+)?", re.IGNORECAS
 EMAILS = [email for _, email, _, _ in DEMO_ACCOUNTS]
 
 
+# The server ignores these names (main.py), and whoever sits behind a proxy or a tunnel on this
+# computer would look like this computer.
+PASSED_ON = ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-real-ip")
+
+
 def from_this_computer(request: Request) -> bool:
+    if any(name in request.headers for name in PASSED_ON):
+        return False
     try:
         client = ipaddress.ip_address(request.client.host if request.client else "")
     except ValueError:

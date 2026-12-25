@@ -185,6 +185,16 @@ def test_a_client_that_is_not_this_computer(demo, db_session, address):
     assert answer(sign_in(remote)) == unknown(remote, "POST")
 
 
+@pytest.mark.parametrize("header", ["X-Forwarded-For", "Forwarded", "X-Real-IP", "X-Forwarded-Host"])
+def test_a_request_that_a_proxy_passed_on(demo, header):
+    """A proxy or tunnel on this computer connects from this computer, for anybody."""
+    passed_on = {header: "203.0.113.5"}
+    assert demo.get("/api/demo/people", headers=passed_on).status_code == 404
+    answer = demo.post("/api/demo/sign-in", json={"email": DOCTOR}, headers=passed_on)
+    assert answer.status_code == 404
+    assert demo.get("/api/demo/people").status_code == 200
+
+
 def test_a_body_with_more_than_the_email_is_refused(demo):
     response = demo.post("/api/demo/sign-in", json={"email": DOCTOR, "role": "admin"})
 

@@ -9,7 +9,7 @@
 
 Scripts are run from the project folder with `.venv/Scripts/python -m audit.repro.<name>`. They end with `FAULT` or `OK`. Those under `audit/repro/browser/` are explained in the README there.
 
-**59 findings:** 2 critical, 7 high, 25 medium, 25 low.
+**59 findings:** 2 critical, 7 high, 25 medium, 25 low. The second look (part 4) added 30: 6 high, 10 medium, 14 low.
 
 | Number | Severity | Where | What is wrong | Shown by | State |
 |---|---|---|---|---|---|
@@ -85,7 +85,7 @@ Every test below failed on the code before the fix and passes now. All fixes are
 | F-06 | MRN and name are trimmed and must be visible | `tests/test_patients.py` | with F-07, 21 and 23: 12 failed, 77 passed; 118 passed (with two more files) |
 | F-07 | `X-Forwarded-For` is not believed | `tests/test_demo_sign_in.py`, `tests/test_hardening.py` | see F-06. Script OK |
 | F-08 | An upgrade is one transaction that locks the file first | `tests/test_migrations.py` | with F-09: 3 failed, 18 passed; 21 passed. Script: 52 of 64 cut-off states and 3 of 6 double starts beyond repair before, 0 of 65 and 0 of 6 now |
-| F-09 | The ACCEPT entry of the present receiver decides, not only the status | `tests/test_model_migration.py` | see F-08. Script OK |
+| F-09 | The ACCEPT entry of the present receiver decides, not only the status | `tests/test_model_migration.py` | see F-08. Script OK. It did not work on a real old database: F-60 |
 | F-15 | Attacker 7c, which weighs the deadline | `test_7c_weighs_a_learning_case_by_how_near_its_deadline_is` | new; the measurement itself is part 5 |
 | F-20 | The web app sends the version with a decision, a reply, an offer and both reassignments | `web/e2e/flow.spec.ts`, "a decision on a task that was changed meanwhile is not stored" | failed; passes. Script OK |
 | F-21 | The account is locked and read again before the old role is noted | `tests/test_race_regressions.py` | see F-06. Script OK |
@@ -95,6 +95,47 @@ Every test below failed on the code before the fix and passes now. All fixes are
 Scripts that still say FAULT show known issues: `reassigned_receiver` (F-14), `gate_counts` (F-17), `stuck` (F-19, 36), `custody_small` (F-37), `rules_not_kept` (F-39), `ward_rules` (F-41, 42), `accept_small` (F-46 to 48). `ways_out` shows that the ways out in `docs/KNOWN_ISSUES.md` work.
 
 The texts were checked against the stored results again before they were changed. New for F-24: on both sets of 600 clean handoffs, "items are still open" is the only warning of the original rules (600 of 600, twice).
+
+## Second look (part 4)
+
+26 December 2026. Six fresh reviewers repeated the steps of every fixed finding on commit `77e206d` and looked for new faults in the audit's own changes. What they found stands here only if I showed it again. A seventh reviewer read the corrections before they were committed (F-85 to F-89). **30 more findings:** 6 high, 10 medium, 14 low. "Ours" means that the audit made the fault itself in part 3, or that its fix did not work.
+
+| Number | Severity | Where | What is wrong | Ours | Shown by | State |
+|---|---|---|---|---|---|---|
+| F-60 | High | `migrations/versions/0002_…py` | The fix of F-09 did nothing for a real old database. The first version of the app wrote an accept as UPDATE of the status, never as ACCEPT, and my script had put an ACCEPT there by hand. The sender still became responsible, and a finished task went back as an offer. | yes | a database made by the code of cefacd9; `old_accept` | fixed |
+| F-61 | High | `app/domain/answers.py` | "Digoxin 125 mg" counts as right for "Digoxin .125 mg": a strength that begins with a point was read without it. | no | `tests/check/test_answers.py` | fixed |
+| F-62 | High | `app/domain/answers.py` | The normal saline rule also hit names that only contain the words. "Half-normal saline 0.45%" and "Normal saline + 5% dextrose" no longer matched their own copy, so the check stopped asking for them, and for other medicines asked in the same question. | yes | `stricter` | fixed |
+| F-63 | Medium | `app/domain/answers.py` | "Paracetamol (plus codeine)" refused its own copy, and "Calcium carbonate (with vitamin D)" could no longer be asked. | yes | `stricter` | fixed |
+| F-64 | Medium | `app/domain/answers.py` | A remark that names a medicine became a part of the name: "omeprazole" was refused for "Omeprazole (with aspirin cover)". | yes | `stricter -c` | fixed |
+| F-65 | Medium | `app/domain/answers.py` | The letter A counted only right after its word: "influenza B and A" was refused for "Influenza A and B", "hepatitis A IgM" for "Hepatitis (A) IgM". | yes | `stricter -c` | fixed |
+| F-66 | Medium | `app/domain/answers.py` | "Influenza swab" counts as right for "Influenza B swab", and "hepatitis swab" for "Hepatitis B swab": the b of "swab" was taken for the letter. | no | `tests/check/test_answers.py` | fixed |
+| F-67 | Medium | `migrations/versions/0007_…py` | Whoever accepted a handoff whose escalation was resolved later did not count as having opened it, against decision 114. Their lists hid its summary and priority. | yes | reviewer's `b4.py` | fixed |
+| F-68 | Medium | `app/study/__main__.py`, `analysis.py` | Any database file called `study.db`, in any folder, passed as the study's own. | yes | reviewer's `t4_db_and_change.py` | fixed |
+| F-69 | Medium | `app/study/analysis.py` | Amendment 6 and `docs/STUDY_MODE.md` say that missing lines are refused. Lost lines of a handoff, of ratings or of a whole person were analysed, and so was a scorer's sheet whose numbers had been sorted without the rest, which turned a mean of 50 into 0. | yes | `study_files` | fixed |
+| F-70 | Medium | `experiments/DEVIATIONS.md`, 47 | My correction of F-54 compared the first E3 file with the wrong version: 2,104 of 26,274 values differ from the published ones, not 1,784. | yes | reviewer's `e3_dev47.py` | text corrected |
+| F-71 | Medium | `docs/EVALUATION.md`, Amendment 6 | "Nothing is newly accepted" and "what the check can ask by name does not change" were false. My comparison held no name of these kinds. | yes | reviewer's `diff2.py` | corrected by Amendment 7 |
+| F-72 | Low | `app/domain/answers.py` | A misspelt other route counts as right: "intravenus vancomycin" for "Oral vancomycin". | no | `tests/check/test_answers.py` | fixed |
+| F-73 | Low | `app/auth/demo.py` | Since F-07 the demo sign-in took somebody behind a proxy or tunnel on this computer for this computer. | yes | `tests/test_demo_sign_in.py` | fixed |
+| F-74 | Low | `app/api/v1/handoffs.py` | Of two overrides sent at the same instant during a check on another handoff of the patient, the loser was told the version, as in F-02. | no | reviewer's `p6.py` | fixed |
+| F-75 | Low | `app/study/analysis.py` | A damaged `export.json` crashed the analysis instead of being refused by name. | yes | `tests/study/test_records.py` | fixed |
+| F-76 | Low | `experiments/receiver/unopened.py` | A run with `--keep` reused what the attackers had learnt from other learning cases. | yes | `tests/experiments/test_unopened.py` | fixed |
+| F-77 | Low | `experiments/run_all.py` | Results of the marking were not called out of date when a list they depend on changed. | no | read | fixed |
+| F-78 | Low | `README.md` | It called `e3.md` and `restart.md` later searches, and said "one result, not three" of a table in which one column differs. | yes | read | text corrected |
+| F-79 | Low | `audit/repro/study_files.py` | The script named as the source of "18% with 5 people" no longer printed it. | yes | `study_files` | fixed |
+| F-80 | Low | `docs/API_CONTRACT.md` | It said that `owned` holds locked entries. They are in `proposed`. | yes | read | text corrected |
+| F-81 | Low | `app/services/handoff_service.py` | A new priority alone does not close the handoff in the lists again, so a receiver who had opened it reads the new priority there. | no | reviewer's `p5.py` | known issue |
+| F-82 | Low | `app/services/check_service.py` | The page of an old failed check says that no attempts are left after the sender changed the handoff. | yes | reviewer's `p5.py` | known issue |
+| F-83 | Low | `app/api/openings.py` | The first opening of a handoff answers 503 if another program holds the database for more than 5 seconds. | yes | reviewer's `gets_locked.py` | known issue |
+| F-84 | Low | `app/domain/answers.py` | A strength without a unit can be read with any: "co-codamol 30 units" for "Co-codamol 30/500". | no | `stricter -c` | known issue |
+| F-85 | High | `app/domain/answers.py` | The decimal comma was dropped: "digoxin 125 mg" counts as right for "Digoxin 0,125 mg", and "warfarin 15 mg" for "Warfarin 1,5 mg". | no | `tests/check/test_answers.py` | fixed |
+| F-86 | Medium | `app/domain/answers.py` | "Normal saline" counts as right for "1/2 normal saline". | no | `tests/check/test_answers.py` | fixed |
+| F-87 | High | `app/domain/answers.py` | "Warfarin" counts as right for "Aspirin (with clopidogrel) (warfarin)": after the first bracket had joined the name, the second counted as another name of it. | yes | `tests/check/test_answers.py` | fixed |
+| F-88 | High | `migrations/versions/0002_…py` | A database taken down to the first version and up again forgot every admin's reassignment, although the audit trail names the person. The receiver or the sender became responsible again. | no | `tests/test_model_migration.py` | fixed |
+| F-89 | Low | `app/study/analysis.py` | A missing column, an empty time or a word where a number belongs crashed the analysis instead of being refused by name. | partly | `tests/study/test_analysis.py` | fixed |
+
+The seventh reviewer also found faults in corrections that had not been committed yet, so they are no findings of their own: "inj.10 mg" read as 0.10 mg, "normal saline 3%" right for "Normal saline", "paracetamol" right for "Paracetamol (with codeine and caffeine)", the exact copy of "Paracetamol (with codeine) from own supply" and "abdominl xray" refused, and a returned handoff counted as opened after a way down and up. All are corrected, each with a test (addition to Amendment 7).
+
+**What changed in the marking**, on the 429 answers that the reviewer wrote (not blind: the reviewer had seen the tests of Amendment 6): of 219 wrong answers that can be asked, 63 were accepted before the audit and 6 are now (one of them, "62,5 mcg" for 62.5 micrograms, is right since the decimal comma counts); of 193 right ones, 32 were refused before and 27 are now. On about 6,000 names drawn from the lists, the same names are asked as before the audit.
 
 ## Known before and described correctly, so not counted
 

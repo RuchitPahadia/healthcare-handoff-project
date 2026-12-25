@@ -22,10 +22,20 @@ NEW_ACTIONS = (
 )
 
 
+# of a row a of audit_logs: somebody accepted. The app of 0001 wrote an UPDATE of the status;
+# an ACCEPT is there only if a newer version wrote it before a downgrade
+IS_ACCEPT = ("(CAST(a.action AS VARCHAR(20)) IN ('ACCEPT', 'ACCEPT_OVERRIDE') "
+             "OR CAST(a.new_values AS TEXT) LIKE '%\"status\": \"ACCEPTED\"%')")
 # of a row of handoffs: its present receiver took it over
 WAS_ACCEPTED = ("(accepted_at IS NOT NULL OR (status != 'DRAFT' AND EXISTS (SELECT 1 "
                 "FROM audit_logs a WHERE a.entity_type = 'HANDOFF' AND a.entity_id = handoffs.id "
-                "AND CAST(a.action AS VARCHAR(20)) = 'ACCEPT' AND a.user_id = handoffs.assigned_to)))")
+                f"AND {IS_ACCEPT} AND a.user_id = handoffs.assigned_to)))")
+# whoever the audit trail names last as responsible. Only a database that was taken down to 0001
+# has such entries: that version did not know the word
+NAMED = ("(SELECT u.id FROM users u WHERE (SELECT CAST(a.new_values AS TEXT) FROM audit_logs a "
+         "WHERE a.entity_type = 'HANDOFF' AND a.entity_id = handoffs.id "
+         "AND CAST(a.new_values AS TEXT) LIKE '%\"responsible_id\": \"%' "
+         "ORDER BY a.created_at DESC LIMIT 1) LIKE '%\"responsible_id\": \"' || u.id || '\"%')")
 
 
 def _enums():
@@ -70,7 +80,7 @@ def upgrade() -> None:
     # alone: resolving an escalation cleared it, and the audit record of the accept stays.
     op.execute(
         "UPDATE handoffs SET responsible_id = "
-        f"CASE WHEN {WAS_ACCEPTED} THEN assigned_to ELSE created_by END"
+        f"COALESCE({NAMED}, CASE WHEN {WAS_ACCEPTED} THEN assigned_to ELSE created_by END)"
     )
 
     with op.batch_alter_table('handoffs') as batch:
@@ -94,12 +104,15 @@ def upgrade() -> None:
         batch.create_index('ix_handoff_items_proposed_to', ['proposed_to'])
 
     parent = "(SELECT {} FROM handoffs h WHERE h.id = handoff_items.handoff_id)"
-    accepted = f"handoff_id IN (SELECT id FROM handoffs WHERE {WAS_ACCEPTED})"
+    # or accepted, resolved and returned: the receiver of a draft is responsible for it
+    accepted = (f"handoff_id IN (SELECT id FROM handoffs WHERE {WAS_ACCEPTED} "
+                "OR (responsible_id = assigned_to AND assigned_to != created_by))")
     op.execute(f"UPDATE handoff_items SET transfer_state = 'ACCEPTED' WHERE {accepted}")
-    # nobody accepted: the sender keeps the task and it is offered to the receiver
+    # nobody accepted: the sender (or whoever an admin put there) keeps the task, and it is
+    # offered to the receiver
     op.execute(
         "UPDATE handoff_items SET transfer_state = 'PROPOSED', "
-        f"owner_id = {parent.format('h.created_by')}, proposed_to = {parent.format('h.assigned_to')} "
+        f"owner_id = {parent.format('h.responsible_id')}, proposed_to = {parent.format('h.assigned_to')} "
         f"WHERE NOT {accepted}"
     )
 
@@ -174,8 +187,7 @@ def downgrade() -> None:
                "WHERE transfer_state = 'PROPOSED' AND proposed_to IS NOT NULL "
                "AND handoff_id IN (SELECT h.id FROM handoffs h WHERE h.accepted_at IS NULL "
                "AND NOT EXISTS (SELECT 1 FROM audit_logs a WHERE a.entity_type = 'HANDOFF' "
-               "AND a.entity_id = h.id "
-               "AND CAST(a.action AS VARCHAR(20)) IN ('ACCEPT', 'ACCEPT_OVERRIDE')))")
+               f"AND a.entity_id = h.id AND {IS_ACCEPT}))")
 
     with op.batch_alter_table('handoff_items') as batch:
         batch.drop_index('ix_handoff_items_proposed_to')

@@ -98,21 +98,21 @@ SEARCHES = (("original", (1, 2), 2000, 240), ("stabilised", (1, 2), 8000, 900),
 TRIALS = 200  # per pair of simultaneous requests
 # The part of the app that a section's numbers depend on. E1 and its ablation are missing on
 # purpose: they score the gate of a fixed commit.
+MARKING = ("app/domain/receiver_check.py", "app/domain/answers.py", "app/domain/known_names.py",
+           "app/domain/check_pools.py")
 DEPENDS_ON = {
     "e1_revised": ("app/domain/gate.py", "app/domain/types.py"),
     "e3": ("app/domain",), "restart": ("app/domain",), "unread": ("app",),
     **dict.fromkeys(("typed", "typed_extra", "typed_final"), ("app/domain", "app/services")),
     "unopened": ("app/domain", "app/services", "app/api"),
     **dict.fromkeys(("marking_first", "marking", "marking_final", "marking_audit", "blind_audit"),
-                    ("app/domain/answers.py", "app/domain/known_names.py")),
-    **dict.fromkeys(("e1_typed", "e1_audit"),
-                    ("app/domain/receiver_check.py", "app/domain/answers.py",
-                     "app/domain/known_names.py")),
+                    MARKING),
+    **dict.fromkeys(("e1_typed", "e1_audit"), MARKING),
     **dict.fromkeys(("e3_typed", "e3_audit", "restart_typed", "restart_audit"), ("app/domain",)),
     "model": ("app/domain/custody.py", "app/domain/text.py", "app/domain/types.py"),
     "builds": ("app",), "races": ("app",), "races_audit": ("app",),
     "outside": ("app/domain/gate.py", "app/domain/types.py", "app/domain/receiver_check.py",
-                "app/domain/answers.py", "experiments/outside")}
+                "app/domain/answers.py", "experiments/outside")}  # it marks no typed name
 TIMEOUT = 900
 # one call of compare_builds searches one SEARCHES entry, at most 2 x 900 s plus extraction
 TIMEOUTS = {"experiments.receiver.unopened": 7200,

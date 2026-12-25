@@ -483,3 +483,140 @@ def test_names_one_letter_apart_are_not_a_slip(field, one, other):
     right(field, one, one.lower())
     wrong(field, one, other)
     wrong(field, other, one)
+
+
+# ---------------------------------------------------------------- amendment 7
+# What the fresh reviewers found in amendment 6.
+
+@pytest.mark.parametrize("written, rights, wrongs", [
+    # a name with a saline in it is not a saline of another strength
+    ("Half-normal saline 0.45%", ["half normal saline"], ["normal saline"]),
+    ("Normal saline + 5% dextrose", ["normal saline and dextrose"], ["normal saline"]),
+    ("Normal saline + KCl 0.3%", [], ["normal saline"]),
+    ("Normal saline 10", ["normal saline", "sodium chloride"], ["sodium chloride 3%"]),
+    ("Sodium chloride 3%", ["sodium chloride"], ["normal-saline", "Normal - saline"]),
+    # a remark that names a medicine is a remark
+    ("Omeprazole (with aspirin cover)", ["omeprazole"], ["aspirin", "aspirin cover"]),
+    ("Warfarin (with heparin bridging)", ["warfarin"], ["heparin"]),
+    ("Gentamicin (with vancomycin levels)", ["gentamicin"], ["vancomycin"]),
+    ("Calcium carbonate (with vitamin D)", ["calcium carbonate and vitamin D"],
+     ["calcium carbonate", "vitamin D"]),
+    ("Paracetamol (with codeine phosphate)", ["paracetamol and codeine phosphate"], ["paracetamol"]),
+    ("Paracetamol (plus codeine)", ["paracetamol plus codeine", "paracetamol with codeine",
+                                    "codeine and paracetamol", "co-codamol"],
+     ["paracetamol", "codeine", "paracetamol plus"]),
+    ("Calpol", [], ["Calpol Plus"]),
+    # numbers
+    ("Digoxin .125 mg", ["digoxin", "digoxin 0.125 mg", "digoxin 125 micrograms"],
+     ["digoxin 125 mg", "digoxin 125"]),
+    ("Digoxin 0.125 mg", ["digoxin .125 mg", "digoxin .125"], ["digoxin 125 mg"]),
+    ("Normal saline", ["sodium chloride .9%"], ["sodium chloride .45", "sodium chloride .45%"]),
+    ("Perindopril 5/1.25", ["perindopril 5 mg", "perindopril 1.25 mg"],
+     ["perindopril 25 mg", "perindopril 1 mg"]),
+    # routes
+    ("Oral vancomycin", ["orall vancomycin"], ["intravenus vancomycin", "vancomycin subcutaneus"]),
+    ("IV vancomycin", ["intravenus vancomycin"], ["orall vancomycin"]),
+])
+def test_what_amendment_6_got_wrong_about_medicines(written, rights, wrongs):
+    right(MEDICATION, written, *rights)
+    wrong(MEDICATION, written, *wrongs)
+
+
+@pytest.mark.parametrize("written, rights, wrongs", [
+    ("Influenza A and B swab", ["influenza B and A swab", "influenza A/B swab"],
+     ["influenza A swab", "influenza B swab", "influenza swab"]),
+    ("Influenza B/A PCR", ["influenza A/B PCR"], ["influenza B PCR"]),
+    ("Hepatitis B and A serology", ["hepatitis A and B serology"], ["hepatitis B serology"]),
+    ("Hepatitis (A) IgM", ["hepatitis A IgM"], ["hepatitis IgM"]),
+    ("Hep A IgM", ["hep A IgM"], ["hep IgM"]), ("Vit A level", ["vit A"], ["vit"]),
+    ("Strep A swab", ["strep A swab"], ["strep swab"]), ("PAPP-A", ["PAPP A"], ["PAPP"]),
+    ("Immunoglobulin A", ["immunoglobulin a"], ["immunoglobulin", "immunoglobulin G"]),
+    ("Vitamin A level", [], ["vitamin lettera"]),
+    # "swab" ends in a letter that can be missing
+    ("Influenza B swab", ["influenza B swab", "influenza B swap", "influenzab swab"],
+     ["influenza swab", "influenza swa"]),
+    ("Hepatitis B swab", [], ["hepatitis swab"]),
+    ("A CT of the head", ["CT head"], []), ("Send a urine culture", ["send urine culture"], []),
+])
+def test_what_amendment_6_got_wrong_about_one_letter(written, rights, wrongs):
+    right(TEST, written, *rights)
+    wrong(TEST, written, *wrongs)
+
+
+@pytest.mark.parametrize("written", ["Preservative (sulfite)", "Dessert (custard)"])
+def test_a_name_known_as_a_look_alike_does_not_count_alone_in_a_bracket(written):
+    wrong(ALLERGY, written, written.split("(")[1].rstrip(")"))
+
+
+def test_what_is_asked_by_name_did_not_change():
+    assert not askable_name(MEDICATION, "Botulinum toxin type A")
+    assert askable_name(TEST, "Hepatitis B and A serology")
+
+
+@pytest.mark.parametrize("field", [MEDICATION, ALLERGY, TEST])
+def test_the_exact_copy_is_always_right(field):
+    """Of every name in many forms: a rule that a copy breaks takes the name out of the check."""
+    names = {MEDICATION: ["Paracetamol", "Normal saline", "Half-normal saline", "Sodium chloride",
+                          "Calcium carbonate", "Vitamin A"],
+             ALLERGY: ["Penicillin", "Vitamin A", "Sulfites"],
+             TEST: ["Influenza A", "Hepatitis B", "CT head", "Vitamin A"]}[field]
+    forms = ["{}", "{} 0.45%", "{} .9%", "{} 10", "{} 1.25/5", "{} 10 mg/5 ml", "IV {}", "{} orally",
+             "{} (with codeine)", "{} (plus codeine)", "{} (+ vitamin D)", "{} [and aspirin cover]",
+             "{} + 5% dextrose", "{} (3%)", "{} 0,125 mg", "{} tab.5 mg", "1/2 {}", "{} (with codeine) (tramadol)",
+             "{} (with codeine) from own supply", "{} and B", "{} (B)", "{} / A", "{} B and A"]
+    for text in (form.format(name) for form in forms for name in names):
+        if askable_name(field, text):
+            assert same_name(field, text, text), text
+            assert same_name(field, text, f"  {text.upper()} "), text
+
+
+# ---------------------------------------------------------------- the addition to amendment 7
+
+@pytest.mark.parametrize("written, rights, wrongs", [
+    # a point belongs to a number only if nothing stands before it
+    ("Morphine inj.10 mg", ["morphine 10 mg"], ["morphine 0.1 mg", "morphine 1 mg"]),
+    ("Amlodipine tab.5 mg", ["amlodipine 5 mg"], ["amlodipine 0.5 mg"]),
+    ("Amlodipine 0.5 mg", ["amlodipine (.5 mg)"], ["amlodipine tab.5 mg"]),
+    # the decimal comma
+    ("Digoxin 0,125 mg", ["digoxin 0,125 mg", "digoxin 0.125 mg", "digoxin 125 mcg"],
+     ["digoxin 125 mg", "digoxin 0.0125 mg"]),
+    ("Digoxin 0,125", ["digoxin 0.125", "digoxin"], ["digoxin 125", "digoxin 25"]),
+    ("Digoxin 0.125 mg", ["digoxin 0,125 mg"], ["digoxin 125 mg"]),
+    ("Warfarin 1,5 mg", ["warfarin 1.5 mg"], ["warfarin 15 mg", "warfarin 5 mg"]),
+    ("Heparin 5,000 units", ["heparin 5000 units", "heparin 5,000", "heparin 5000"],
+     ["heparin 5 units", "heparin 50,000 units"]),
+    ("Benzylpenicillin 12,00,000 units", ["benzylpenicillin 1200000 units",
+                                         "benzylpenicillin 1,200,000 units"],
+     ["benzylpenicillin 12 units", "benzylpenicillin 1,20,000 units"]),
+    # normal saline
+    ("Normal saline", ["normal saline 0.9%", "normal saline 500 ml"],
+     ["normal saline 3%", "normal saline 0.45%", "1/2 normal saline"]),
+    ("1/2 normal saline", ["half normal saline", "half-normal saline", "\u00bd normal saline"],
+     ["normal saline", "quarter normal saline"]),
+    # brackets
+    ("Aspirin (with clopidogrel) (warfarin)", ["aspirin with clopidogrel and warfarin"],
+     ["warfarin", "aspirin", "clopidogrel"]),
+    ("Paracetamol (with codeine) (tramadol)", [], ["tramadol", "paracetamol"]),
+    ("Paracetamol (with codeine and caffeine)", ["paracetamol, codeine and caffeine"], ["paracetamol"]),
+    ("Paracetamol (with codeine and something)", [], ["paracetamol", "codeine"]),
+    ("Piperacillin (with tazobactam sodium)", [], ["piperacillin"]),
+    ("Amoxicillin (with potassium clavulanate)", [], ["amoxicillin"]),
+    ("Ampicillin (with sulbactam)", ["ampicillin sulbactam"], ["ampicillin"]),
+    ("Paracetamol (with codeine) from own supply", ["paracetamol (with codeine) from own supply"], []),
+    # a slip in a name of which one word is a letter
+    ("L-thyroxine", ["lthyroxin", "l thyroxine"], []),
+    ("N-acetylcysteine", ["nacetylcystine", "acetylcysteine"], []),  # the same medicine
+])
+def test_what_the_review_of_amendment_7_found_about_medicines(written, rights, wrongs):
+    right(MEDICATION, written, *rights)
+    wrong(MEDICATION, written, *wrongs)
+
+
+@pytest.mark.parametrize("field, written, rights, wrongs", [
+    (TEST, "Abdominal X-ray", ["abdominl xray", "abdominl x-ray"], ["abdominal ray"]),
+    (TEST, "Vitamin D level", ["vitmaind", "vitamind"], ["vitamin"]),
+    (ALLERGY, "X-ray contrast", ["xray contrst"], ["ray contrast"]),
+])
+def test_a_slip_beside_a_word_of_one_letter(field, written, rights, wrongs):
+    right(field, written, *rights)
+    wrong(field, written, *wrongs)

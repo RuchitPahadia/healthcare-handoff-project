@@ -52,7 +52,7 @@ A session can be stopped at any time ("Stop the session"). What was recorded sta
 - `answers.csv`: participant, case, question, answer, asked or not, came up or not, slip or not, condition,
 - `score_a.csv` and `score_b.csv`: one line per answer in random order with a random id, the question, the answer, the right answer by the record and the one that was sent, and two empty columns, `right_by_record` and `right_by_sent` (0 or 1). No participant and no condition, so the two people who score do not know them. An empty answer counts as wrong and is not in the sheets. The texts stand in quotation marks, so that a spreadsheet does not turn them into numbers or formulas.
 
-- `export.json`: the name of the database the data came from and a checksum of the first four files. The sheets are not in it, because they are there to be filled in.
+- `export.json`: whether the data came from `study-data/study.db` or another file, and a checksum of the first four files. The sheets are not in it, because they are there to be filled in.
 
 The export refuses if the cases or the assignment list have changed since the study was started. The folder has to be new: an export never writes over a sheet that may be scored already. Each scorer gets one sheet, not the folder, and `answers.csv` last, when both have finished.
 
@@ -75,7 +75,7 @@ The export refuses if the cases or the assignment list have changed since the st
 - How often the slips were recalled as the record says and as they were sent, the misses, failed checks, restarts and overrides, and the ratings.
 - Everybody who started is listed, with those who stopped and why. Nobody is dropped silently.
 - With fewer than 24 people the report calls itself a feasibility study in its first line. It gives each interval but does not say whether it leaves out 0: with 5 people and no difference at all, 18% of such intervals do (200 draws, `audit/repro/study_files.py`).
-- Files that contradict each other are refused: a line that is missing or stands twice, a person who is not in the list, a recall page without its eight answers, a cell that is not 0 or 1, a sheet that is not saved as UTF-8.
+- Files that contradict each other are refused: a line that is missing or stands twice, a person who is not in the list or without the whole plan (two handoffs and their two recall pages for each condition), somebody who finished with an open step or without ratings, a recall page without its eight answers, a cell that is not 0 or 1 or no number where one belongs, a missing column, a sheet that is not saved as UTF-8 or whose questions or answers are not those of `answers.csv`, a damaged `export.json`.
 - **Only an unchanged export of `study-data/study.db` is called the study.** For anything else, such as a try-out, made-up files or files that were changed afterwards, the title begins with "NOT STUDY DATA" and the next line says why. This tells mistakes apart; it cannot stop somebody who forges the files on purpose.
 
 ## How many people

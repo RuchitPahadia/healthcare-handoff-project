@@ -56,6 +56,8 @@ def compare(before, after, what):
             print(f"   {what}: {table} {len(a)} -> {len(b)} rows, changed {sorted(changed)}, columns gone {sorted(lost)}")
             if len(a) != len(b) and what != "whole round trip":  # a dropped table comes back empty
                 faults.append(table)
+            if what == "whole round trip" and changed & {"responsible_id", "owner_id", "assigned_to"}:
+                faults.append(f"who holds {table}")
 
 
 start, first = rows()

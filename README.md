@@ -67,7 +67,7 @@ The three rule files are pure functions with no database or clock. The API and t
 
 ## Results
 
-Everything here is simulated, on synthetic handoffs. Square brackets are 95% intervals. The tables: [experiments/results/RESULTS.md](experiments/results/RESULTS.md); three searches made afterwards stand beside it, in [further.md](experiments/results/further.md), [e3.md](experiments/results/e3.md) and [restart.md](experiments/results/restart.md).
+Everything here is simulated, on synthetic handoffs. Square brackets are 95% intervals. The tables: [experiments/results/RESULTS.md](experiments/results/RESULTS.md). Three files are not in it, or only in part: attacks found after the registered run ([further.md](experiments/results/further.md)), and two experiments as they were before answers were typed ([e3.md](experiments/results/e3.md), [restart.md](experiments/results/restart.md)).
 
 ### 1. Does the gate catch planted faults?
 
@@ -122,7 +122,7 @@ That first test showed one rule, about tasks due after the follow-up date, warni
 - **The best attacker reads the lists, not the handoff.** In these runs the lists showed the summary, the deadline and the offered tasks before the handoff was opened. Since 25 December they show only patient, sender, severity and deadline. In our made-up cases the summary often gives the medicine away, so this attacker is stronger here than on real handoffs; by how much is not known. A search for better attacks after these results found one that passes 66 to 72% of typical handoffs, also from the lists ([exploratory](experiments/results/further.md)).
 - **Over all attempts the best attacker nearly always gets through.** Each failed check shows the lines it asked about. Within three failed checks and two free restarts it passed at least 99% of the time, before and after ([all attempts](experiments/results/typed_final.md)).
 - **One more question on short handoffs did not help.** Handoffs with fewer than two medicines or allergies now get one, as planned for a missed target. On handoffs with one fact the best attacker passed exactly as often, on typical ones nearly so.
-- **The three rows with one fact are one result, not three.** They are the same handoffs with another severity.
+- **For typed answers the three rows with one fact are one result, not three.** They are the same handoffs with another severity.
 
 **The price is paid by honest readers.** This is how often somebody who misses 1 fact in 10 fails the first check. We assume that they misspell 1 name in 10; we have no data on that.
 
@@ -198,7 +198,7 @@ The browser tests need Node 22.13 or newer. They start the app on a database of 
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Choices made, with reasons |
 | [DESIGN.md](DESIGN.md) | Colours, type, words and layout of the web app |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | Confirmed problems that are not fixed yet |
-| [docs/DPDP_MAPPING.md](docs/DPDP_MAPPING.md) | India's data protection rules 6, 7 and 8 against the code |
+| [docs/DPDP_MAPPING.md](docs/DPDP_MAPPING.md) | India's data protection rules (DPDP Rules 2025, 3 to 16) against the code |
 | [docs/PILOT_STUDY.md](docs/PILOT_STUDY.md) | A small study to run next |
 
 ## Credit and licence

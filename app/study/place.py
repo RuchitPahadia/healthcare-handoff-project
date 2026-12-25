@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "study-data"
 DATABASE = DATA / "study.db"  # another file is a try-out
+OWN = "study-data/study.db"
 CASES = ROOT / "study" / "cases.json"
 CONSENT = ROOT / "study" / "consent.html"
 
@@ -21,6 +22,15 @@ NOT_OURS = ("This database was not made by study mode. It was not changed. Study
 
 class StudyRefused(Exception):
     """A refusal, with the message to show."""
+
+
+def database_name(file) -> str:
+    """What an export calls the file it was made from. Only one is the study's own, whatever the
+    others are called."""
+    path = Path(file).resolve()
+    if path == DATABASE.resolve():
+        return OWN
+    return f"another {path.name}" if path.name == DATABASE.name else path.name
 
 
 def assignment_file(conditions: int, folder: Path = CASES.parent) -> Path:

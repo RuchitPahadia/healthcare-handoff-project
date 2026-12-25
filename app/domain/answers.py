@@ -37,25 +37,43 @@ _BARE = re.compile(r"(?<![a-z0-9])(?<!\b[a-z] )(?<!\b[a-z]-)"
 # what a strength is per: "10 mg/5 ml" is "per 5 ml", and "/ml" is "per 1 ml"
 _AMOUNT_PER = re.compile(rf"([0-9.,]+)\s*({_UNIT})(?:\s*(?:/|in\b|per\b)\s*([0-9.]*)\s*([^\W\d_%]+))?")
 # "Paracetamol (with codeine)": the bracket names the other half
-_WITH = re.compile(r"[(\[]\s*(?:(?:with|and|plus)\b|[+&])([^()\[\]]+)[)\]]")
-_NORMAL_SALINE = re.compile(r"\bnormal\s+saline\b")
-_LETTER_A = re.compile(rf"\b({'|'.join(names.NAMED_BY_LETTER)})[\s-]+a\b")
+_WITH = re.compile(r"[(\[](\s*(?:(?:with|and|plus)\b|[+&])([^()\[\]]+))[)\]]")
+_LISTED = re.compile(r"\b(?:and|with|plus)\b|[+&,/]")
+_NORMAL_SALINE = re.compile(r"(?<!half[\s-])(?<!quarter[\s-])\bnormal[\s-]+saline\b")
+# the letters after a name that needs one: "hepatitis b and a", "hepatitis (a)"
+_LETTERS = re.compile(rf"\b(?:{'|'.join(names.NAMED_BY_LETTER)})[\s(\[/-]+[a-z]\b"
+                      r"(?:(?:[\s,/&+()\[\]-]|\band\b)+[a-z]\b)*")
 # times of day, durations and "12-lead"; other numbers can name a test, as in "CA 125"
 _TEST_TIMES = re.compile(r"(?<![a-z0-9])(?:[0-9]{1,2}[:.][0-9]{2}(?:\s*[ap]m)?"
                          r"|[0-9]+\s*-?\s*(?:lead|hours|hour|hrs|hr|h|am|pm))(?![a-z0-9])")
 _MICROGRAMS = ("microgram", "micrograms", "mcg", "µg", "μg")
 _NUMERAL = re.compile("[ivx]+")  # "Factor VII" is not a slip of "Factor VIII"
-_A = "lettera"  # keeps the A of "Vitamin A" from being dropped like the article
 _BRACKET = re.compile(r"[(\[]([^()\[\]]*)[)\]]")
+_COMMA = re.compile(r"(?<![0-9.,])[0-9]+(?:,[0-9]+)+(?![0-9])")
+_THOUSANDS = re.compile(r"[1-9][0-9]{0,2}(?:,[0-9]{2,3})*,[0-9]{3}")  # "5,000", "12,00,000"
+_PART_NORMAL = re.compile(r"\b1\s*[/\u2044]\s*([24])\s*(?=-?\s*normal\b)")
 
 
 # ---------------------------------------------------------------- words
+
+def _without_comma(number) -> str:
+    """A comma between groups of three says nothing. Any other is a decimal point: "0,125"."""
+    if _THOUSANDS.fullmatch(number[0]):
+        return number[0].replace(",", "")
+    return number[0].replace(",", ".") if number[0].count(",") == 1 else number[0]
+
 
 def _plain(text: str) -> str:
     """Lower case, no accents, no apostrophes, and "sulph" spelt "sulf"."""
     text = unicodedata.normalize("NFKD", text).casefold()
     text = "".join(c for c in text if not unicodedata.combining(c))
+    text = _PART_NORMAL.sub(lambda part: {"2": "half ", "4": "quarter "}[part[1]], text)
     return text.replace("'", "").replace("’", "").replace("sulph", "sulf")
+
+
+def _plain_dose(text: str) -> str:
+    """The same for what can hold a strength. In the name of a test a number is a word."""
+    return _COMMA.sub(_without_comma, _plain(text))
 
 
 def _singular(word: str) -> str:
@@ -66,17 +84,22 @@ def _singular(word: str) -> str:
     return word
 
 
+def _keep_a(text: str) -> str:
+    """The A of "Vitamin A" as a capital, which no plain text has: "a" is dropped as an article."""
+    return _LETTERS.sub(lambda name: re.sub(r"\ba\b", "A", name.group()), text)
+
+
 def _words(field: str, part: str) -> Tuple[str, ...]:
     """The words of one plain part of a name that matter for this kind of name."""
     if field == TEST:
-        part = _LETTER_A.sub(rf"\1 {_A}", _TEST_TIMES.sub(" ", part))
+        part = _keep_a(_TEST_TIMES.sub(" ", part))
     else:
         part = _BARE.sub(" ", _STRENGTH.sub(" ", part))
     # letters and digits stay together, so "HbA1c" and "B12" are one word
     words = [w for w in re.findall(r"[^\W_]+", part) if w not in ("and", "with")]
     if field == TEST:
         words = [_singular(w) for w in words]
-        return tuple("a" if w == _A else w for w in words if w not in names.TEST_FILLER_WORDS)
+        return tuple(w.lower() for w in words if w not in names.TEST_FILLER_WORDS)
     if field == ALLERGY:
         words = [_singular(w) for w in words if w not in names.ALLERGY_FILLER_WORDS]
     return tuple(w for w in words if w not in names.FORMS and w not in names.ROUTE_WORDS)
@@ -102,7 +125,7 @@ def _strengths(text: str) -> Tuple[list, set, list]:
     """The numbers that are left out of a name: those with a unit as (amount, kind of unit,
     per what), grams and micrograms read as mg; the same numbers as they are written; and
     those without a unit, each whole and in parts ("30/500")."""
-    text = _plain(text)
+    text = re.sub(r"(?<![^\s(\[])\.(?=[0-9])", "0.", _plain_dose(text))  # ".125", not "inj.10"
     amounts, as_written, bare = [], set(), []
     for match in _STRENGTH.finditer(text):
         ratio = _RATIO.fullmatch(match.group())
@@ -120,20 +143,33 @@ def _strengths(text: str) -> Tuple[list, set, list]:
     return amounts, as_written, bare
 
 
-def _other_saline(text: str, other: str) -> bool:
-    """"Normal saline" is 0.9%, so it is not a sodium chloride of another strength."""
-    if not _NORMAL_SALINE.search(_plain(text)):
-        return False
-    amounts, _, bare = _strengths(other)
+def _percents(text: str) -> set:
+    amounts, _, bare = _strengths(text)
     # nobody writes more than 30% without a unit; "500" is a volume
-    percents = {n for n, kind, _ in amounts if kind == "%"} | {n for n, _ in bare
-                                                               if isinstance(n, float) and n <= 30}
+    return {n for n, kind, _ in amounts if kind == "%"} | {n for n, _ in bare
+                                                           if isinstance(n, float) and n <= 30}
+
+
+def _other_saline(written: str, entered: str) -> bool:
+    """"Normal saline" is 0.9%, so it is not a sodium chloride of another strength."""
+    normal = [bool(_NORMAL_SALINE.search(_plain(text))) for text in (written, entered)]
+    if all(normal):  # what the sender wrote beside it is about something else: "+ 5% dextrose"
+        return bool(_percents(entered) - _percents(written) - {0.9})
+    percents = _percents(entered if normal[0] else written) if any(normal) else set()
     return bool(percents) and 0.9 not in percents
 
 
-def _routes(text: str) -> set:
-    return {names.SAME_ROUTE.get(w, w) for w in re.findall(r"[^\W_]+", _plain(text))
-            if w in names.ROUTE_WORDS}
+@lru_cache(maxsize=8192)
+def _routes(text: str) -> frozenset:
+    """The ways to give it that are named, also with one slip: "intravenus"."""
+    found = set()
+    for word in re.findall(r"[^\W_]+", _plain(text)):
+        if word not in names.ROUTE_WORDS:
+            word = next((r for r in sorted(names.ROUTE_WORDS) if len(r) >= _TYPO_WORD
+                         and _one_edit(r, word) and word not in _known()), None)
+        if word:
+            found.add(names.SAME_ROUTE.get(word, word))
+    return frozenset(found)
 
 
 def _contradicts(field: str, written: str, entered: str) -> bool:
@@ -142,7 +178,7 @@ def _contradicts(field: str, written: str, entered: str) -> bool:
         routes = _routes(written)
         if routes and not _routes(entered) <= routes:
             return True
-        if _other_saline(entered, written) or _other_saline(written, entered):
+        if _other_saline(written, entered):
             return True
         amounts, as_written, bare = _strengths(written)
         with_unit, _, without = _strengths(entered)
@@ -167,7 +203,7 @@ def _contradicts(field: str, written: str, entered: str) -> bool:
 @lru_cache(maxsize=8192)
 def _parts(field: str, text: str) -> Tuple[Tuple[str, ...], ...]:
     """The words outside brackets and of each bracket; parts with no words are dropped."""
-    text = _plain(text)
+    text = _keep_a(_plain(text)) if field == TEST else _plain_dose(text)
     inside = _BRACKET.findall(text)
     found = [_words(field, p) for p in [_BRACKET.sub(" ", text)] + inside]
     return tuple(p for p in found if p)
@@ -202,14 +238,24 @@ def _table(field: str) -> dict:
     return table
 
 
+def _any_field(every) -> frozenset:
+    return frozenset("".join(_words(f, _plain(n))) for f in _FIELDS for n in every) - {""}
+
+
 @lru_cache(maxsize=None)
-def _known() -> frozenset:
-    """Every name in any list, joined: typing one of these is never read as a typo."""
+def _listed() -> frozenset:
+    """Every name in any list, joined."""
     every = list(names.KNOWN_MEDICINES) + list(names.DRUG_CLASSES) + list(names.BRANDS_ONLY)
-    every += pools.ALLERGENS + pools.TESTS + names.LOOK_ALIKES
+    every += pools.ALLERGENS + pools.TESTS
     for group in names.OTHER_NAMES + names.ALLERGEN_OTHER_NAMES + names.TEST_OTHER_NAMES:
         every += group
-    return frozenset("".join(_words(f, _plain(n))) for f in _FIELDS for n in every) - {""}
+    return _any_field(every)
+
+
+@lru_cache(maxsize=None)
+def _known() -> frozenset:
+    """Typing one of these is never read as a typo."""
+    return _listed() | _any_field(names.LOOK_ALIKES)
 
 
 @lru_cache(maxsize=None)
@@ -257,27 +303,45 @@ def _canonical(words: Tuple[str, ...]) -> Tuple[str, ...]:
 
 # ---------------------------------------------------------------- names
 
-def _joined(bracket) -> str:
-    """"(with codeine)" without its bracket, if it names a medicine we know: then the name
-    before it is one half of a combination. "(with food)" stays a remark."""
-    words = _words(MEDICATION, bracket[1])
-    return f" {bracket[1]} " if {*words, "".join(words)} & _medicines() else bracket[0]
+def _all_medicines(words: Tuple[str, ...]) -> bool:
+    """Whether these are names of medicines we know and nothing else."""
+    return any("".join(words[:n]) in _medicines() and (n == len(words) or _all_medicines(words[n:]))
+               for n in range(1, len(words) + 1))
+
+
+def _joined(text: str) -> List[str]:
+    """"Paracetamol (with codeine)" without its bracket, if one of the things it lists is a
+    medicine we know: the name before it is one half of a combination. "(with food)" and "(with
+    aspirin cover)" are remarks and stay. "(plus codeine)" gives two forms, because "plus" can
+    be a part of a name, as in "Calpol Plus"."""
+    def without(group):
+        return lambda bracket: (f" {bracket[group]} " if any(
+            _all_medicines(_words(MEDICATION, listed)) for listed in _LISTED.split(bracket[2]))
+            else bracket[0])
+
+    return list(dict.fromkeys(_WITH.sub(without(group), _plain(text)) for group in (1, 2)))
 
 
 def _written_parts(field: str, written: str) -> List[Tuple[str, ...]]:
     """The names a written value gives: each part, then all of them together."""
     if field not in _FIELDS or not isinstance(written, str) or len(written) > _MAX_LENGTH:
         return []
-    if field != TEST:
-        written = _WITH.sub(_joined, _plain(written))
+    return _names_in(field, written) if field == TEST else list(dict.fromkeys(
+        name for form in _joined(written)
+        for name in _names_in(field, form, form != _plain(written))))
+
+
+def _names_in(field: str, written: str, combined: bool = False) -> List[Tuple[str, ...]]:
+    """The same, with every bracket as it stands. "Combined": a medicine from a bracket has
+    joined the name before it, so that name is one we know."""
     parts = list(_parts(field, written))
     if field != TEST and len(parts) > 1:
         # A bracket counts on its own only if it is a listed name and not a class:
         # "(anaphylaxis)" or "(IV)" is no answer. Nor is another medicine, as in
         # "Apixaban (warfarin)", nor the class before a listed name, as in "Insulin (Lantus)".
         first, others = parts[0], [p for p in parts[1:] if p not in _classes()]
-        named = "".join(first) in _known() and first not in _classes()
-        listed = [p for p in others if "".join(p) in _known() and (
+        named = combined or "".join(first) in _listed() and first not in _classes()
+        listed = [p for p in others if "".join(p) in _listed() and (
             not named or "".join(p) in _brands() or p in _table(field).get("".join(first), ()))]
         alone = [] if first in _classes() and listed else [first]
         parts = alone + listed + [first + tuple(w for p in others for w in p)]
@@ -287,9 +351,12 @@ def _written_parts(field: str, written: str) -> List[Tuple[str, ...]]:
 
 
 def askable_name(field: str, written: str) -> bool:
-    """Whether this can be asked by typing its name: one to three words that matter."""
-    return any(sum(w != "a" for w in p) <= _MAX_WORDS and any(c.isalpha() for w in p for c in w)
-               for p in _written_parts(field, written))
+    """Whether this can be asked by typing its name: one to three words that matter, not
+    counting the A of a test, nor what "(with codeine)" adds to a medicine."""
+    if field not in _FIELDS or not isinstance(written, str) or len(written) > _MAX_LENGTH:
+        return False
+    return any(sum(field != TEST or w != "a" for w in p) <= _MAX_WORDS
+               and any(c.isalpha() for w in p for c in w) for p in _names_in(field, written))
 
 
 def _one_edit(a: str, b: str) -> bool:
@@ -318,10 +385,12 @@ def _one_slip(words: Tuple[str, ...], typed: Tuple[str, ...]) -> bool:
     """
     if set(words) <= set(typed):  # a further word is no slip: "Influenza B swab"
         return False
-    if "a" in words and "a" not in typed:  # nor is a letter less: "influenza swab" for "A"
+    entered = "".join(typed)
+    # nor is the name without its letter: the b of "swab" is not the one of "Influenza B swab"
+    if any(len(w) == 1 and entered in _orders(words[:i] + words[i + 1:])
+           for i, w in enumerate(words)):
         return False
     slipped = False
-    entered = "".join(typed)
     for order in permutations(words):
         for index, word in enumerate(order):
             before, after = "".join(order[:index]), "".join(order[index + 1:])
@@ -390,13 +459,13 @@ def same_name(field: str, written: str, entered: str) -> bool:
     if _contradicts(field, written, entered):
         return False
     parts = _written_parts(field, written)
-    typed = _parts(field, entered)
-    if not typed:
-        return False
-    # every typed part must be right, so a second name in brackets cannot be a second guess
-    if field != TEST and all(_matches(field, parts, words) for words in typed):
-        return True
-    return _matches(field, parts, tuple(w for words in typed for w in words))
+    for form in ([entered] if field == TEST else _joined(entered)):
+        typed = _parts(field, form)
+        # every typed part must be right, so a second name in brackets cannot be a second guess
+        if typed and (field != TEST and all(_matches(field, parts, words) for words in typed)
+                      or _matches(field, parts, tuple(w for words in typed for w in words))):
+            return True
+    return False
 
 
 # ---------------------------------------------------------------- doses

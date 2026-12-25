@@ -56,12 +56,12 @@ def _export(args) -> None:
     with _database() as db:
         from app.study.cases import load_cases
         from app.study.models import StudyInfo
-        from app.study.place import require_same_content
+        from app.study.place import database_name, require_same_content
         from app.study.records import SHEETS, export
 
         require_same_content(db.get(StudyInfo, 1))
         written = export(db, {c.id: c for c in load_cases()[1]}, args.out,
-                         Path(db.get_bind().url.database).name)
+                         database_name(db.get_bind().url.database))
     print(f"Wrote {', '.join(written)} to {args.out}")
     print(f"Give each scorer one sheet and nothing else: {' or '.join(SHEETS)}.")
 

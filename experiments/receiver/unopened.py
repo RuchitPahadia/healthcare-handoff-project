@@ -11,6 +11,7 @@ here. "Before" is the best of 1 to 4, 6 and 7, and "after" the best of 1 to 4, 6
 
 import argparse
 import json
+import re
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -134,7 +135,7 @@ def whole_cell(job: tuple, folder: str = "", until: float = float("inf")) -> dic
         row, added = T.cell(job), cell(job)
     else:
         row = T.kept(folder, until, job)
-        name = f"unopened {job[0]} {job[2]} {job[3]} {job[4]} {job[5]}".replace(" ", "-")
+        name = "-".join(re.findall(r"\w+", f"unopened {job}"))
         added = cell(job, Path(folder) / f"{name}.steps", until)
     row["attackers"].update(added)
     for side, attackers in SIDES.items():

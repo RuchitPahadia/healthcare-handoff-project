@@ -5,12 +5,14 @@ from datetime import datetime, timedelta
 from itertools import product
 
 import pytest
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.models.audit_log import AuditLog
 from app.models.handoff import Handoff
 from app.models.handoff_item import HandoffItem, ItemTypeEnum
 from app.models.handoff_question import HandoffQuestion
 from app.models.user import RoleEnum, User
+from app.services.handoff_service import HandoffService
 from tests import helpers
 from tests.integration.common import Ward, ok
 from tests.shift import ShiftWard
@@ -148,6 +150,27 @@ def test_an_override_during_a_check_does_not_tell_the_version(client, db_session
     else:
         assert accepted["status"] == "ACCEPTED"
     assert ward.handoff(url, "sender")["responsible_id"] == ward.ids["receiver"]
+
+
+@pytest.mark.parametrize("hidden", [True, False])
+def test_an_override_that_loses_a_race_does_not_tell_the_version(client, db_session, monkeypatch, hidden):
+    """Another request changed the row first. While a check hides the handoff, the number of its
+    changes is nobody's business."""
+    ward = Ward(client, db_session)
+    checked, url = ward.create(tasks=()), ward.create(tasks=("Ring the family",))
+    ward.submit(checked), ward.submit(url)
+    if hidden:
+        ward.start_check(checked)
+
+    def too_late(*_):
+        raise StaleDataError
+    monkeypatch.setattr(HandoffService, "accept_handoff", too_late)
+    refused = ward.call("receiver", "POST", f"{url}/accept", {
+        "override": True, "reason": "Emergency at the bedside"})
+
+    assert refused.status_code == 409 and refused.json()["error"] == "VERSION_CONFLICT"
+    version = ward.handoff(url, "sender")["version"]
+    assert refused.json()["details"] == {"current_version": None if hidden else version}
 
 
 def test_an_override_outside_a_check_still_needs_the_right_version(client, db_session):

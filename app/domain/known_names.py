@@ -252,7 +252,9 @@ PER_UNITS = (("mic", "mcg", 1), ("ml", "ml", 1), ("l", "ml", 1000), ("min", "min
              ("sp", "dose", 1), ("ac", "dose", 1))
 
 # names of which the letter A is a part: "Hepatitis A" is not "Hepatitis"
-NAMED_BY_LETTER = ("vitamin", "hepatitis", "influenza", "flu", "group", "type")
+NAMED_BY_LETTER = ("vitamin", "vit", "hepatitis", "hep", "influenza", "flu", "group", "type",
+                   "strep", "streptococcus", "immunoglobulin", "inhibin", "papp", "haemophilia",
+                   "hemophilia")
 
 # words of a test's name that may be left out, but not swapped for each other
 OPPOSITES = (("before", "after"), ("pre", "post"), ("morning", "evening"), ("am", "pm"),
@@ -268,7 +270,7 @@ LOOK_ALIKES = ("ureteroscopy", "urethroscopy", "urethrogram", "ureterogram", "my
 
 # generic names in hospital use, and allergens a medicine might be mistaken for
 KNOWN_MEDICINES = _names("""
-iodide, iodine,
+iodide, iodine, caffeine, clavulanate, potassium clavulanate, sulbactam, tazobactam sodium,
 abacavir, abatacept, abiraterone, acamprosate, acarbose, acebutolol, aceclofenac,
 acenocoumarol, acetazolamide, acetylcysteine, aciclovir, acitretin, adalimumab, adapalene,
 adefovir, adenosine, adrenaline, albendazole, alendronic acid, alfacalcidol, alfentanil,

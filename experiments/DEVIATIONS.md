@@ -235,8 +235,16 @@ registered run.
     API (`custody_builds`) is not made again: `app/domain/custody.py` has not changed.
 47. **The first E3 results were replaced** without a word here. They were committed as fc34899 at
     08:11 on 24 December, measured at 6de3b9b. Changes to the check and to the simulator followed,
-    and the file was written again. 1,784 of the 26,274 numbers in it differ from the ones
-    published now. The old ones are in git.
+    and the file was written again, twice (0974d24, 2581f6c). 2,104 of the 26,274 values in it
+    differ from the ones published now. The old ones are in git.
 48. **25 of the 282 catches of the registered gate are warnings it also gives on the same handoff
     without the fault**, all of them among the 50 "no rule was written for". The measure as
     registered counts them. The present gate has none.
+
+## The second look (amendment 7)
+49. **The marking was corrected a fourth time.** Amendment 6 promised that nothing would be newly
+    accepted and that the same names would be asked. Neither was true, because our comparison held
+    no such names. None of its runs had been made, so no result was marked with those rules.
+    The code for amendment 7 was then reviewed once more, which gave its addition.
+50. **One pair is newly right that amendment 7 does not list:** "perindopril 5/1.25" for
+    "Perindopril 5 mg 1.25 mg". It is the reading it does list, the other way round.

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from app.study import analysis
 from app.study.place import StudyRefused
-from app.study.records import ANSWERS, PARTICIPANTS, SHEETS
+from app.study.records import ANSWERS, PARTICIPANTS, RATINGS, SHEETS, STEPS
 from audit.repro.common import verdict
 from tests.study.FAKE_export import Fake
 
@@ -71,17 +71,23 @@ run("every sheet line twice", twice)
 run("conditions swapped", swapped)
 run("person not in the list", lambda fake: fake.drop(PARTICIPANTS, fake.of(PARTICIPANTS, participant=1)))
 run("asked written TRUE, FALSE", words)
+run("a line of a handoff lost", lambda fake: fake.drop(STEPS, fake.of(STEPS, kind="CASE")[:1]))
+run("a line of ratings lost", lambda fake: fake.rows[RATINGS].pop())
+run("a person's steps lost", lambda fake: fake.drop(STEPS, fake.of(STEPS, participant=2)))
 
-print("\nno true difference, 200 draws: how often does the report say that the interval excludes 0?")
+print("\nno true difference, 200 draws: how often does the interval leave out 0, and how often "
+      "does the report say so?")
 analysis.RESAMPLES = 2_000
 rng = random.Random(1)
 for people in (2, 3, 5, 12, 24):
-    said = 0
+    left_out = said = 0
     for _ in range(200):
         values = [rng.gauss(0, 25) for _ in range(people)]
+        low, high = analysis.interval(values)
+        left_out += low > 0 or high < 0
         said += "The whole interval" in analysis._reading("All facts", {
-            "people": people, "mean": sum(values) / people, "interval": analysis.interval(values)}, "points")
-    print(f"{people:3} people: {said / 2:.1f}%")
+            "people": people, "mean": sum(values) / people, "interval": (low, high)}, "points")
+    print(f"{people:3} people: {left_out / 2:.1f}% leave it out, said in {said / 2:.1f}%")
     faults += said / 2 > 8
 shutil.rmtree(folder, ignore_errors=True)
 verdict(bool(faults))

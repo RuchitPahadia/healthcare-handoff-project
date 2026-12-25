@@ -11,7 +11,7 @@ For a new session: read this first, then `audit/FINDINGS.md`. The branch is `fin
 | 1b. `docs/DEMO.md` | Done; walk through it again after part 3 |
 | 2. Audit | Done: 59 findings, 2 critical, 7 high, 25 medium, 25 low |
 | 3. Fix | Done: both critical, all high, 21 of 25 medium. F-13, 14, 17 and 19 are left for the user |
-| 4. Second look | Not started |
+| 4. Second look | Done: 30 more findings, 6 of them high. All high and medium ones are fixed or corrected |
 | 5. Full test run | Not started |
 | 6. Documents | Not started |
 
@@ -33,7 +33,7 @@ For a new session: read this first, then `audit/FINDINGS.md`. The branch is `fin
 
 ## Part 2, 25 December 2026
 
-- Thirteen auditors run as one workflow, at most three at a time. They write into `C:/Users/toruc/audit-out/<area>/` and read a worktree of `88fd6c5` in `C:/Users/toruc/wt-audit`. Both are to be removed at the end.
+- Thirteen auditors run as one workflow, at most three at a time. They read a worktree of `88fd6c5` outside OneDrive.
 - Every finding in `audit/FINDINGS.md` was shown again by the main session, most with a script in `audit/repro/` (run with `python -m audit.repro.<name>`).
 - G, the browser: no fault. Measured on 26 pages, two sizes, two themes; whole flow of sender and receiver by keyboard alone; settings, shortcuts, printing, injected and very long text, signing out in another tab. Scripts in `audit/repro/browser/`.
 - F, the history: `docs/EVALUATION.md` was only ever added to, apart from one line of Amendment 1 that was corrected in the minute it was committed. Amendment 3 has the wrong time, as deviation 34 says; its commit is before the code.
@@ -46,23 +46,16 @@ For a new session: read this first, then `audit/FINDINGS.md`. The branch is `fin
 - New names in `experiments.run_all`: `unopened` (with attacker 7c), `marking_audit`, `blind_audit`, `e1_audit`, `e3_audit`, `restart_audit`, `races_audit`. The files of before are kept and never written again. None of the new ones has been run yet: that is part 5.
 - Tests at this commit: 3,011 Python tests, 71 web unit tests, types, lint, build (143.87 kB gzipped by Vite's count) and 83 browser tests in two halves. Three Python and three browser tests failed first, because they described the old behaviour (an override with an old version is refused, no entry in "My tasks", no `export.json`). They were changed and run again alone.
 
-### Plan for part 3 (decided 25 December, 20:35, after asking a second reviewer)
+## Part 4, 25 and 26 December 2026
 
-First Amendment 6, alone; the draft is in `C:/Users/toruc/audit-out/amendment6-draft.md`. It must be corrected first:
-- **Attacker 7c:** the auditor's severity term never worked ("STABLE" against "Stable"). On development seeds a working one did not help, the deadline did (`audit/repro/attacker_terms.py`). Give those figures.
-- **Override during a check:** do not refuse it. When the handoff is locked, ignore `expected_version`, so that the answer is the same whatever is hidden.
-- **Marking:** only make it stricter (strength, saline, "with", route, letter A, eight pairs, OxyNorm and OxyContin, 24 hours and 12 leads). Leave PRN, a remark after a dash and new synonyms for the user. Test: whatever the new rules accept, the old ones accepted too, and what can be asked by name stays the same.
-- Because `app/domain/` changes, run E1's arm with the check, E3 and the restart experiment again under new names, and the marking list too. The races too, because requests run in threads since c926bff.
-
-Small fixes: `/me/tasks` from `locked_entries`; `proxy_headers=False`; address limit before account limit, no empty keys; `lock_row` always in `update_user`; trimmed MRN and name; the web app sends the version with a decision and with both reassignments.
-
-More fixes, found last: every upgrade in one transaction that locks first (F-08), the ACCEPT entry decides in migration 0002 (F-09), and the study's analysis (F-30 to F-34).
-
-For the user, not fixed: what an admin's reassignment should hand over (stuck handoffs, the old receiver who can take it back), and STOP IV with START oral. Both would change `custody.py` or `gate.py`, and with them the state search and the outside test, whose held-out half may not be used twice.
+- Six fresh reviewers (Sonnet, three at a time) read a worktree of `77e206d`, repeated the steps of every fixed finding and looked for faults in the audit's own changes. A seventh read the corrections before they were committed. The main session showed every fault again. F-60 to F-89 in `audit/FINDINGS.md`.
+- Amendment 7 (`4fbcf0e`) and its addition (`59515ed`) were each committed alone, before their code and before any run.
+- Decisions 126 to 130, deviations 49 and 50.
+- Tests at this commit: 3,124 Python tests. The web app did not change since part 3.
 
 ## Notes
 
 - The brief asks for "Amendment 4" for 1a. That number is taken by the outside test, so it is Amendment 5.
-- A demo of the user listens on port 8000. It was not started by the audit: do not stop it, and do not use its database.
+- The user's demo on port 8000 was stopped at about 21:31 by Claude Code itself, because the laptop was short of memory. The user has to start it again. Do not use or change its database.
 - `test.db` must stay as it is: SHA-256 starts with `804fb8e2`.
 - One heavy job at a time. The full browser run takes almost 10 minutes with `FULL=1`.

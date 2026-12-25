@@ -1,6 +1,8 @@
-"""A database of revision 0001: accepted, escalated and resolved. The app of that time cleared
-accepted_at when it resolved and kept the ACCEPT entry. Who holds the patient after the upgrade?"""
+"""A database of revision 0001: accepted, escalated and resolved. The app of that time (cefacd9)
+cleared accepted_at when it resolved. Its audit entry of the accept was an UPDATE of the status.
+Who holds the patient after the upgrade?"""
 
+import json
 import shutil
 import sqlite3
 import tempfile
@@ -24,8 +26,8 @@ with sqlite3.connect(path) as db:
         db.execute("INSERT INTO users(id, email, hashed_password, role, is_active, created_at) VALUES (?, ?, 'x', 'DOCTOR', 1, ?)", (user, f"{user}@example.com", AT))
     db.execute("INSERT INTO patients(id, mrn, name, created_by, created_at) VALUES ('p', 'MRN-1', 'Synthetic', 'sender', ?)", (AT,))
     db.execute("INSERT INTO handoffs(id, patient_id, created_by, assigned_to, status, priority, created_at) VALUES ('h', 'p', 'sender', 'receiver', 'PENDING_REVIEW', 'MEDIUM', ?)", (AT,))
-    for number, action in enumerate(("CREATE", "ACCEPT", "ESCALATE", "UPDATE")):
-        db.execute("INSERT INTO audit_logs(id, user_id, entity_type, entity_id, action, created_at) VALUES (?, 'receiver', 'HANDOFF', 'h', ?, ?)", (str(number), action, AT))
+    for number, (action, status) in enumerate((("CREATE", "DRAFT"), ("UPDATE", "PENDING_REVIEW"), ("UPDATE", "ACCEPTED"), ("ESCALATE", "ESCALATED"), ("UPDATE", "PENDING_REVIEW"))):
+        db.execute("INSERT INTO audit_logs(id, user_id, entity_type, entity_id, action, new_values, created_at) VALUES (?, 'receiver', 'HANDOFF', 'h', ?, ?, ?)", (str(number), action, json.dumps({"status": status}), AT))
     db.execute("INSERT INTO handoff_items(id, handoff_id, title, item_type, assigned_to, status, created_at) VALUES ('t', 'h', 'done by the receiver', 'OTHER', 'receiver', 'COMPLETED', ?)", (AT,))
 db.close()
 command.upgrade(config, "head")

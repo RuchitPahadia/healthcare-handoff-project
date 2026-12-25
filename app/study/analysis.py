@@ -7,16 +7,17 @@ analysis.md and analysis.json. Everybody who gave consent is listed, counted or 
 import csv
 import io
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from random import Random
 from statistics import fmean, median
 from typing import Callable, Dict, List, Optional, Tuple
 
-from app.study.assign import C, N, R
-from app.study.place import DATABASE, StudyRefused
+from app.study.assign import CONDITIONS, C, N, R
+from app.study.place import OWN, StudyRefused
 from app.study.records import (
-    ANSWERS, COLUMNS, PARTICIPANTS, RATINGS, RECORD, SHEETS, STEPS, digest)
+    ANSWERS, COLUMNS, PARTICIPANTS, RATINGS, RECORD, SHEET_COLUMNS, SHEETS, STEPS, digest)
 
 SEED = 20261228
 RESAMPLES = 10_000
@@ -30,6 +31,9 @@ FACTS = {
     "never_met": ("Unasked, and no question was about them", lambda a: not a["came_up"]),
 }
 BASES = {"record": "the patient record", "sent": "what was sent"}
+NUMBERS = {PARTICIPANTS: ("conditions",), RATINGS: ("demanding", "annoying", "would_use"),
+           STEPS: ("seconds", "checks_answered", "first_missed", "checks_failed", "restarts",
+                   "override")}  # what is added up; empty where nothing happened
 RULES = {"both": "both scorers say so", "either": "either scorer says so"}
 STOP_REASONS = {"": "", "NOT_GIVEN": "no reason given", "PARTICIPANT": "the participant's wish",
                 "TIME": "no time left", "TECHNICAL": "technical problem"}
@@ -48,10 +52,18 @@ def _read(path: Path) -> List[dict]:
     # a spreadsheet may save with semicolons, depending on the country
     delimiter = ";" if header.count(";") > header.count(",") else ","
     # not splitlines(): a line separator pasted into an answer would tear its line apart
-    rows = list(csv.DictReader(io.StringIO(text, newline=""), delimiter=delimiter))
+    table = csv.DictReader(io.StringIO(text, newline=""), delimiter=delimiter)
+    for column in COLUMNS.get(path.name, SHEET_COLUMNS):
+        if column not in (table.fieldnames or ()):
+            raise StudyRefused(f"{path.name} has no column {column}.")
+    rows = list(table)
     for number, row in enumerate(rows, 2):
         if None in row or None in row.values():
             raise StudyRefused(f"{path.name}: row {number} has too many or too few cells.")
+        for column in NUMBERS.get(path.name, ()):
+            if not re.fullmatch(r"\s*([0-9]+(\.[0-9]+)?)?\s*", row[column]):
+                raise StudyRefused(f'{path.name}: row {number} has "{row[column]}" as {column}, '
+                                   "which is not a number.")
     return rows
 
 
@@ -65,6 +77,11 @@ def _mark(value: Optional[str]) -> Optional[bool]:
     return {"1": True, "0": False}.get((value or "").strip())
 
 
+def _letters(text: str) -> str:
+    """Without spaces and quotation marks, which the export and a spreadsheet may change."""
+    return "".join(c for c in text if c.isprintable() and not c.isspace() and c not in "\u201c\u201d'")
+
+
 def _sheet(path: Path, answers: List[dict]) -> Dict[str, Dict[str, bool]]:
     """{answer id: {"record": right, "sent": right}} of one scorer; an empty answer is wrong."""
     lines = _read(path)
@@ -74,6 +91,10 @@ def _sheet(path: Path, answers: List[dict]) -> Dict[str, Dict[str, bool]]:
     if set(rows) != set(wanted):
         raise StudyRefused(f"{path.name} does not hold the same answers as {ANSWERS}. Score the "
                            "sheet that was exported with it, and keep every line.")
+    for key, answer in wanted.items():
+        if any(_letters(rows[key][name]) != _letters(answer[name]) for name in ("question", "answer")):
+            raise StudyRefused(f"{path.name}: the question or the answer of {key} is not the one in "
+                               f"{ANSWERS}. Sort whole rows only, and change nothing but the marks.")
     scores, unclear = {a["id"]: {"record": False, "sent": False} for a in answers}, []
     for key, answer in wanted.items():
         record, sent = (_mark(rows[key][f"right_by_{basis}"]) for basis in BASES)
@@ -124,18 +145,50 @@ def _fit_together(data: dict) -> None:
         if key not in asked or sorted(questions.get(key, ())) != [str(n + 1) for n in range(KEY_FACTS)]:
             raise StudyRefused(f"{ANSWERS} and {STEPS} do not fit together for participant {key[0]}, "
                                f"{key[1]}, condition {key[2]}: each recall page has {KEY_FACTS} answers.")
+    rated = {r["participant"] for r in data["ratings"]}
+    for person in data["participants"]:
+        _whole(person, [s for s in data["steps"] if s["participant"] == person["participant"]],
+               person["participant"] in rated)
+
+
+def _whole(person: dict, steps: List[dict], rated: bool) -> None:
+    """Every line of one person is there. All steps are written when a session starts, also the
+    ones that somebody who stops never reaches."""
+    who = f"participant {person['participant']}"
+    if person["status"] == "deleted":
+        if steps or rated:
+            raise StudyRefused(f"{who} was deleted, but {STEPS} or {RATINGS} still has lines.")
+        return
+    cases, pages = (sorted((s["case"], s["condition"]) for s in steps if s["kind"] == kind)
+                    for kind in ("CASE", "RECALL"))
+    used = Counter(condition for _, condition in cases)
+    if cases != pages or used != {
+            c: 2 for c in CONDITIONS.get(_number(person["conditions"]), ())}:
+        raise StudyRefused(f"{STEPS}: the lines of {who} are not the whole plan, two handoffs and "
+                           "their two recall pages for each condition.")
+    if any(s["kind"] == "CASE" and s["finished_s"] and not s["seconds"].strip() for s in steps):
+        raise StudyRefused(f"{STEPS}: a finished handoff of {who} has no time in seconds.")
+    done = all(s["finished_s"] for s in steps if s["kind"] in ("CASE", "RECALL"))
+    if person["status"] == "finished" and not (done and rated):
+        raise StudyRefused(f"{who} finished, but a step in {STEPS} is open or {RATINGS} has no line.")
 
 
 def _not_study_data(folder: Path) -> str:
     """Why these numbers are not from the study's own database, or "" if they are."""
     if not (folder / RECORD).is_file():
         return f"There is no {RECORD}, so no export wrote these files."
-    record = json.loads((folder / RECORD).read_text(encoding="utf-8"))
-    changed = [name for name in COLUMNS if record["files"].get(name) != digest(folder / name)]
+    try:
+        record = json.loads((folder / RECORD).read_text(encoding="utf-8-sig"))
+        files, database = record["files"], record["database"]
+        if not (isinstance(files, dict) and isinstance(database, str)):
+            raise TypeError
+    except (ValueError, KeyError, TypeError, RecursionError):
+        raise StudyRefused(f"{RECORD} is damaged. Export again and copy the scored sheets there.")
+    changed = [name for name in COLUMNS if files.get(name) != digest(folder / name)]
     if changed:
         return f"Changed since the export: {', '.join(changed)}."
-    if record["database"] != DATABASE.name:
-        return f"The data comes from {record['database'] or 'another database'}, not {DATABASE.name}."
+    if database != OWN:
+        return f"The data comes from {database or 'another database'}, not {OWN}."
     return ""
 
 
@@ -261,7 +314,7 @@ def _checks(data) -> List[dict]:
 
 
 def _ratings(data) -> Dict[str, List[int]]:
-    return {name: sorted(int(r[name]) for r in data["ratings"] if r[name])
+    return {name: sorted(_number(r[name]) for r in data["ratings"] if r[name])
             for name in ("demanding", "annoying", "would_use")}
 
 

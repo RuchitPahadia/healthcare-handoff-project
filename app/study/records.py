@@ -81,7 +81,7 @@ def digest(path: Path) -> str:
 
 def export(db: Session, cases: Dict[str, StudyCase], out: Path, database: str = "") -> List[str]:
     """Write every file into ``out``. Refused if one is there: a sheet may be scored already.
-    ``database`` is the name of the file the data comes from."""
+    ``database`` is what place.database_name says of the file the data comes from."""
     there = [name for name in (*COLUMNS, *SHEETS, RECORD) if (out / name).exists()]
     if there:
         raise StudyRefused(f"{out} already holds {', '.join(there)}. Nothing was written. "

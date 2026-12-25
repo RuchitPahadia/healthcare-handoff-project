@@ -73,16 +73,28 @@ def test_old_rows_are_given_an_owner_and_a_responsible_person(old_database):
     assert schema_differences(old_database) == []
 
 
-@pytest.mark.parametrize("by, holder, task", [
-    ("receiver", "receiver", ("other", None, "ACCEPTED")),
+HOLDS, DOES_NOT = ("receiver", ("other", None, "ACCEPTED")), ("sender", ("sender", "receiver", "PROPOSED"))
+
+
+@pytest.mark.parametrize("action, new, by, expected", [
+    # what the app of 0001 wrote (cefacd9): an accept was an UPDATE of the status
+    ("UPDATE", {"status": "ACCEPTED"}, "receiver", HOLDS),
+    ("UPDATE", {"status": "PENDING_REVIEW"}, "receiver", DOES_NOT),
+    # a database that a newer version wrote and that was taken down to 0001
+    ("ACCEPT", {"status": "ACCEPTED", "responsible": "receiver"}, "receiver", HOLDS),
+    ("ACCEPT", None, "receiver", HOLDS),
     # somebody who received it before: the present receiver never took it over
-    ("other", "sender", ("sender", "receiver", "PROPOSED")),
+    ("UPDATE", {"status": "ACCEPTED"}, "other", DOES_NOT),
+    ("ACCEPT", None, "other", DOES_NOT),
 ])
-def test_who_accepted_before_an_escalation_was_resolved_still_holds_it(old_database, by, holder, task):
+def test_who_accepted_before_an_escalation_was_resolved_still_holds_it(
+        old_database, action, new, by, expected):
     """The app of 0001 cleared accepted_at then. The record of the accept stayed."""
+    holder, task = expected
     run(old_database,
-        "INSERT INTO audit_logs (id, user_id, entity_type, entity_id, action, created_at) "
-        "VALUES ('b', :by, 'HANDOFF', 'pending', 'ACCEPT', :at)", by=by, at=WHEN)
+        "INSERT INTO audit_logs (id, user_id, entity_type, entity_id, action, new_values, created_at) "
+        "VALUES ('b', :by, 'HANDOFF', 'pending', :action, :new, :at)",
+        by=by, action=action, new=json.dumps(new), at=WHEN)
 
     command.upgrade(alembic_config(), "head")
 
@@ -132,6 +144,52 @@ def test_downgrade_keeps_the_owner_after_an_accept_that_resolve_cleared(old_data
     items = rows(old_database, "SELECT id, assigned_to FROM handoff_items")
     assert items["item_pending"] == ("other",)
     assert items["item_draft"] == ("receiver",)  # never accepted, as before
+
+
+TOOK = ("ACCEPT", "receiver", {"status": "ACCEPTED", "responsible_id": "receiver"})
+GIVEN = ("REASSIGN", "sender", {"responsible_id": "other"})
+ESCALATED = [("ESCALATE", "sender", {"status": "ESCALATED"}),
+             ("RESOLVE", "sender", {"status": "PENDING_REVIEW"})]
+RETURNED = ("RETURN", "receiver", {"status": "DRAFT"})
+KEPT, OFFERED = ("other", None, "ACCEPTED"), ("other", "receiver", "PROPOSED")
+
+
+@pytest.mark.parametrize("handoff, entries, holder, task, opened", [
+    # an admin gives it to somebody else: the receiver stays the receiver
+    ("accepted", [TOOK, GIVEN], "other", KEPT, True),
+    ("accepted", [TOOK, GIVEN, ("REASSIGN", "sender", {"responsible_id": "receiver"})],
+     "receiver", KEPT, True),
+    ("pending", [GIVEN], "other", OFFERED, False),
+    ("pending", [TOOK, GIVEN, *ESCALATED], "other", KEPT, True),
+    # accepted, resolved and returned: the receiver has held it since
+    ("draft", [TOOK, *ESCALATED, RETURNED], "receiver", KEPT, False),
+    # and sent again, perhaps with other content
+    ("pending", [TOOK, *ESCALATED, RETURNED, ("SUBMIT", "sender", {"status": "PENDING_REVIEW"})],
+     "receiver", KEPT, False),
+])
+def test_down_to_the_first_version_and_up_again_keeps_who_holds_a_handoff(
+        old_database, handoff, entries, holder, task, opened):
+    """0001 has no column for the responsible person, but the audit trail names them."""
+    command.upgrade(alembic_config(), "head")
+    for number, (action, by, new) in enumerate(entries):
+        run(old_database,
+            "INSERT INTO audit_logs (id, user_id, entity_type, entity_id, action, new_values, "
+            "created_at) VALUES (:id, :by, 'HANDOFF', :handoff, :action, :new, :at)",
+            id=str(9 - number), by=by, handoff=handoff, action=action, new=json.dumps(new),
+            at=f"2026-01-0{number + 2} 00:00:00.000000")
+    run(old_database, "UPDATE handoffs SET responsible_id = :holder WHERE id = :id",
+        holder=holder, id=handoff)
+    run(old_database, "UPDATE handoff_items SET owner_id = :owner, proposed_to = :to, "
+                      "transfer_state = :state WHERE handoff_id = :id",
+        owner=task[0], to=task[1], state=task[2], id=handoff)
+
+    command.downgrade(alembic_config(), "0001")
+    command.upgrade(alembic_config(), "head")
+
+    assert rows(old_database, "SELECT id, responsible_id FROM handoffs")[handoff] == (holder,)
+    assert rows(old_database, "SELECT handoff_id, owner_id, proposed_to, transfer_state "
+                              "FROM handoff_items")[handoff] == task
+    assert (handoff in rows(old_database, "SELECT handoff_id FROM handoff_openings")) == opened
 
 
 def test_only_one_check_of_a_handoff_can_be_open(old_database):
@@ -341,3 +399,27 @@ def test_whoever_accepted_has_opened_and_nobody_else(old_database):
     assert every_row(old_database) == before
     command.upgrade(alembic_config(), "head")
     assert len(rows(old_database, "SELECT handoff_id, user_id FROM handoff_openings")) == 3
+
+
+@pytest.mark.parametrize("entries, opened", [
+    ([("ACCEPT", "receiver")], True), ([("ACCEPT_OVERRIDE", "receiver")], True),
+    ([("UPDATE", "receiver")], True), ([("UPDATE", "other")], False),  # of the first version
+    ([], False), ([("SUBMIT", "receiver")], False),
+    # an admin gave it to somebody else since: they were sent nothing
+    ([("ACCEPT", "other")], False),
+    # returned and sent again: the content may be new
+    ([("ACCEPT", "receiver"), ("RETURN", "receiver")], False),
+])
+def test_whoever_accepted_has_opened_it_also_after_an_escalation(old_database, entries, opened):
+    """Resolving an escalation clears accepted_at, and the person who accepted stays responsible."""
+    command.upgrade(alembic_config(), "0006")
+    for number, (action, by) in enumerate(entries):
+        run(old_database, "INSERT INTO audit_logs (id, user_id, entity_type, entity_id, action, "
+                          "new_values, created_at) VALUES (:id, :by, 'HANDOFF', 'pending', "
+                          ":action, :new, :at)", id=str(number), by=by, action=action,
+            new=json.dumps({"status": "ACCEPTED"}) if action == "UPDATE" else None, at=WHEN)
+
+    command.upgrade(alembic_config(), "0007")
+
+    found = rows(old_database, "SELECT handoff_id, user_id, opened_at FROM handoff_openings")
+    assert found.get("pending") == (("receiver", WHEN) if opened else None)

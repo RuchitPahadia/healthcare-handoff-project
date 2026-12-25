@@ -317,3 +317,37 @@ Nobody has taken part yet. Changed before any data exists:
 
 - It calls the CSIRO and NICTA records "spoken (...) and written down". The archive's own description says that the texts were written first and spoken afterwards. We use the written ones.
 - "Nothing is dropped silently" holds for labelled words only. Words without a label (1,539 of 3,991 in the development half) are not converted and are in no count.
+
+---
+
+# Amendment 7
+
+Added 25 December 2026, 23:54 IST, on the branch `final-audit`, after fresh reviewers had read the changes of Amendment 6 and **before any of the code it describes and before any result with it**. Everything above stays as it was. None of the runs that Amendment 6 lists has been made yet, so they are made once, with the rules below.
+
+**Reason.** Amendment 6 says of the marking that "nothing is newly accepted" and "what the check can ask by name does not change". Both were false for names that our comparison did not hold. It also refused some right answers, even the exact copy of what the sender wrote. This is the **fourth** correction of the marking rules.
+
+## The marking
+
+1. **Normal saline.** The rule of Amendment 6 is only about a name that is normal saline. "Half-normal saline 0.45%" and "Normal saline + 5% dextrose" match themselves again. "Normal-saline" counts as normal saline.
+2. **"X (with Y)" is a combination only if the whole bracket names medicines we know.** "Omeprazole (with aspirin cover)" is omeprazole with a remark. "(plus codeine)" matches its own copy, and the word "plus" may be left out there. Whether such a name is asked depends on the name without the bracket, as before Amendment 6.
+3. **The letter A** also counts after another letter and in brackets: "Influenza B and A", "Hepatitis (A)". The same after "Hep", "Vit", "Strep", "Streptococcus", "Immunoglobulin", "Inhibin", "PAPP", "Haemophilia" and "Hemophilia".
+4. **A name of one letter is never a slip.** "Influenza swab" was accepted for "Influenza B swab", and "hepatitis swab" for "Hepatitis B swab", because "swab" ends in a b. This is as old as Amendment 2.
+5. **A strength that begins with a point** is read as one: "digoxin 125 mg" is wrong for "Digoxin .125 mg", and "digoxin .125 mg" right for "Digoxin 0.125 mg".
+6. **A misspelt route is a route:** "intravenus vancomycin" is wrong for "Oral vancomycin".
+7. A name that is known only because it is one letter from another ("sulfite") does not count alone when it stands in a bracket. "Botulinum toxin type A" has four words and is not asked, as before Amendment 6.
+
+Against the rules of before Amendment 6, this is newly **right**: a strength with a decimal point named in part ("perindopril 1.25 mg" for "Perindopril 5/1.25", as "30 mg" always was for "30/500"), the second half of point 5, and a "plus" in a bracket read as "with" ("co-codamol" for "Paracetamol (plus codeine)"). Nothing else, and the names asked are the same, on every pair of names we have and those of the reviewers (`audit/repro/stricter.py`). That is a test on examples and no proof.
+
+## The study's analysis
+
+Nobody has taken part yet. Amendment 6 says that missing lines are refused, but only those of a recall page were. Now also refused:
+- a person without the full plan: two handoffs and two recall pages for each condition, the same ones, and nothing of a deleted person
+- a finished person with an unfinished step or without ratings
+- a scorer's sheet in which an answer or a question is not the one of `answers.csv` with that number
+- a damaged `export.json`
+
+"The study's own database" is the file `study-data/study.db` of this copy of the project. Until now any file called `study.db` passed as it.
+
+## What is run
+
+The list of Amendment 6, once, on the final code. `unopened.py --keep` now also names the learning cases in its kept files, so that a folder of other learning cases is never reused. **Expected:** as in Amendment 6, nearly no change, and the target stays missed.

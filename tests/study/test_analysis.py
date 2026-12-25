@@ -1,0 +1,277 @@
+"""The analysis on FAKE data whose difference is known. No number here is a result."""
+
+import json
+
+import pytest
+
+from app.study import __main__ as cli
+from app.study import analysis
+from app.study.analysis import agreement, compute, interval, report
+from app.study.place import StudyRefused
+from app.study.records import ANSWERS, PARTICIPANTS, RATINGS, SHEETS, STEPS
+from tests.study.FAKE_export import (
+    FAKE_SECONDS, FAKE_UNASKED, NOTHING, SLIP, Fake, three)
+
+
+@pytest.fixture(autouse=True)
+def fewer_resamples(request, monkeypatch):
+    """Enough for most tests. Those marked here run the analysis as it is."""
+    if request.node.get_closest_marker("usefixtures") is None:
+        monkeypatch.setattr(analysis, "RESAMPLES", 1000)
+
+
+@pytest.fixture
+def as_it_is():
+    assert (analysis.RESAMPLES, analysis.SEED) == (10_000, 20261228)
+
+
+full = pytest.mark.usefixtures("as_it_is")
+
+
+def found(result, facts, basis="record", rule="both", minus="N"):
+    return next(r for r in result["recall"] if (r["facts"], r["basis"], r["rule"], r["minus"])
+                == (facts, basis, rule, minus))
+
+
+@full
+def test_it_finds_the_known_difference_on_the_asked_facts_only(tmp_path):
+    result = compute(Fake().write(tmp_path))
+
+    asked, unasked, every = (found(result, facts) for facts in ("asked", "unasked", "all"))
+    assert asked["mean"] == pytest.approx(15)
+    assert unasked["mean"] == pytest.approx(0)
+    assert every["mean"] == pytest.approx(100 * 18 / (20 * 16))
+    assert asked["interval"][0] > 0
+    assert unasked["interval"][0] < 0 < unasked["interval"][1]
+    assert asked["people"] == 20 and len(asked["by_person"]) == 20
+    assert asked["by_person"]["1"] == pytest.approx(100 * 2 / 6)
+    text = report(result)
+    assert "Asked facts: +15.0 points" in text and "The whole interval is above 0." in text
+    assert "Unasked facts: +0.0 points" in text
+
+
+@full
+def test_it_finds_no_difference_where_there_is_none(tmp_path):
+    result = compute(Fake(NOTHING, FAKE_UNASKED).write(tmp_path))
+
+    for facts in ("all", "asked", "unasked"):
+        low, high = found(result, facts)["interval"]
+        assert low < 0 < high
+        assert found(result, facts)["mean"] == pytest.approx(0)
+    recall = report(result).split("## Time from")[0]  # the FAKE times do differ
+    assert recall.count("The interval includes 0, so no difference was found.") == 3
+    assert "above 0" not in recall and "below 0" not in recall
+
+
+def test_it_finds_a_loss_as_well(tmp_path):
+    result = compute(Fake([-d for d in [2, 1, 1, 0, 1] * 4], NOTHING).write(tmp_path))
+
+    assert found(result, "asked")["interval"][1] < 0
+    assert "The whole interval is below 0." in report(result)
+
+
+def test_the_third_condition_is_compared_as_well(tmp_path):
+    result = compute(three().write(tmp_path))
+
+    assert found(result, "asked", minus="R")["mean"] == pytest.approx(15)
+    assert [t["minus"] for t in result["time"]] == ["N", "R"]
+    assert "receiver check minus say it back" in report(result)
+
+
+def test_the_time_is_compared_in_the_same_way(tmp_path):
+    [time] = compute(Fake().write(tmp_path))["time"]
+
+    assert time["mean"] == pytest.approx(sum(FAKE_SECONDS) / 20) == pytest.approx(60)
+    assert 0 < time["interval"][0] < 60 < time["interval"][1]
+
+
+def test_the_record_and_what_was_sent_are_kept_apart(tmp_path):
+    """In the FAKE data each slip is marked the other way round by what was sent."""
+    result = compute(Fake().write(tmp_path))
+
+    for row in result["slips"]:
+        assert row["record"] + row["sent"] == row["answers"] == 40
+    assert found(result, "asked", basis="sent")["mean"] == pytest.approx(15)
+    assert found(result, "unasked", basis="sent")["mean"] != pytest.approx(
+        found(result, "unasked")["mean"]) or result["slips"]
+
+
+def test_the_same_data_gives_the_same_report(tmp_path):
+    folder = Fake().write(tmp_path / "data")
+    for out in ("one", "two"):
+        assert cli.main(["analyse", "--data", str(folder), "--out", str(tmp_path / out)]) == 0
+    for name in ("analysis.md", "analysis.json"):
+        assert (tmp_path / "one" / name).read_bytes() == (tmp_path / "two" / name).read_bytes()
+    json.loads((tmp_path / "one" / "analysis.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("people, title", [(20, "# Feasibility study"), (24, "# Study")])
+def test_fewer_than_24_people_are_called_a_feasibility_study(tmp_path, people, title):
+    more = ([1, 0] * 12)[:people]
+
+    text = report(compute(Fake(more, more).write(tmp_path)))
+
+    assert text.splitlines()[0].startswith(f"{title}: recall of {people} people")
+
+
+# ---------------------------------------------------------------- drop-outs
+
+def stop(fake, person, kinds, reason="TIME"):
+    """FAKE person ``person`` stopped before finishing any step of these kinds."""
+    fake.of(PARTICIPANTS, participant=person)[0].update(status="stopped", stop_reason=reason)
+    for step in fake.of(STEPS, participant=person):
+        if step["kind"] in kinds:
+            step.update(finished_s="", seconds="")
+    gone = fake.of(ANSWERS, participant=person)
+    keys = {a["id"] for a in gone}
+    fake.drop(ANSWERS, gone)
+    fake.drop(RATINGS, fake.of(RATINGS, participant=person))
+    for sheet in SHEETS:
+        fake.drop(sheet, [r for r in fake.rows[sheet] if r["id"] in keys])
+
+
+def test_everybody_who_started_is_listed_and_counts_for_what_they_finished(tmp_path):
+    fake = Fake()
+    stop(fake, 1, ("RECALL",))
+    stop(fake, 2, ("CASE", "RECALL"), "NOT_GIVEN")
+    fake.of(PARTICIPANTS, participant=3)[0].update(status="deleted", year_of_study="")
+    stop(fake, 3, ())
+    fake.of(PARTICIPANTS, participant=3)[0].update(status="deleted", stop_reason="")
+    fake.drop(STEPS, fake.of(STEPS, participant=3))
+
+    result = compute(fake.write(tmp_path))
+
+    counts = {p["participant"]: (p["status"], p["reason"], p["recall_counts"], p["time_counts"])
+              for p in result["people"]}
+    assert len(counts) == 20
+    assert counts["1"] == ("stopped", "no time left", False, True)
+    assert counts["2"] == ("stopped", "no reason given", False, False)
+    assert counts["3"] == ("deleted", "", False, False)
+    assert found(result, "all")["people"] == 17 and result["time"][0]["people"] == 18
+    assert result["people_counted"] == 17
+    text = report(result)
+    assert "| 1 | stopped | no time left | 4 of 4 | 0 of 4 | no | yes |" in text
+    assert "| 3 | deleted |" in text
+
+
+def test_half_a_recall_test_does_not_count(tmp_path):
+    fake = Fake()
+    last = fake.of(STEPS, participant=5, kind="RECALL")[-1]
+    last.update(finished_s="", seconds="")
+
+    result = compute(fake.write(tmp_path))
+
+    assert "5" not in found(result, "all")["by_person"]
+
+
+def test_a_person_without_an_asked_fact_has_no_value_there(tmp_path):
+    fake = Fake()
+    for a in fake.of(ANSWERS, participant=4, condition="N"):
+        a["asked"] = 0
+
+    row = found(compute(fake.write(tmp_path)), "asked")
+
+    assert row["by_person"]["4"] is None and row["people"] == 19
+
+
+@pytest.mark.parametrize("people", [0, 1])
+def test_too_few_people_give_a_report_without_an_interval(tmp_path, people):
+    result = compute(Fake([1] * people, [0] * people).write(tmp_path))
+
+    assert found(result, "all")["interval"] is None
+    assert "too few people for an interval" in report(result)
+
+
+# ---------------------------------------------------------------- the two scorers
+
+def test_scorers_who_disagree(tmp_path):
+    """B gives every tenth right answer a 0: right for "either", not for "both"."""
+    fake = Fake()
+    right = [r for r in fake.of(SHEETS[1], right_by_record=1) if r["right_by_sent"] == ""]
+    changed = right[::10]
+    for row in changed:
+        row["right_by_record"] = 0
+
+    result = compute(fake.write(tmp_path))
+
+    share = 1 - len(changed) / len(fake.rows[ANSWERS])
+    assert result["agreement"]["record"]["agree"] == pytest.approx(share)
+    assert 0.8 < result["agreement"]["record"]["kappa"] < 1
+    assert found(result, "asked", rule="either")["mean"] == pytest.approx(15)
+    assert found(result, "asked")["mean"] != pytest.approx(15)
+    assert f"the same mark on {100 * share:.1f}%" in report(result)
+
+
+def test_agreement_of_two_scorers():
+    # worked by hand: they agree on 7 of 10; chance is .6 x .5 + .4 x .5 = .5
+    pairs = [(True, True)] * 4 + [(False, False)] * 3 + [(True, False)] * 2 + [(False, True)]
+
+    assert agreement(pairs) == {"answers": 10, "agree": 0.7, "kappa": pytest.approx(0.4)}
+    assert agreement([(True, True)] * 5) == {"answers": 5, "agree": 1.0, "kappa": None}
+    assert agreement([])["agree"] is None
+
+
+@pytest.mark.parametrize("change, words", [
+    (dict(right_by_record=""), "not scored with 0 or 1"),
+    (dict(right_by_record="yes"), "not scored with 0 or 1"),
+    (dict(right_by_record=1, right_by_sent=0), "two different marks"),
+])
+def test_a_sheet_that_is_not_finished_is_refused(tmp_path, change, words, capsys):
+    fake = Fake()
+    fake.rows[SHEETS[0]][0].update(change)  # its question is number 1, without a slip
+    folder = fake.write(tmp_path / "data")
+
+    with pytest.raises(StudyRefused, match=words):
+        compute(folder)
+    assert cli.main(["analyse", "--data", str(folder), "--out", str(tmp_path / "out")]) == 1
+    assert SHEETS[0] in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_slip_needs_both_marks(tmp_path):
+    fake = Fake()
+    key = fake.of(ANSWERS, question_number=SLIP)[0]["id"]
+    fake.of(SHEETS[1], id=key)[0]["right_by_sent"] = ""
+
+    with pytest.raises(StudyRefused, match=key):
+        compute(fake.write(tmp_path))
+
+
+def test_the_sheet_of_another_export_is_refused(tmp_path):
+    fake = Fake()
+    fake.rows[SHEETS[0]].pop()
+
+    with pytest.raises(StudyRefused, match="does not hold the same answers"):
+        compute(fake.write(tmp_path))
+
+
+def test_an_empty_answer_is_wrong_and_was_never_on_a_sheet(tmp_path):
+    fake = Fake()
+    first = fake.rows[ANSWERS][0]
+    first["answer"] = ""
+    for sheet in SHEETS:
+        fake.drop(sheet, fake.of(sheet, id=first["id"]))
+
+    result = compute(fake.write(tmp_path))
+
+    assert result["answers"] == {"all": 640, "empty": 1}
+    assert result["agreement"]["record"]["answers"] == 639
+
+
+def test_a_spreadsheet_may_have_saved_with_semicolons(tmp_path):
+    comma, semicolon = (compute(Fake().write(tmp_path / d, delimiter=d))
+                        for d in (",", ";"))
+
+    assert comma == semicolon
+
+
+@full
+def test_the_interval_is_repeatable_and_covers_the_mean():
+    values = [float(v) for v in range(-5, 20)]
+
+    low, high = interval(values)
+
+    assert interval(values) == (low, high)
+    # close to mean -+ 1.96 standard errors, worked by hand: 7 -+ 1.96 x 7.36 / 5 (4.1 and 9.9)
+    assert low == pytest.approx(4.1, abs=0.3) and high == pytest.approx(9.9, abs=0.3)
+    assert interval([3.0]) is None and interval([]) is None

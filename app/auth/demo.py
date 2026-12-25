@@ -27,7 +27,7 @@ LOCAL_HOST = re.compile(r"(localhost|127\.0\.0\.1|\[::1\])(:\d+)?", re.IGNORECAS
 EMAILS = [email for _, email, _, _ in DEMO_ACCOUNTS]
 
 
-def _from_this_computer(request: Request) -> bool:
+def from_this_computer(request: Request) -> bool:
     try:
         client = ipaddress.ip_address(request.client.host if request.client else "")
     except ValueError:
@@ -49,7 +49,7 @@ class LocalOnly:
         if scope["type"] == "http":
             root = scope.get("root_path", "")
             path = scope["path"].removeprefix(root)
-            if path.startswith("/demo") and not _from_this_computer(Request(scope)):
+            if path.startswith("/demo") and not from_this_computer(Request(scope)):
                 scope = {**scope, "path": f"{root}/no-such-address"}
         await self.app(scope, receive, send)
 

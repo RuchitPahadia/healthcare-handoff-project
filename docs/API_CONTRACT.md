@@ -306,3 +306,35 @@ One person hands several patients of their ward to one other person of the same 
 - A session's version changes only with the session itself, not when one of its handoffs is sent or accepted.
 - An unknown ward is 404 `WARD_NOT_FOUND`, an unknown session 404 `SHIFTSESSION_NOT_FOUND`, a handoff that is not in the session 404 `HANDOFF_NOT_FOUND`.
 - A Session page and a session list take the same number of database queries for 5 patients as for 20.
+
+# Study mode (added 25 December 2026)
+These calls exist only after `python main.py --study`. In the normal app each is 404. In study mode everything else of the app is 404, except `GET /users`, which the check needs for a question about a person. Only requests from this computer to a local address are answered. There is no sign-in. [STUDY_MODE.md](STUDY_MODE.md) says what the mode is for.
+
+The server knows the one open session and its present step. A write names the `step` that the page shows. If it is not the present one, or the call does not fit it, the answer is 409 `NOT_THIS_STEP` and nothing changes. Every write but those of the check answers with **Now**.
+
+**Now**: `{conditions, screen, participant, step, steps, practice, condition, number, of, shown, attempts_left, seconds_left, patient_name, questions, stopped, slips}`. What does not belong to the screen is null.
+
+| `screen` | What is filled in |
+|---|---|
+| START | only `conditions`: no session is open |
+| READY, READ, CHECK, ACCEPT | `practice`, `condition` (N, C or R), `number` of `of`. Only READ has `shown: {handoff, items, patient}` and, in C, `attempts_left` |
+| BREAK | `seconds_left`, by the server's clock |
+| RECALL | `number` of `of`, `patient_name`, `questions`: eight texts |
+| RATINGS | nothing more |
+| END | `stopped`, `slips: [{patient, question, sent, record}]` of the scored handoffs that were opened. Right answers are in no other response |
+
+| Call | Notes |
+|---|---|
+| `GET /study/now` | Now |
+| `GET /study/consent-form` | the form to print, as HTML |
+| `POST /study/start` `{participant, consent: true, timezone, year_of_study?}` | 201. 422 `NUMBER_NOT_ON_LIST`; 409 `NUMBER_USED`, also after a stop or a deletion; 409 `SESSION_RUNNING` |
+| `POST /study/open` `{step}` | writes and sends the handoff of the step, and starts its clock |
+| `POST /study/accept` `{step, said_back?}` | C: 409 `CHECK_REQUIRED` without a passed check. R: 409 `NOT_SAID_BACK` without `said_back: true` |
+| `POST /study/override` `{step, reason}` | C only, also during a check. The reason has 10 to 500 characters |
+| `POST /study/check` `{step}` | C only. The answers and refusals of `POST /handoffs/{id}/checks` |
+| `GET /study/check`, `POST /study/check/answers`, `POST /study/check/reopen` `{step}` | the open check, with the bodies and answers of `/checks/{id}` |
+| `POST /study/end-break` `{step}` | 409 `BREAK_NOT_OVER` with `details.seconds_left` before five minutes have passed |
+| `POST /study/recall` `{step, answers}` | exactly eight texts of up to 500 characters; an empty one is allowed |
+| `POST /study/ratings` `{step, demanding?, annoying?, would_use?}` | 1 to 7 each, or null |
+| `POST /study/stop` `{reason}` | at any time before the end. `NOT_GIVEN`, `PARTICIPANT`, `TIME` or `TECHNICAL`. Closes an open check |
+| `POST /study/close` `{}` | leaves the END page |

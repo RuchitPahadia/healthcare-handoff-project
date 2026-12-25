@@ -2,6 +2,8 @@
 
 A small study you could run with classmates. **Not run yet. No results exist.**
 
+The app can run it: `python main.py --study` leads through a session, and [STUDY_MODE.md](STUDY_MODE.md) says how, with the cases, the files and the analysis. The form to sign is [CONSENT_FORM.md](CONSENT_FORM.md).
+
 ## Before anything else
 Ask your college whether this needs ethics approval, and get the answer in writing **before recruiting anyone**. It involves people and records their performance, so do not assume it is exempt. Do not collect data, even from friends, until you have that answer. Show this page to your supervisor first.
 
@@ -11,12 +13,12 @@ Do people who must pass a short check with the handoff hidden remember more of i
 This is about recall by students using invented cases. It cannot show that clinicians understand more or that patients are safer.
 
 ## Design
-- **People:** 12 to 20 classmates, nursing or medical students if possible. This is a feasibility pilot. The number is chosen for practicality, not from a power calculation, so it cannot confirm or rule out an effect.
+- **People:** classmates, nursing or medical students if possible. About 24 could detect a gain of 15 points in recall, if the gain varies between people with a standard deviation of about 25 points (80% power, 5% significance, paired comparison). Both numbers are assumptions, not measurements. With 12 to 20 people this is a feasibility study: it shows whether the session works and how much people differ, and it cannot confirm or rule out an effect.
 - **Within-person:** everyone does both conditions, so differences between people matter less.
 - **Conditions:** (N) read, then click accept. (C) read, then pass the receiver check, then accept.
 - **Cases:** 4 synthetic handoffs of similar length, 2 per condition. Two STABLE and two UNSTABLE.
 - **Order:** half start with N, half with C, and the cases swap between conditions. Assign from a list made in advance with a fixed random seed, not by choice.
-- **Optional third condition, if you have the people:** read, then say it back with the handoff in view. The closest existing tool works like this, so it is the comparison a reviewer will ask for.
+- **Optional third condition, if you have the people:** read, then say it back with the handoff in view. The closest existing tool works like this, so it is the comparison a reviewer will ask for. It needs six cases instead of four (`--conditions 3`), so the session is longer.
 
 ## One session, about 35 minutes
 1. Consent form and questions (5 min).
@@ -28,6 +30,7 @@ This is about recall by students using invented cases. It cannot show that clini
 
 ## Scoring
 - **Main outcome:** key facts recalled out of 8 per handoff. Write the key before the study starts. Two people score separately without knowing the condition; report how often they agree.
+- **Right by what:** by the case's own patient record, not only by what the sender wrote. Each case holds one slip by the sender, so the two differ.
 - **Keep two scores apart:** facts the check asked about, and facts it did not. If only the asked facts improve, the check is teaching to its own test. This is the most important comparison in the study.
 - **Also:** time to accept, first-answer misses, use of the override, the three ratings.
 
@@ -52,7 +55,7 @@ Write these up just as fully as a positive result.
 - Signature and date, and a copy to keep
 
 ## Practical notes
-- Use only the synthetic demo cases. Never use a real patient or a case somebody remembers from a placement.
-- Try the whole session on one person first and fix what goes wrong. Do not include that person's data.
+- Use only the invented cases of `study/cases.json`. Never use a real patient or a case somebody remembers from a placement.
+- Try the whole session on one person first and fix what goes wrong. Do not include that person's data: STUDY_MODE.md says how to keep a try-out apart.
 - Do not recruit people you teach or assess.
 - Keep the consent forms separate from the data.

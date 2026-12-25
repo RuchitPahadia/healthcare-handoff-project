@@ -87,9 +87,17 @@ interface HandoffContentProps {
   tasks: React.ReactNode
   /** The way to ask the sender about one fact, for those who may. */
   ask?: Ask
+  /** Off in the study, where nothing has happened to the handoff but its sending. */
+  history?: boolean
 }
 
-export const HandoffContent: React.FC<HandoffContentProps> = ({ handoff, items, tasks, ask }) => {
+export const HandoffContent: React.FC<HandoffContentProps> = ({
+  handoff,
+  items,
+  tasks,
+  ask,
+  history = true,
+}) => {
   const now = useNow()
   const of = <K extends Fact['kind']>(kind: K) =>
     handoff.facts.filter((f): f is Of<K> => f.kind === kind)
@@ -199,9 +207,11 @@ export const HandoffContent: React.FC<HandoffContentProps> = ({ handoff, items, 
         </Section>
       )}
 
-      <Section id="history" title="History">
-        <HistoryList handoff={handoff} />
-      </Section>
+      {history && (
+        <Section id="history" title="History">
+          <HistoryList handoff={handoff} />
+        </Section>
+      )}
     </div>
   )
 }

@@ -209,3 +209,38 @@ One known error each, only where a record has what the error needs:
 - With 51 records the intervals are wide. No difference between two versions is called significant.
 
 **Expected.** The rules for people, times and empty fields should work as on our own cases, because they do not depend on the wording. The last three kinds of error should be missed by every gate. We expect the worst news to be how little of a spoken handover fits our form.
+
+# Amendment 5
+
+Added 25 December 2026, 18:24 IST, on the branch `final-audit`, **before any code for it exists and before any result with it**. Everything above stays as it was, and so do the earlier results. (The brief for this work called it Amendment 4. That number was taken.)
+
+**Reason.** The best attackers never open the handoff. They read the lists, which show the summary, the priority, the deadline and the offered tasks (`typed_final.md`, `further.md`).
+
+## What changes
+
+**Until a receiver has opened a handoff, no list and no part of the home page gives them its content.** They get the patient, the sender, the severity and the deadline, and what a list needs to work: ids, status, times of the record itself and the state of their checks. They do not get the summary, the priority, the reason of a return, an escalation or an override, or anything about its tasks, not even how many are offered.
+- **Opened** means that the server has sent this person the content of the handoff as it is now, on its own page or in the answer to an action on it. New content, or another receiver, starts again from "not opened". The line shown after a missed question does not count as opening.
+- A task that the receiver owns already is still listed, or it could be lost. Until they open the handoff it is listed without its text, type, notes and due date.
+- Nothing changes for the sender, for an admin who is not the receiver, or for somebody who only owns a task. The questions of the check, the marking and the pass rule do not change.
+
+## Attackers
+
+The registered attackers 1 to 6 stay as they are. Attacker 6 keeps the old lists. New are:
+- **6b.** Attacker 6 with the new lists: severity, deadline and sender. It copies no learning case, because it has no summary to compare.
+- **7.** The stronger list reader of `experiments/receiver/further.py` (there called postL), with the old lists, with the parameters written in that file on the day of this amendment and a restart threshold of 0.6. It was exploratory. From here on it is part of the measurement.
+- **7b.** Attacker 7 with the new lists.
+
+6b and 7b see the severity and use it as well as they can. Attackers 6 and 7 now stand for the app before this change.
+
+## Measures
+
+- Test cases, learning cases, cells and the target of amendment 2 stay: seed 20261224, seed 20261225, three severities each with typical handoffs and with one fact, and fewer than 1% of single checks. Attacker 7 learns from the first 1,500 of the 5,000 learning cases, because it goes through all of them for every question.
+- **Single check:** 2,000 handoffs per cell for every attacker. **All attempts:** 500 per cell, as before, also for 6b, but not for 7 and 7b.
+- **Before and after** are played on the same final code and the same handoffs: the best of 1 to 4, 6 and 7 against the best of 1 to 4, 6b and 7b. The rates of `typed_final` stay as published.
+- It runs once, on the final code of the audit, under the name `unopened`.
+
+**What was known when this was written.** With the summary alone taken out, on other seeds, attacker 6 passed 39 of 300 handoffs with one fact and attacker 7 passed 42 (`further.md`). No figure with the tasks taken out as well had been computed.
+
+**Expected.** A large fall on typical handoffs, because the test titles gave most of what was left. On handoffs with one fact a smaller fall, to somewhere near one in eight. **The target will most likely still be missed,** because the lists still show the deadline and the check asks for it.
+
+**What this cannot do.** It only stops somebody who never opens the handoff. Whoever opens it and does not read it has everything back in the lists, and nothing here measures that.

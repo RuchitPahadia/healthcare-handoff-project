@@ -255,7 +255,7 @@ def require_still_in_ward(db: Session, shift: ShiftSession, patient_ids: list) -
     if {row.id for row in rows} != set(patient_ids):
         raise Forbidden("Not every patient is in your ward")
     if shift.receiver_id not in people or shift.receiver_id == shift.sender_id:
-        raise InvalidReceiver("The receiver has to be another active person of the ward", 400)
+        raise InvalidReceiver("The receiver has to be another active person of the ward")
 
 
 # ── who can be given work ────────────────────────────────────────────────────

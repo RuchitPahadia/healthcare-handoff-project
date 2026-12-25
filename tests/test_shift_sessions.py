@@ -123,7 +123,7 @@ def test_who_may_not_start_one_here(ward, who):
 def test_no_ward_is_no_ward_to_share(ward):
     """Sender, receiver and patient without a ward have nothing in common."""
     ward.move("receiver", None)
-    refused(ward.begin(), 400, "INVALID_RECEIVER")
+    refused(ward.begin(), 422, "INVALID_RECEIVER")
     for patient_id in ward.patients:
         ward.move_patient(patient_id, None)
 
@@ -137,7 +137,7 @@ def test_no_ward_is_no_ward_to_share(ward):
 
 @pytest.mark.parametrize("to", ["sender", "stranger", "loose", "admin"])
 def test_the_receiver_is_somebody_else_of_the_ward(ward, to):
-    refused(ward.begin(to=to), 400, "INVALID_RECEIVER")
+    refused(ward.begin(to=to), 422, "INVALID_RECEIVER")
     assert nothing_was_made(ward)
 
 
@@ -145,7 +145,7 @@ def test_the_receiver_is_known_and_active(ward):
     ward.ids["ghost"] = "nobody"
     refused(ward.begin(to="ghost"), 404, "USER_NOT_FOUND")
     ok(ward.call("admin", "PATCH", f"/users/{ward.ids['receiver']}", {"is_active": False}))
-    refused(ward.begin(), 400, "INVALID_RECEIVER")
+    refused(ward.begin(), 422, "INVALID_RECEIVER")
     assert nothing_was_made(ward)
 
 
@@ -287,7 +287,7 @@ def test_adding_follows_the_rules_of_starting(ward):
     refused(add(), *FORBIDDEN)
     ward.move_patient(ward.patients[1], "Ward 4")
     ward.move("receiver", "Ward 5")
-    refused(add(), 400, "INVALID_RECEIVER")
+    refused(add(), 422, "INVALID_RECEIVER")
     ward.move("receiver", "Ward 4")
     ward.move("sender", "Ward 5")
     refused(add(), *FORBIDDEN)

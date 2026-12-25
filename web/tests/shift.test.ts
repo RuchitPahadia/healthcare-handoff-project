@@ -96,9 +96,15 @@ test('the texts of what is left', () => {
   ])
 })
 
-// The contract's rule as it is: a draft saved but not sent is still the first one.
-test('saving without sending goes back and forth between the first two drafts', () => {
-  const items = [entry('a'), entry('b'), entry('c')]
-  assert.equal(nextPatient(session(items), 's', 'a'), 'b')
-  assert.equal(nextPatient(session(items), 's', 'b'), 'a')
+test('going on without sending or accepting reaches everybody, not only the first two', () => {
+  const drafts = [entry('a'), entry('b'), entry('c')]
+  const waiting = drafts.map((h) => ({ ...h, status: 'PENDING_REVIEW' as const }))
+  for (const [items, who] of [
+    [drafts, 's'],
+    [waiting, 'r'],
+  ] as const) {
+    assert.equal(nextPatient(session([...items]), who, 'a'), 'b')
+    assert.equal(nextPatient(session([...items]), who, 'b'), 'c')
+    assert.equal(nextPatient(session([...items]), who, 'c'), 'a')
+  }
 })

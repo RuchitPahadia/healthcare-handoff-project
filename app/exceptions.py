@@ -194,13 +194,13 @@ class VersionConflict(BaseAPIException):
 
 
 class InvalidReceiver(BaseAPIException):
-    """422: this user cannot take over a handoff. A shift handover answers 400."""
+    """422: this user cannot take over a handoff."""
 
-    def __init__(self, message: str, status_code: int = status.HTTP_422_UNPROCESSABLE_ENTITY):
+    def __init__(self, message: str):
         super().__init__(
             error_code="INVALID_RECEIVER",
             detail=message,
-            status_code=status_code,
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         )
 
 

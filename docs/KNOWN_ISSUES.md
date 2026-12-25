@@ -41,5 +41,13 @@ Found by the reviews and confirmed, but not fixed. None of them matters for a de
 - **While a new filter or search loads,** the old rows are dimmed and cannot be used, but the page buttons and the total below them still belong to the old one.
 - **The home page shows at most 100 handoffs per section** and says so when there are more.
 
+## Wards and shift handover
+- **The sender of a shift handover is no secret during a check.** All its handoffs come from one person, so "who owns this task" is easy to answer there. The check does not count that question as one of its two exact ones.
+- **Only an admin can put somebody in a ward,** and the page for wards cannot say who is in another one: moving a person takes them out of their old ward without a warning that names it.
+- **When an admin reassigns a handoff of a shift handover,** the new person gets the handoff but cannot open the shift handover, because it is between two people.
+- **A demo database from before wards has none.** The demo data is only written into an empty database. An admin has to make the ward and put people and patients in it.
+- **The time a shift handover "took" is the time between start and end.** Breaks are in it.
+- **Whether this saves anybody time is not known.** No nurse has used it.
+
 ## Not tested
 PostgreSQL (including the upgrade and downgrade of the database to and from typed answers and questions, and searching for names with accents), several server processes at once, browsers other than Edge, and screen readers. Load is tested on SQLite with one server process (`python -m experiments.load_test`).

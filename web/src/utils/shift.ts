@@ -9,16 +9,18 @@ type Entry = Pick<HandoffEntry, 'id' | 'status' | 'returned' | 'assigned_to'>
 type People = Pick<ShiftSession, 'sender_id' | 'receiver_id'>
 
 /**
- * The handoff to open next, or null. By the order of `items`, never by the place of the
- * open one: a severity that is set moves the patient. A draft that was never sent is one
- * that was never returned.
+ * The handoff to open next, or null: the first one after the open one in the order of
+ * `items`, and from the top again after the last. The caller reads `items` anew, because a
+ * severity that is set moves the patient. A draft that was never sent is one that was never
+ * returned.
  */
 export function nextPatient(
   { sender_id, receiver_id, items }: People & { items: Entry[] },
   userId: string,
   openId?: string,
 ): string | null {
-  const others = items.filter((h) => h.id !== openId)
+  const open = items.findIndex((h) => h.id === openId)
+  const others = [...items.slice(open + 1), ...items.slice(0, Math.max(open, 0))]
   let next: Entry | undefined
   if (userId === sender_id) {
     const drafts = others.filter((h) => h.status === 'DRAFT')

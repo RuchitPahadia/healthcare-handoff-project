@@ -1,0 +1,195 @@
+// Adding a patient late, taking a draft out, and ending a shift handover.
+import React, { useCallback, useState } from 'react'
+import { api } from '../../api/client'
+import { errorCode, errorMessage, isVersionConflict, namedIds } from '../../api/errors'
+import { useBlockClose } from '../../hooks/useBlockClose'
+import { useResource } from '../../hooks/useResource'
+import { useToast } from '../../hooks/useToast'
+import type { ShiftSessionPage } from '../../types'
+import { personName } from '../../utils/people'
+import { leftText, leftToDo, MAX_PATIENTS } from '../../utils/shift'
+import { Button } from '../common/Button'
+import { ErrorMessage } from '../common/ErrorMessage'
+import { Field } from '../common/Field'
+import { PatientPicker } from './PatientPicker'
+
+const CHANGED =
+  'The shift handover changed. It has been reloaded: check it, then try again.'
+
+interface Props {
+  session: ShiftSessionPage
+  reload: () => Promise<unknown>
+  onClose: () => void
+}
+
+/** One write from a dialog: close and say so, or show why not. */
+function useWrite(reload: () => Promise<unknown>, onClose: () => void) {
+  const { addToast } = useToast()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useBlockClose(busy)
+
+  const write = async (
+    request: () => Promise<unknown>,
+    success: string,
+    refused?: (failure: unknown) => Promise<boolean>,
+  ) => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await request()
+      addToast(success, 'success')
+      await reload()
+      setBusy(false)
+      onClose()
+    } catch (failure) {
+      await reload()
+      if (!(await refused?.(failure))) {
+        setError(isVersionConflict(failure) ? CHANGED : errorMessage(failure))
+      }
+      setBusy(false)
+    }
+  }
+
+  return { write, busy, error }
+}
+
+export const AddPatients: React.FC<Props> = ({ session, reload, onClose }) => {
+  const [chosen, setChosen] = useState(() => new Set<string>())
+  const { write, busy, error } = useWrite(reload, onClose)
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void write(
+          () => api.addToShift(session.id, [...chosen], session.version),
+          'Added to the shift handover',
+        )
+      }}
+    >
+      <PatientPicker chosen={chosen} onChange={setChosen} />
+      <ErrorMessage message={error} />
+      <Button
+        type="submit"
+        className="w-full"
+        isLoading={busy}
+        disabled={!chosen.size || chosen.size > MAX_PATIENTS}
+      >
+        Add to the shift handover
+      </Button>
+    </form>
+  )
+}
+
+export const TakeOut: React.FC<Props> = ({ session, reload, onClose }) => {
+  const [id, setId] = useState('')
+  const { write, busy, error } = useWrite(reload, onClose)
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void write(
+          () => api.takeOutOfShift(session.id, id, session.version),
+          'Taken out of the shift handover',
+        )
+      }}
+    >
+      <p>
+        The draft stays an ordinary draft, and you stay responsible for the patient. Only a draft
+        can be taken out.
+      </p>
+      <Field label="Patient to take out">
+        {(props) => (
+          <select
+            {...props}
+            className="input-base"
+            required
+            value={id}
+            onChange={(e) => setId(e.target.value)}
+          >
+            <option value="">Select a patient</option>
+            {session.items
+              .filter((h) => h.status === 'DRAFT')
+              .map((h) => (
+                <option key={h.id} value={h.id}>
+                  {h.patient_name ?? 'Unknown patient'}
+                </option>
+              ))}
+          </select>
+        )}
+      </Field>
+      <ErrorMessage message={error} />
+      <Button type="submit" className="w-full" isLoading={busy} disabled={!id}>
+        Take out
+      </Button>
+    </form>
+  )
+}
+
+export const EndShift: React.FC<Props> = ({ session, reload, onClose }) => {
+  // Read afresh: who is responsible has to be true at the moment of ending.
+  const load = useCallback(() => api.getShiftSession(session.id), [session.id])
+  const fresh = useResource(load)
+  const [left, setLeft] = useState<ReturnType<typeof leftToDo>>([])
+  const { write, busy, error } = useWrite(reload, onClose)
+  const data = fresh.data
+
+  const refused = async (failure: unknown) => {
+    await fresh.reload()
+    if (errorCode(failure) !== 'SESSION_NOT_FINISHED') return false
+    const now = await load().catch(() => data!)
+    setLeft(leftToDo(now.items, namedIds(failure, 'handoff_ids')))
+    return true
+  }
+
+  const end = () => {
+    setLeft([])
+    void write(() => api.endShift(session.id, data!.version), 'Shift handover ended', refused)
+  }
+
+  return (
+    <div className="space-y-4">
+      <ErrorMessage message={fresh.error} />
+      {!data && !fresh.error && <p className="text-muted">Loading...</p>}
+      {data && (
+        <>
+          <p>Who is responsible for each patient now:</p>
+          <ul className="rows">
+            {data.locked.map((entry) => (
+              <li key={entry.id} className="px-4 py-2 break-words">
+                {entry.patient_name ?? 'A patient'}: hidden while your check is open
+              </li>
+            ))}
+            {data.items.map((h) => (
+              <li key={h.id} className="px-4 py-2 break-words">
+                {h.patient_name ?? 'Unknown patient'}:{' '}
+                <strong>{personName(h.responsible_name)}</strong>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {left.length > 0 && (
+        <div role="alert" className="space-y-1">
+          <p className="font-semibold">
+            The shift handover cannot end yet. {leftText(left.length)}
+          </p>
+          <ul>
+            {left.map((entry) => (
+              <li key={entry.id} className="break-words">
+                {entry.name}: {entry.need}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <ErrorMessage message={error} />
+      <Button className="w-full" isLoading={busy} disabled={!data} onClick={end}>
+        End the shift handover
+      </Button>
+    </div>
+  )
+}

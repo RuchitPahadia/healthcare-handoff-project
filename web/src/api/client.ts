@@ -24,10 +24,14 @@ import type {
   Patient,
   Question,
   ReadinessCheck,
+  ShiftCandidate,
+  ShiftSession,
+  ShiftSessionPage,
   SignupRequest,
   UpdateHandoffRequest,
   User,
   UserSummary,
+  Ward,
 } from '../types'
 import { browserTimeZone } from '../utils/format'
 import { lockedCheckId } from './errors'
@@ -75,8 +79,8 @@ http.interceptors.response.use(
   },
 )
 
-const get = <T>(url: string, params?: object) =>
-  http.get<T>(url, { params }).then((res) => res.data)
+const get = <T>(url: string, params?: object, config?: AxiosRequestConfig) =>
+  http.get<T>(url, { ...config, params }).then((res) => res.data)
 const post = <T>(url: string, body: object = {}, config?: AxiosRequestConfig) =>
   http.post<T>(url, body, config).then((res) => res.data)
 const patch = <T>(url: string, body: object, config?: AxiosRequestConfig) =>
@@ -132,7 +136,41 @@ export const api = {
   // Both exist only in the demo on this computer; anywhere else they answer 404.
   demoPeople: () => get<{ items: DemoPerson[] }>('/demo/people'),
   demoSignIn: (email: string) => post<LoginResponse>('/demo/sign-in', { email }),
-  listUsers: (params: Paging & { q?: string }) => get<Page<UserSummary>>('/users', params),
+  /** `ward`: only that ward's people, for its own people and admins. */
+  listUsers: (params: Paging & { q?: string; ward?: string }) =>
+    get<Page<UserSummary>>('/users', params),
+  /** An admin only, like the three below. */
+  setUserWard: (userId: string, wardId: string | null) =>
+    patch<User>(`/users/${userId}`, { ward_id: wardId }),
+  setPatientWard: (patientId: string, wardId: string | null) =>
+    patch<Patient>(`/patients/${patientId}`, { ward_id: wardId }),
+  listWards: () => get<{ items: Ward[] }>('/wards'),
+  createWard: (name: string) => post<Ward>('/wards', { name }),
+
+  shiftCandidates: (params: Paging & { q?: string }) =>
+    get<Page<ShiftCandidate>>('/shift-sessions/candidates', params),
+  listShiftSessions: (params: Paging & { open?: boolean }) =>
+    get<Page<ShiftSession>>('/shift-sessions', params),
+  /** The draft page asks with `keepPageOnLock`: nothing may take away what is typed. */
+  getShiftSession: (id: string, config?: AxiosRequestConfig) =>
+    get<ShiftSessionPage>(`/shift-sessions/${id}`, undefined, config),
+  startShift: (receiverId: string, patientIds: string[]) =>
+    post<ShiftSessionPage>('/shift-sessions', {
+      receiver_id: receiverId,
+      patient_ids: patientIds,
+    }),
+  addToShift: (id: string, patientIds: string[], version: number) =>
+    post<ShiftSessionPage>(`/shift-sessions/${id}/patients`, {
+      patient_ids: patientIds,
+      ...at(version),
+    }),
+  takeOutOfShift: (id: string, handoffId: string, version: number) =>
+    post<ShiftSessionPage>(`/shift-sessions/${id}/take-out`, {
+      handoff_id: handoffId,
+      ...at(version),
+    }),
+  endShift: (id: string, version: number) =>
+    post<ShiftSessionPage>(`/shift-sessions/${id}/end`, at(version)),
 
   listPatients: (params: Paging & { q?: string }) => get<Page<Patient>>('/patients', params),
   getPatient: (id: string) => get<Patient>(`/patients/${id}`),

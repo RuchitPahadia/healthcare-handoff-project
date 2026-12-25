@@ -13,6 +13,8 @@ interface UserPickerProps {
   value: PickedUser | null
   onChange: (user: PickedUser | null) => void
   excludeId?: string
+  /** Offer only the people of this ward. */
+  ward?: string
   /** What is wrong with the choice. */
   error?: string
   /** Ids of further text that describes both inputs. */
@@ -24,11 +26,15 @@ export const UserPicker: React.FC<UserPickerProps> = ({
   value,
   onChange,
   excludeId,
+  ward,
   error: refusal,
   describedBy,
 }) => {
   const [query, setQuery] = useState('')
-  const load = useCallback(() => api.listUsers({ q: query || undefined, limit: 100 }), [query])
+  const load = useCallback(
+    () => api.listUsers({ q: query || undefined, ward, limit: 100 }),
+    [query, ward],
+  )
   const { data, error } = useResource(load)
 
   const found = (data?.items ?? []).filter((user) => user.id !== excludeId)

@@ -11,6 +11,7 @@ import { Modal } from '../components/common/Modal'
 import { PageHeading } from '../components/common/PageHeading'
 import { Pager } from '../components/common/Pager'
 import { PatientForm } from '../components/patients/PatientForm'
+import { WardForm } from '../components/patients/WardForm'
 import { useAuth } from '../hooks/useAuth'
 import { useDebounced } from '../hooks/useDebounced'
 import { useNow } from '../hooks/useNow'
@@ -34,8 +35,13 @@ async function load(search: string, offset: number) {
   return { page, any }
 }
 
-const PatientRow: React.FC<{ patient: Patient; now: number }> = ({ patient, now }) => (
-  <li className="row grid items-center gap-x-5 gap-y-1 break-words sm:grid-cols-[minmax(0,1.4fr)_6rem_minmax(0,1fr)_minmax(0,1fr)]">
+const PatientRow: React.FC<{
+  patient: Patient
+  now: number
+  /** For admins. */
+  onWard?: () => void
+}> = ({ patient, now, onWard }) => (
+  <li className="row grid items-center gap-x-5 gap-y-1 break-words sm:grid-cols-[minmax(0,1.4fr)_6rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
     <h2 className="text-base">{patient.name}</h2>
     {patient.date_of_birth ? (
       <>
@@ -47,11 +53,18 @@ const PatientRow: React.FC<{ patient: Patient; now: number }> = ({ patient, now 
       <p className="text-muted sm:col-span-2">Date of birth not recorded</p>
     )}
     <p>MRN {patient.mrn}</p>
+    <p className={patient.ward_name ? '' : 'text-muted'}>{patient.ward_name ?? 'No ward'}</p>
+    {onWard && (
+      <Button variant="secondary" size="sm" className="justify-self-start" onClick={onWard}>
+        Change ward<span className="sr-only"> of {patient.name}</span>
+      </Button>
+    )}
   </li>
 )
 
 export const PatientsPage: React.FC = () => {
   const [showForm, setShowForm] = useState(false)
+  const [moving, setMoving] = useState<Patient | null>(null)
   const [offset, setOffset] = useState(0)
   const [params, setParams] = useSearchParams()
   const query = parseSearch(params.get('q'))
@@ -122,7 +135,9 @@ export const PatientsPage: React.FC = () => {
         {data && !isLoading && !data.any && (
           <p>
             No patients yet.{' '}
-            {mayCreate ? 'Add one with "New patient".' : 'A doctor or an admin can add one.'}
+            {mayCreate
+              ? 'Add one with "New patient".'
+              : 'A doctor or an admin can add one, or an admin can add you to a ward.'}
           </p>
         )}
         <div role="status">
@@ -133,7 +148,12 @@ export const PatientsPage: React.FC = () => {
         {found.length > 0 && (
           <ul className={`rows ${isLoading ? 'opacity-50' : ''}`} inert={isLoading}>
             {found.map((patient) => (
-              <PatientRow key={patient.id} patient={patient} now={now} />
+              <PatientRow
+                key={patient.id}
+                patient={patient}
+                now={now}
+                onWard={user?.role === 'admin' ? () => setMoving(patient) : undefined}
+              />
             ))}
           </ul>
         )}
@@ -155,6 +175,17 @@ export const PatientsPage: React.FC = () => {
           }}
           onCancel={() => setShowForm(false)}
         />
+      </Modal>
+      <Modal isOpen={!!moving} onClose={() => setMoving(null)} title="Change ward">
+        {moving && (
+          <WardForm
+            patient={moving}
+            onDone={() => {
+              setMoving(null)
+              void reload()
+            }}
+          />
+        )}
       </Modal>
     </Layout>
   )

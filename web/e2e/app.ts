@@ -27,6 +27,8 @@ export interface App {
   api: (who: Person, method: string, path: string, body?: object) => Promise<unknown>
   /** Read from or write to the database behind the server's back. */
   sql: (query: string, ...values: (string | number)[]) => Record<string, unknown>[]
+  /** Run `python <args>` on the same database. Resolves to what it printed. */
+  python: (...args: string[]) => string
   stop: () => void
 }
 
@@ -46,18 +48,17 @@ function end(child: ChildProcess) {
   else child.kill()
 }
 
-export async function startApp(): Promise<App> {
+/** `mode`: what `main.py` is started with. */
+export async function startApp(mode = ['--demo']): Promise<App> {
   const folder = mkdtempSync(join(tmpdir(), 'handoff-e2e-'))
   const file = join(folder, 'e2e.db')
-  const child = spawn(python(), ['main.py', '--demo', '--port', String(PORT)], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      DATABASE_URL: `sqlite:///${file.replaceAll('\\', '/')}`,
-      SECRET_KEY: randomBytes(32).toString('hex'),
-      PYTHONUNBUFFERED: '1',
-    },
-  })
+  const env = {
+    ...process.env,
+    DATABASE_URL: `sqlite:///${file.replaceAll('\\', '/')}`,
+    SECRET_KEY: randomBytes(32).toString('hex'),
+    PYTHONUNBUFFERED: '1',
+  }
+  const child = spawn(python(), ['main.py', ...mode, '--port', String(PORT)], { cwd: ROOT, env })
   let output = ''
   await new Promise<void>((ready, failed) => {
     const read = (chunk: Buffer) => {
@@ -117,6 +118,11 @@ export async function startApp(): Promise<App> {
       } finally {
         db.close()
       }
+    },
+    python: (...args) => {
+      const done = spawnSync(python(), args, { cwd: ROOT, env, encoding: 'utf8' })
+      if (done.status !== 0) throw new Error(`python ${args.join(' ')}: ${done.stderr}`)
+      return done.stdout
     },
     stop: () => {
       child.removeAllListeners('exit')

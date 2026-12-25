@@ -5,9 +5,7 @@ from sqlalchemy import event
 
 from app.models.audit_log import AuditLog
 from app.models.handoff import Handoff
-from app.models.handoff_fact import HandoffFact
 from app.models.shift_session import ShiftSession
-from app.models.user import User
 from tests import helpers
 from tests.integration.common import FACTS, ok, refused
 from tests.shift import ShiftWard

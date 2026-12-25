@@ -372,3 +372,20 @@ The study's analysis also refuses a file without one of its columns and a cell t
 - **A name without its one letter** is wrong with a slip as well: "influenza swaa" for "Influenza A swab".
 
 **What is run again:** `unopened`, `marking_audit`, `blind_audit`, `e1_audit`, `e3_audit` and `restart_audit`, with the same seeds and cells, once, after another review of this code. `races_audit` does not mark names and is not run again. **Expected:** no figure changes, because none of our made-up handoffs or listed answers holds such a name.
+
+## Third addition to amendment 7
+
+26 December 2026, 03:20 IST. The review that the second addition asks for has been made, before any run. It found wrong strengths and half combinations again, some of them caused by the second addition itself: "Morphine 0.1 mg" for "Morphine (MST).10 mg", "lidocaine" for "Lidocaine (with 1:200,000 adrenaline)". Each of our rules read one more odd spelling, and each review found the next. So we stop reading odd spellings.
+
+**Withdrawn** from the earlier additions: the rules for a leading point, for a decimal comma, for the parts of normal saline, and for the first thing that a "(with ...)" lists.
+
+**New: one gate for the names of medicines and allergens.** A text that does not pass it is not marked. If the sender wrote it, the check does not ask for that name by typing, and offers four names instead, as for any name that cannot be typed. If the receiver typed it, the answer is wrong. Text passes only if:
+- **every number is plain:** the digits 0 to 9, at most seven, with commas only between groups of thousands and a point only between two digits, and no zero in front of another digit. Before it stands a space, a bracket, a colon, an equals sign, a plus, a hyphen or a slash. Two numbers with nothing but a space, a point or a comma between them do not pass, nor does a fraction of single digits ("1/2"), nor a strength that is glued to the name ("Digoxin0.5 mg"). Numbers inside a word, such as "B12", are part of the name.
+- **salt solutions are plain:** beside "normal saline" stand only 0.9% and volumes. Beside any name of sodium chloride there is no word such as "half", "quarter", "strength" or "hypertonic".
+- **a "(with ...)", "(and ...)" or "(plus ...)" is certain:** it holds only medicines that we know, and is a combination, or only words from a short list such as "food" or "caution", and is a remark.
+
+**What this costs, said beforehand:** fewer names are asked by typing, and some right answers in an odd spelling are refused ("digoxin .125 mg" for "Digoxin 0.125 mg"). The aim is that no change accepts more, apart from names that amendment 7 or its additions had wrongly refused. The comparison script `audit/repro/stricter.py` demanded that the same names are asked as before. It now reports which are no longer asked, and still fails if a wrong answer is newly accepted.
+
+**If another review finds a text that passes the gate and is marked wrongly as right,** the gate is made narrower. No reading is added.
+
+**What is run again** stays as in the second addition: once, after that review. **Expected:** no name that our generators, demo data or lists hold is lost to the gate, so no figure changes. Old and new figures are reported either way.

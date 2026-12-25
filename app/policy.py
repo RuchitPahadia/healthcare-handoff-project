@@ -4,9 +4,9 @@ The table is in docs/API_CONTRACT.md. The require_* functions raise 403.
 Role-only rules ("doctor, admin") stay on the route as require_role.
 """
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import or_, select, true
+from sqlalchemy import false, or_, select, true
 from sqlalchemy.orm import Session, aliased
 
 from app.exceptions import CheckInProgress, Forbidden, InvalidAssignee, InvalidReceiver, ResourceNotFound, Unauthorized
@@ -14,10 +14,25 @@ from app.models.handoff import Handoff
 from app.models.handoff_item import HandoffItem
 from app.models.patient import Patient
 from app.models.receiver_check import CheckStatusEnum, ReceiverCheck
+from app.models.shift_session import ShiftSession
 from app.models.user import User
 
 if TYPE_CHECKING:
     from app.dependencies import CurrentUser
+
+
+# Wards are compared in the next two functions and nowhere else. No ward never matches no
+# ward: "== None" would become IS NULL, and everybody without a ward would share one.
+
+def in_ward(model, ward_id: Optional[str]):
+    """Filter for the people or the patients of a ward."""
+    return false() if ward_id is None else model.ward_id == ward_id
+
+
+def require_own_ward(user: "CurrentUser", ward_id: str) -> None:
+    """The people of a ward are shown to themselves and to admins."""
+    if not user.is_admin() and (user.ward_id is None or user.ward_id != ward_id):
+        raise Forbidden("That is not your ward")
 
 
 def _involves(user_id: str):
@@ -35,13 +50,16 @@ def visible_handoffs(user: "CurrentUser"):
     return true() if user.is_admin() else _involves(user.user_id)
 
 
-def visible_patients(user: "CurrentUser"):
-    """Filter for patients: those the user created or meets in a handoff."""
+def visible_patients(user: "CurrentUser", besides: str = ""):
+    """Filter for patients: those the user created, meets in a handoff or has in their ward.
+    `besides` is a handoff that does not count."""
     if user.is_admin():
         return true()
     return or_(
         Patient.created_by == user.user_id,
-        Patient.id.in_(select(Handoff.patient_id).where(_involves(user.user_id))),
+        Patient.id.in_(select(Handoff.patient_id).where(
+            _involves(user.user_id), Handoff.id != besides)),
+        in_ward(Patient, user.ward_id),
     )
 
 
@@ -49,6 +67,28 @@ def require_patient_access(db: Session, user: "CurrentUser", patient: Patient) -
     """The same rule as the patient list, for one patient."""
     found = db.query(Patient.id).filter(Patient.id == patient.id, visible_patients(user)).first()
     if found is None:
+        raise Forbidden("Not authorized for this patient")
+
+
+def require_ward(user: "CurrentUser") -> None:
+    if user.ward_id is None:
+        raise Forbidden("You are not in a ward. An admin can put you in one")
+
+
+def require_creator(user: "CurrentUser") -> None:
+    """Who may add patients and handoffs at all: a nurse or intern only once an admin has
+    put them in a ward, so that signing up gives no such power."""
+    if not user.has_role("doctor", "admin"):
+        require_ward(user)
+
+
+def require_may_hand_over(db: Session, user: "CurrentUser", patient_id: str,
+                          besides: str = "") -> None:
+    """A nurse or intern hands over patients of their own ward, also when they may see others."""
+    require_creator(user)
+    allowed = (visible_patients(user, besides) if user.has_role("doctor", "admin")
+               else in_ward(Patient, user.ward_id))
+    if db.query(Patient.id).filter(Patient.id == patient_id, allowed).first() is None:
         raise Forbidden("Not authorized for this patient")
 
 
@@ -106,13 +146,21 @@ def own_open_check(user_id: str) -> tuple:
     return ReceiverCheck.receiver_id == user_id, ReceiverCheck.status == CheckStatusEnum.OPEN
 
 
+def _checked_patients(user_id: str):
+    checked = aliased(Handoff)  # or the subquery would correlate with the outer handoffs
+    return (select(checked.patient_id)
+            .join(ReceiverCheck, ReceiverCheck.handoff_id == checked.id)
+            .where(*own_open_check(user_id)))
+
+
 def locked(user_id: str):
     """Filter for the handoffs the user's open checks hide."""
-    checked = aliased(Handoff)  # or the subquery would correlate with the outer handoffs
-    return Handoff.patient_id.in_(
-        select(checked.patient_id)
-        .join(ReceiverCheck, ReceiverCheck.handoff_id == checked.id)
-        .where(*own_open_check(user_id)))
+    return Handoff.patient_id.in_(_checked_patients(user_id))
+
+
+def patient_locked(user_id: str):
+    """Filter for the patients whose handoffs the user's open checks hide."""
+    return Patient.id.in_(_checked_patients(user_id))
 
 
 def not_locked(user_id: str):
@@ -157,12 +205,12 @@ def require_no_open_check(db: Session, user_id: str, handoff_id: str) -> None:
         raise CheckInProgress(check_id)
 
 
-def require_patient_not_locked(db: Session, user_id: str, patient_id: str) -> None:
-    """For a handoff that is not there yet."""
+def require_patients_not_locked(db: Session, user_id: str, patient_ids: list) -> None:
+    """For handoffs that are not there yet."""
     check_id = (
         db.query(ReceiverCheck.id)
         .join(Handoff, Handoff.id == ReceiverCheck.handoff_id)
-        .filter(Handoff.patient_id == patient_id, *own_open_check(user_id))
+        .filter(Handoff.patient_id.in_(patient_ids), *own_open_check(user_id))
         .order_by(ReceiverCheck.created_at, ReceiverCheck.id)
         .limit(1)
         .scalar()
@@ -171,9 +219,48 @@ def require_patient_not_locked(db: Session, user_id: str, patient_id: str) -> No
         raise CheckInProgress(check_id)
 
 
+# ── shift handover ───────────────────────────────────────────────────────────
+
+def visible_sessions(user: "CurrentUser"):
+    """Filter for shift handovers: those the user sends or receives."""
+    if user.is_admin():
+        return true()
+    return or_(ShiftSession.sender_id == user.user_id, ShiftSession.receiver_id == user.user_id)
+
+
+def require_session_party(user: "CurrentUser", shift: ShiftSession) -> None:
+    if not user.is_admin() and user.user_id not in (shift.sender_id, shift.receiver_id):
+        raise Forbidden("Not authorized for this shift handover")
+
+
+def require_session_sender(user: "CurrentUser", shift: ShiftSession) -> None:
+    """The sender alone, as for a handoff."""
+    if user.user_id != shift.sender_id:
+        raise Forbidden("Only the sender can change this shift handover")
+
+
+def require_still_in_ward(db: Session, shift: ShiftSession, patient_ids: list) -> None:
+    """Sender, receiver and patients are all in the ward of the shift handover.
+
+    Read from the database, not from the session: for use after a write has its lock.
+    """
+    rows = db.query(User.id).filter(
+        User.id.in_((shift.sender_id, shift.receiver_id)), User.is_active.is_(True),
+        in_ward(User, shift.ward_id)).with_for_update()
+    people = {row.id for row in rows}
+    if shift.sender_id not in people:
+        raise Forbidden("You are not in the ward of this shift handover")
+    rows = db.query(Patient.id).filter(
+        Patient.id.in_(patient_ids), in_ward(Patient, shift.ward_id)).with_for_update()
+    if {row.id for row in rows} != set(patient_ids):
+        raise Forbidden("Not every patient is in your ward")
+    if shift.receiver_id not in people or shift.receiver_id == shift.sender_id:
+        raise InvalidReceiver("The receiver has to be another active person of the ward", 400)
+
+
 # ── who can be given work ────────────────────────────────────────────────────
 
-def _existing_user(db: Session, user_id: str) -> User:
+def require_known_user(db: Session, user_id: str) -> User:
     user = db.get(User, user_id)
     if user is None:
         raise ResourceNotFound("User", user_id)
@@ -193,7 +280,7 @@ def require_still_active(db: Session, sender_id: str, receiver_id: str) -> None:
 
 def require_valid_receiver(db: Session, receiver_id: str, sender_id: str) -> None:
     """A handoff goes to another, active user."""
-    receiver = _existing_user(db, receiver_id)
+    receiver = require_known_user(db, receiver_id)
     if not receiver.is_active:
         raise InvalidReceiver("The receiver's account is not active")
     if receiver.id == sender_id:
@@ -202,5 +289,5 @@ def require_valid_receiver(db: Session, receiver_id: str, sender_id: str) -> Non
 
 def require_valid_assignee(db: Session, assignee_id: str) -> None:
     """A task goes to an active user."""
-    if not _existing_user(db, assignee_id).is_active:
+    if not require_known_user(db, assignee_id).is_active:
         raise InvalidAssignee("The assignee's account is not active")

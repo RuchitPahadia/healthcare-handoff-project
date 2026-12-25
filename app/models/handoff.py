@@ -50,6 +50,8 @@ class Handoff(Base):
     patient_id = Column(String(36), ForeignKey("patients.id", ondelete="CASCADE"), nullable=False, index=True)
     created_by = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
     assigned_to = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    # the shift handover it was written in; it stays when that ends
+    session_id = Column(String(36), ForeignKey("shift_sessions.id"), nullable=True, index=True)
     status = Column(SQLEnum(HandoffStatusEnum), default=HandoffStatusEnum.DRAFT, nullable=False, index=True)
     priority = Column(SQLEnum(HandoffPriorityEnum), default=HandoffPriorityEnum.MEDIUM, nullable=False, index=True)
 
@@ -97,6 +99,7 @@ class Handoff(Base):
             "patient_id": self.patient_id,
             "created_by": self.created_by,
             "assigned_to": self.assigned_to,
+            "session_id": self.session_id,
             "status": self.status.value,
             "illness_severity": self.illness_severity.value if self.illness_severity else None,
             "allergy_status": self.allergy_status.value if self.allergy_status else None,

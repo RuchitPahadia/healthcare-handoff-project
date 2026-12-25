@@ -4,6 +4,8 @@ from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional
 from datetime import date
 
+from app.schemas.common import Id, StrictModel
+
 
 class PatientCreate(BaseModel):
     """Request body for creating a patient."""
@@ -21,6 +23,12 @@ class PatientCreate(BaseModel):
         })
 
 
+class PatientPatch(StrictModel):
+    """Body of PATCH /patients/{id}. The ward has to be sent; null means none."""
+
+    ward_id: Optional[Id]
+
+
 class PatientResponse(BaseModel):
     """Response model for patient."""
 
@@ -28,6 +36,8 @@ class PatientResponse(BaseModel):
     mrn: str
     name: str
     date_of_birth: Optional[str]
+    ward_id: Optional[str] = None
+    ward_name: Optional[str] = None
     created_by: str
     created_at: str
     updated_at: str

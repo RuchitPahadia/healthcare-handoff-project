@@ -16,6 +16,8 @@ class Patient(Base):
     name = Column(String(255), nullable=False)
     date_of_birth = Column(Date, nullable=True)
     created_by = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    # compared in app/policy.py only
+    ward_id = Column(String(36), ForeignKey("wards.id"), nullable=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -29,6 +31,7 @@ class Patient(Base):
             "name": self.name,
             "date_of_birth": self.date_of_birth.isoformat() if self.date_of_birth else None,
             "created_by": self.created_by,
+            "ward_id": self.ward_id,
             "created_at": utc_iso(self.created_at),
             "updated_at": utc_iso(self.updated_at),
         }

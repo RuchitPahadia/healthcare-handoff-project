@@ -17,6 +17,7 @@ from app.models.handoff import Handoff, HandoffStatusEnum
 from app.models.handoff_item import HandoffItem, ItemStatusEnum
 from app.models.patient import Patient
 from app.models.user import RoleEnum, User
+from app.models.ward import Ward
 from tests import helpers
 
 PASSWORD = "Seeded-Admin-123"
@@ -116,14 +117,19 @@ def test_demo_data_is_complete_and_runs_only_once(db_session, db_engine, capsys)
 
     accounts = printed_accounts(capsys.readouterr().out)
     roles = sorted(role for role, _ in accounts.values())
-    assert roles == ["admin", "doctor", "doctor", "intern", "nurse"]
-    assert len({password for _, password in accounts.values()}) == 5
+    assert roles == ["admin", "doctor", "doctor", "intern", "nurse", "nurse"]
+    assert len({password for _, password in accounts.values()}) == 6
     assert db_session.query(Patient).count() == 3
+    ward = db_session.query(Ward).one()
+    assert ward.name == "Ward 4"
+    assert {p.ward_id for p in db_session.query(Patient)} == {ward.id}
+    outside = db_session.query(User).filter(User.ward_id.is_(None)).all()
+    assert [u.email for u in outside] == ["demo.admin@example.com"]
     assert {h.status for h in db_session.query(Handoff)} == set(HandoffStatusEnum)
     assert {i.status for i in db_session.query(HandoffItem)} == set(ItemStatusEnum)
 
     assert seed.main(["demo"], engine=db_engine) != 0
-    assert db_session.query(User).count() == 5
+    assert db_session.query(User).count() == 6
     assert "@example.com" not in capsys.readouterr().out
 
 
@@ -157,4 +163,20 @@ def test_demo_on_a_migrated_database_gives_accounts_that_can_sign_in(tmp_path):
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
-    assert len(accounts) == 5
+    assert len(accounts) == 6
+
+
+def test_a_demo_nurse_can_hand_the_ward_over_to_the_other(client, db_engine, capsys):
+    seed.main(["demo"], engine=db_engine)
+    accounts = printed_accounts(capsys.readouterr().out)
+    nurse, other = (
+        helpers.login(client, email, accounts[email][1])
+        for email in ("demo.nurse@example.com", "demo.nurse2@example.com"))
+    patients = client.get("/shift-sessions/candidates", headers=nurse).json()["items"]
+    receiver = client.get("/auth/me", headers=other).json()
+    assert (receiver["display_name"], receiver["ward"]["name"]) == ("Lata Kadam", "Ward 4")
+
+    page = client.post("/shift-sessions", headers=nurse, json={
+        "receiver_id": receiver["id"], "patient_ids": [p["id"] for p in patients]})
+
+    assert (page.status_code, page.json()["total"]) == (201, 3), page.text

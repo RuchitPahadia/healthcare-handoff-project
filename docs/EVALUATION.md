@@ -244,3 +244,11 @@ The registered attackers 1 to 6 stay as they are. Attacker 6 keeps the old lists
 **Expected.** A large fall on typical handoffs, because the test titles gave most of what was left. On handoffs with one fact a smaller fall, to somewhere near one in eight. **The target will most likely still be missed,** because the lists still show the deadline and the check asks for it.
 
 **What this cannot do.** It only stops somebody who never opens the handoff. Whoever opens it and does not read it has everything back in the lists, and nothing here measures that.
+
+## Addition to amendment 5
+
+Added 25 December 2026, 18:52 IST, **before any run on the registered seeds**, after a trial on development seeds (777 and 778, 60 handoffs per cell).
+
+**6b and 7b are told the priority that goes with the severity in the test handoffs:** Low for stable, High for watcher and unstable patients. The amendment gives them the severity "as well as they can use it". Taken from the learning cases, the commonest priority of an unstable patient is Critical, but the test handoffs always have High. So the two could never answer the question about the priority, and passed 0 of 60 handoffs of unstable patients with one fact. That came from our test handoffs and not from the app, and it made the app look better. Told the priority, they passed 6 and 8 of the same 60, as with the other severities.
+
+A real attacker does not know the priority for certain. This makes 6b and 7b a little stronger than they should be, and never weaker. Nothing else changes.

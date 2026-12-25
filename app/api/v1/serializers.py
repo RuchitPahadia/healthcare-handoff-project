@@ -25,12 +25,15 @@ from app.schemas.handoff import (
 from app.schemas.item import ItemResponse
 from app.schemas.patient import PatientResponse
 from app.schemas.question import HandoffQuestionResponse
+from app.schemas.ward import WardResponse
 from app.services.check_service import was_passed
 from app.services.people import labels
+from app.services.ward_service import ward_names
 from app.times import utc_iso
 
 
-def user_response(user: User) -> UserResponse:
+def user_response(db: Session, user: User) -> UserResponse:
+    name = ward_names(db, [user.ward_id]).get(user.ward_id)
     return UserResponse(
         id=user.id,
         email=user.email,
@@ -38,19 +41,30 @@ def user_response(user: User) -> UserResponse:
         role=user.role.value,
         is_active=user.is_active,
         created_at=utc_iso(user.created_at),
+        ward=None if name is None else WardResponse(id=user.ward_id, name=name),
     )
 
 
-def patient_response(patient: Patient) -> PatientResponse:
-    return PatientResponse(
-        id=patient.id,
-        mrn=patient.mrn,
-        name=patient.name,
-        date_of_birth=patient.date_of_birth.isoformat() if patient.date_of_birth else None,
-        created_by=patient.created_by,
-        created_at=utc_iso(patient.created_at),
-        updated_at=utc_iso(patient.updated_at),
-    )
+def patient_responses(db: Session, patients: List[Patient]) -> List[PatientResponse]:
+    wards = ward_names(db, [p.ward_id for p in patients])
+    return [
+        PatientResponse(
+            id=patient.id,
+            mrn=patient.mrn,
+            name=patient.name,
+            date_of_birth=patient.date_of_birth.isoformat() if patient.date_of_birth else None,
+            ward_id=patient.ward_id,
+            ward_name=wards.get(patient.ward_id),
+            created_by=patient.created_by,
+            created_at=utc_iso(patient.created_at),
+            updated_at=utc_iso(patient.updated_at),
+        )
+        for patient in patients
+    ]
+
+
+def patient_response(db: Session, patient: Patient) -> PatientResponse:
+    return patient_responses(db, [patient])[0]
 
 
 def _emails(db: Session, user_ids: set) -> dict:
@@ -173,6 +187,7 @@ def handoff_entries(db: Session, handoffs: List[Handoff]) -> List[HandoffEntry]:
             assigned_to=h.assigned_to,
             assigned_to_email=emails.get(h.assigned_to),
             assigned_to_name=called.get(h.assigned_to),
+            session_id=h.session_id,
             status=h.status.value,
             priority=h.priority.value,
             is_ready=h.is_ready,

@@ -12,7 +12,10 @@ from app.api.v1.serializers import handoff_entries, handoff_response, patient_na
 from app import policy
 from app.db.database import get_db
 from app.db.unit_of_work import unit_of_work
-from app.dependencies import get_current_user, require_role, CurrentUser
+from app.db.versioning import lock_row
+from app.dependencies import (
+    CurrentUser, caller_now, get_current_user, require_creator, require_role,
+)
 from app.schemas.finding import ReadinessResponse
 from app.schemas.common import MAX_OFFSET
 from app.schemas.handoff import (
@@ -64,9 +67,9 @@ router = APIRouter(prefix="/handoffs", tags=["handoffs"])
 def create_handoff(
     request: HandoffCreate,
     db: Session = Depends(get_db),
-    current_user: CurrentUser = Depends(require_role("doctor", "admin")),
+    current_user: CurrentUser = Depends(require_creator),
 ):
-    """Create a new handoff (doctor/admin only)."""
+    """Create a new handoff (a nurse or intern: for a patient of their ward)."""
     
     service = HandoffService(db)
     
@@ -74,7 +77,10 @@ def create_handoff(
         patient = service.patient_repo.get(request.patient_id)
         if not patient:
             raise ResourceNotFound("Patient", request.patient_id)
-        policy.require_patient_access(db, current_user, patient)
+        policy.require_may_hand_over(db, current_user, patient.id)
+        # Again under the lock, before the new handoff itself gives sight of the patient.
+        lock_row(db, Patient, patient.id)
+        policy.require_may_hand_over(db, caller_now(db, current_user), patient.id)
         policy.require_patient_not_locked(db, current_user.user_id, patient.id)
 
         handoff = service.create_handoff(

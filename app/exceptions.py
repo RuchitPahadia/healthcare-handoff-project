@@ -167,6 +167,17 @@ class MRNAlreadyExists(BaseAPIException):
         )
 
 
+class WardAlreadyExists(BaseAPIException):
+    """409 Conflict: a ward has this name already, in any case."""
+
+    def __init__(self, name: str):
+        super().__init__(
+            error_code="WARD_ALREADY_EXISTS",
+            detail=f"A ward named {name} already exists",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
 class VersionConflict(BaseAPIException):
     """409 Conflict: the record changed since the caller read it."""
 

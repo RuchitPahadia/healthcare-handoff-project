@@ -17,6 +17,7 @@ from app.models.handoff_item import HandoffItem, ItemStatusEnum, ItemTypeEnum
 from app.models.handoff_question import HandoffQuestion
 from app.models.patient import Patient
 from app.models.user import RoleEnum, User
+from app.models.ward import Ward
 from app.services.check_service import CheckService
 from app.utils import create_access_token, hash_password
 from tests import helpers
@@ -31,6 +32,9 @@ ACTORS = (
     "item_assignee",
     "admin",
     "inactive_user",
+    "nurse_of_ward_a",
+    "nurse_of_ward_b",
+    "nurse_without_a_ward",
 )
 
 ROLES = {
@@ -44,7 +48,12 @@ ROLES = {
     "inactive_user": RoleEnum.ADMIN,
     # a second possible receiver, so "create" never names the caller
     "colleague": RoleEnum.DOCTOR,
+    "nurse_of_ward_a": RoleEnum.NURSE,
+    "nurse_of_ward_b": RoleEnum.NURSE,
+    "nurse_without_a_ward": RoleEnum.NURSE,
 }
+# the patient is in ward A; nobody else has a ward
+WARDS = {"nurse_of_ward_a": "ward-a", "nurse_of_ward_b": "ward-b"}
 
 
 def _offer(receiver_id: str, state: str) -> dict:
@@ -57,6 +66,8 @@ class Scene:
     def __init__(self, db, status: HandoffStatusEnum, task: str = "NONE"):
         hashed = hash_password(helpers.PASSWORD)
         self.ids = {}
+        db.add_all([Ward(id="ward-a", name="Ward A"), Ward(id="ward-b", name="Ward B")])
+        db.flush()
         for name, role in ROLES.items():
             user_id = str(uuid.uuid4())
             db.add(
@@ -66,6 +77,7 @@ class Scene:
                     hashed_password=hashed,
                     role=role,
                     is_active=True,
+                    ward_id=WARDS.get(name),
                 )
             )
             self.ids[name] = user_id
@@ -78,6 +90,7 @@ class Scene:
                 name="Synthetic Patient",
                 date_of_birth=date(1980, 1, 1),
                 created_by=self.ids["sender"],
+                ward_id="ward-a",
             )
         )
         db.flush()
@@ -161,6 +174,9 @@ MATRIX = {
     ("PATCH", "/users/{user_id}"):       (row(401, 403, 403, 403, 403, 403, 200, 401), DRAFT),
     ("POST", "/patients"):               (row(401, 403, 201, 201, 201, 403, 201, 401), DRAFT),
     ("GET", "/patients"):                (signed_in(200), DRAFT),
+    ("PATCH", "/patients/{patient_id}"): (row(401, 403, 403, 403, 403, 403, 200, 401), DRAFT),
+    ("GET", "/wards"):                   (row(401, 403, 403, 403, 403, 403, 200, 401), DRAFT),
+    ("POST", "/wards"):                  (row(401, 403, 403, 403, 403, 403, 201, 401), DRAFT),
     ("GET", "/patients/{patient_id}"):   (row(401, 403, 403, 200, 200, 200, 200, 401), DRAFT),
     ("POST", "/handoffs"):               (row(401, 403, 403, 201, 201, 403, 201, 401), DRAFT),
     ("GET", "/handoffs"):                (signed_in(200), DRAFT),
@@ -196,6 +212,16 @@ MATRIX = {
     ("POST", C + "/reopen"):             (row(401, 404, 404, 404, 200, 404, 404, 401), PENDING),
 }
 
+#                                        ward A  ward B  none
+WARD_CALLERS = {
+    ("POST", "/patients"):               (201, 201, 403),
+    ("GET", "/patients/{patient_id}"):   (200, 403, 403),
+    ("POST", "/handoffs"):               (201, 403, 403),
+}
+# everywhere else a ward changes nothing: these nurses are as unrelated as the intern
+for call, (expected, _) in MATRIX.items():
+    expected.update(zip(ACTORS[-3:], WARD_CALLERS.get(call, (expected["unrelated_intern"],) * 3)))
+
 TASK_STATE = {I + "/decision": "PROPOSED", I + "/reply": "QUERIED",
               H + "/complete": "DONE"}
 
@@ -218,7 +244,9 @@ def body(method: str, path: str, scene: Scene):
         ("POST", I + "/decision"): {"decision": "ACCEPT"},
         ("POST", I + "/reply"): {"note": "Yes, please take it"},
         ("POST", I + "/reassign"): {"to": scene.ids["colleague"], "reason": "Cover"},
-        ("PATCH", "/users/{user_id}"): {"role": "nurse"},
+        ("PATCH", "/users/{user_id}"): {"role": "nurse", "ward_id": "ward-a"},
+        ("PATCH", "/patients/{patient_id}"): {"ward_id": "ward-b"},
+        ("POST", "/wards"): {"name": "Ward C"},
         ("POST", H + "/questions"): {"text": "Which dose?"},
         ("POST", Q + "/answer"): {"text": "The morning one."},
     }
@@ -254,3 +282,11 @@ def test_every_route_is_in_the_matrix():
     }
 
     assert routes == set(MATRIX)
+
+
+@pytest.mark.parametrize("actor,status", [
+    ("anonymous", 401), ("inactive_user", 401), ("nurse_of_ward_a", 200), ("admin", 200),
+    ("nurse_of_ward_b", 403), ("nurse_without_a_ward", 403), ("sender", 403)])
+def test_the_people_of_ward_a(client, db_session, actor, status):
+    scene = Scene(db_session, DRAFT)
+    assert client.get("/users?ward=ward-a", headers=scene.headers(actor)).status_code == status

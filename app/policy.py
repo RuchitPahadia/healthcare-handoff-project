@@ -4,9 +4,9 @@ The table is in docs/API_CONTRACT.md. The require_* functions raise 403.
 Role-only rules ("doctor, admin") stay on the route as require_role.
 """
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import or_, select, true
+from sqlalchemy import false, or_, select, true
 from sqlalchemy.orm import Session, aliased
 
 from app.exceptions import CheckInProgress, Forbidden, InvalidAssignee, InvalidReceiver, ResourceNotFound, Unauthorized
@@ -18,6 +18,12 @@ from app.models.user import User
 
 if TYPE_CHECKING:
     from app.dependencies import CurrentUser
+
+
+def in_ward(model, ward_id: Optional[str]):
+    """Filter for the people or the patients of a ward. The only place that compares wards:
+    "== None" would become IS NULL, and everybody without a ward would share one."""
+    return false() if ward_id is None else model.ward_id == ward_id
 
 
 def _involves(user_id: str):
@@ -36,12 +42,13 @@ def visible_handoffs(user: "CurrentUser"):
 
 
 def visible_patients(user: "CurrentUser"):
-    """Filter for patients: those the user created or meets in a handoff."""
+    """Filter for patients: those the user created, meets in a handoff or has in their ward."""
     if user.is_admin():
         return true()
     return or_(
         Patient.created_by == user.user_id,
         Patient.id.in_(select(Handoff.patient_id).where(_involves(user.user_id))),
+        in_ward(Patient, user.ward_id),
     )
 
 
@@ -49,6 +56,27 @@ def require_patient_access(db: Session, user: "CurrentUser", patient: Patient) -
     """The same rule as the patient list, for one patient."""
     found = db.query(Patient.id).filter(Patient.id == patient.id, visible_patients(user)).first()
     if found is None:
+        raise Forbidden("Not authorized for this patient")
+
+
+def require_ward(user: "CurrentUser") -> None:
+    if user.ward_id is None:
+        raise Forbidden("You are not in a ward. An admin can put you in one")
+
+
+def require_creator(user: "CurrentUser") -> None:
+    """Who may add patients and handoffs at all: a nurse or intern only once an admin has
+    put them in a ward, so that signing up gives no such power."""
+    if not user.has_role("doctor", "admin"):
+        require_ward(user)
+
+
+def require_may_hand_over(db: Session, user: "CurrentUser", patient_id: str) -> None:
+    """A nurse or intern hands over patients of their own ward, also when they may see others."""
+    require_creator(user)
+    allowed = (visible_patients(user) if user.has_role("doctor", "admin")
+               else in_ward(Patient, user.ward_id))
+    if db.query(Patient.id).filter(Patient.id == patient_id, allowed).first() is None:
         raise Forbidden("Not authorized for this patient")
 
 

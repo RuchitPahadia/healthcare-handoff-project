@@ -6,16 +6,19 @@ import uuid
 
 from app import policy
 from app.api.v1.search import MAX_SEARCH, patient_matches
-from app.api.v1.serializers import patient_response
+from app.api.v1.serializers import patient_response, patient_responses
 from app.db.database import get_db
 from app.db.unit_of_work import on_duplicate, unit_of_work
-from app.dependencies import get_current_user, require_role, CurrentUser
+from app.dependencies import (
+    CurrentUser, caller_now, get_current_user, require_creator, require_role,
+)
 from app.schemas.common import MAX_OFFSET
-from app.schemas.patient import PatientCreate, PatientList, PatientResponse
+from app.schemas.patient import PatientCreate, PatientList, PatientPatch, PatientResponse
 from app.models.patient import Patient
 from app.repositories.patient_repo import PatientRepository
 from app.exceptions import ResourceNotFound, MRNAlreadyExists
 from app.services.audit_service import AuditService
+from app.services.ward_service import require_ward_exists
 
 router = APIRouter(prefix="/patients", tags=["patients"])
 
@@ -24,9 +27,9 @@ router = APIRouter(prefix="/patients", tags=["patients"])
 def create_patient(
     request: PatientCreate,
     db: Session = Depends(get_db),
-    current_user: CurrentUser = Depends(require_role("doctor", "admin")),
+    current_user: CurrentUser = Depends(require_creator),
 ):
-    """Create a new patient (doctor/admin only)."""
+    """Create a new patient, in the ward of whoever creates it."""
     
     repo = PatientRepository(db)
     audit = AuditService(db)
@@ -42,11 +45,17 @@ def create_patient(
             name=request.name,
             date_of_birth=request.date_of_birth,
             created_by=current_user.user_id,
+            ward_id=current_user.ward_id,
         )
     
         with on_duplicate("mrn", MRNAlreadyExists(request.mrn)):
             patient = repo.create(patient)
-    
+        # Our write holds the lock now, and an admin may have moved the creator before it.
+        creator = caller_now(db, current_user)
+        policy.require_creator(creator)
+        patient.ward_id = creator.ward_id
+        db.flush()
+
         audit.log_action(
             user_id=current_user.user_id,
             entity_type="PATIENT",
@@ -55,7 +64,7 @@ def create_patient(
             new_values=patient.to_dict(),
             reason=f"User {current_user.email} created patient",
         )
-        response = patient_response(patient)
+        response = patient_response(db, patient)
 
     return response
 
@@ -80,7 +89,7 @@ def list_patients(
         total=query.count(),
         limit=limit,
         offset=offset,
-        items=[patient_response(patient) for patient in page.all()],
+        items=patient_responses(db, page.all()),
     )
 
 
@@ -99,4 +108,35 @@ def get_patient(
         raise ResourceNotFound("Patient", patient_id)
     policy.require_patient_access(db, current_user, patient)
     
-    return patient_response(patient)
+    return patient_response(db, patient)
+
+
+@router.patch("/{patient_id}", response_model=PatientResponse)
+def move_patient(
+    patient_id: str,
+    request: PatientPatch,
+    db: Session = Depends(get_db),
+    current_user: CurrentUser = Depends(require_role("admin")),
+):
+    """Put a patient in a ward, or in none (admin only)."""
+    with unit_of_work(db):
+        patient = PatientRepository(db).get(patient_id)
+        if not patient:
+            raise ResourceNotFound("Patient", patient_id)
+        if request.ward_id is not None:
+            require_ward_exists(db, request.ward_id)
+        old = patient.ward_id
+        if old != request.ward_id:
+            patient.ward_id = request.ward_id
+            AuditService(db).log_action(
+                user_id=current_user.user_id,
+                entity_type="PATIENT",
+                entity_id=patient.id,
+                action="UPDATE",
+                old_values={"ward_id": old},
+                new_values={"ward_id": request.ward_id},
+                reason="Patient moved by an admin",
+            )
+        response = patient_response(db, patient)
+
+    return response

@@ -28,7 +28,8 @@ Pending tests are not facts. They are LAB_TEST items, because they need an owner
 Migrating old rows: decided by `accepted_at IS NOT NULL`, not by status. If set: `owner_id = assigned_to`, state ACCEPTED, `responsible_id = handoffs.assigned_to`. Otherwise `owner_id = created_by`, `proposed_to = handoffs.assigned_to`, state PROPOSED, `responsible_id = created_by`. The downgrade restores `assigned_to`.
 
 **receiver_checks**: `id, handoff_id, receiver_id, content_version, status (OPEN|PASSED|FAILED|VOID|CONSUMED), budget, first_correct, created_at, finished_at`. At most one OPEN check per handoff.
-**receiver_check_questions**: `id (random), check_id, fact_ref, kind, field, prompt, options (JSON [{id, text}]), correct_option_id, is_follow_up, selected_option_id, is_correct, source_line, asked_at, answered_at`
+**receiver_check_questions**: `id (random), check_id, fact_ref, kind, field, prompt, options (JSON [{id, text}]), correct_option_id, is_follow_up, selected_option_id, is_correct, source_line, asked_at, answered_at`. Since 25 December also `answer_type`, `expected` (what counts as right) and `given` (what was typed); `correct_option_id` is empty for typed questions
+**handoff_questions** (since 25 December): questions to the sender: `id, handoff_id, fact_id, about, text, content_version, asked_by, asked_at, answer, answered_by, answered_at`
 
 New audit actions: SUBMIT, RETURN, RESOLVE, TASK_ACCEPT, TASK_DECLINE, TASK_QUERY, TASK_REPLY, TASK_PROPOSE, TASK_REASSIGN, REASSIGN, CHECK_START, CHECK_PASS, CHECK_FAIL, CHECK_VOID, ACCEPT_OVERRIDE. `AuditService` must raise on an unknown action instead of silently writing UPDATE.
 
@@ -70,30 +71,34 @@ PRN, STAT, NPO, q8h and similar shorthand are never flagged for being shorthand.
 
 Order for the receiver: read, decide each task, check, accept.
 
+**Changed on 25 December 2026** (`EVALUATION.md` amendment 2, `DECISIONS.md` 63 to 76): two or more questions are typed, a check hides every handoff of the patient, and short handoffs get one more question. The text below says how it is now.
+
 1. `POST /handoffs/{id}/checks` starts a check bound to `content_version`, or returns the one already open (so a page refresh is safe). Starting, answering or finishing a check never bumps `content_version`.
-2. **While it is OPEN** that user, admin or not, gets only id, patient name, status and check id for that handoff from **every** endpoint: reads, lists, items, `/me/tasks`, mutation responses and error details. Direct reads answer 423 `CHECK_IN_PROGRESS`. The lock ends at PASSED, FAILED or VOID.
+2. **While it is OPEN** that user, admin or not, gets only id, patient name, status and check id for that handoff, and for every other handoff of the same patient, from **every** endpoint: reads, lists, items, `/me/tasks`, mutation responses and error details. Direct reads answer 423 `CHECK_IN_PROGRESS`. The lock ends at PASSED, FAILED or VOID.
 3. One question at a time. Option order and ids are random; no response says which option is correct before it is answered.
 4. A wrong answer, or "I am not sure", shows the exact source line, then asks a different question about the same fact. **That follow-up is teaching only and never counts towards passing.**
-5. **Passing depends on first answers only, and none may be wrong** (until 24 December one of four could be; `DECISIONS.md` 33). Otherwise FAILED, the handoff opens for reading again, and a new check is needed. Guessing evenly among 4 options therefore passes one check with probability 1/16, 1/64 and 1/256 for 2, 3 and 4 facts.
+5. **Passing depends on first answers only, and none may be wrong** (until 24 December one of four could be; `DECISIONS.md` 33). Otherwise FAILED, the handoff opens for reading again, and a new check is needed. Only a question with options can be guessed evenly, one time in four.
 6. After 3 FAILED checks on the same content, no new check starts (409 `CHECK_ATTEMPTS_USED`). The receiver talks to the sender and returns the handoff, or uses the override.
 7. `POST /checks/{id}/reopen` lets the receiver read again at any time. That check becomes VOID, or FAILED if a first answer in it was already wrong, or if the receiver has already closed 2 checks of this content this way without it counting (changed on 24 December: with VOID, someone could guess, give up at every miss and never use up an attempt; later that day, an attack passed every time without reading by restarting checks for free until the right texts were known). The next check prefers facts and fields not yet asked. The sender sees the number of failed and voided checks.
 An escalation also ends an open check (VOID; it counts as a reopen only if the receiver escalated).
 8. `POST /handoffs/{id}/accept` consumes the PASSED check in the same transaction.
 9. **Override**: `accept {override: true, reason}`, at least 10 characters, from PENDING_REVIEW or ESCALATED, whatever the check says, including while a check is OPEN. Audited with what was skipped, and shown to the sender. An override that ends an open check makes it FAILED (changed on 24 December: it was VOID, and a receiver could override, escalate, resolve and start again without ever using up an attempt). ESCALATED always means the handoff was submitted, because drafts cannot be escalated.
 
-Budget: 2 facts for STABLE, 3 for WATCHER, 4 for UNSTABLE or CRITICAL priority.
+Budget: 2 questions for STABLE, 3 for WATCHER, 4 for UNSTABLE or CRITICAL priority. A handoff with fewer than two medicines or allergies gets one more, about a fact not asked yet or another field of one.
 Askable facts: medications, allergies, contingencies, LAB_TEST items, and always illness severity, allergy status (including "no known allergies") and the follow-up deadline. So a check never has zero questions. Not asked: tasks the receiver added after an earlier accept, and who owns a task the receiver already holds.
 Choosing: the high-risk kinds (allergy, medication, contingency, pending test) before the always-available ones, one of each kind first, with the order of kinds and the choice inside a kind random. A question whose answer an earlier check on this content already put on screen (a prompt, or the source line of a miss) is asked only if the budget cannot be filled otherwise. The random generator is passed in, so tests and experiments repeat.
-Questions: at least 2 per kind, on different fields. 4 options plus "I am not sure". Wrong options come from fixed synthetic pools, matched in style and length where possible, and are the same in every check for the same question (seeded from the server secret), so that restarting does not show which text is constant. An option may never also be true for this handoff (compared after normalising), and a prompt may not give away another question's answer.
+Typed answers: a name (medicine, allergy, test), a dose, a date and time, or a person from the list of all active staff. At least two of the first three are asked whenever two facts allow it, medicines and allergies first. Fixed rules in `app/domain/answers.py` mark them.
+Questions with options: route, frequency, severity, priority, allergy status, planned change, reaction and contingency plan. 4 options plus "I am not sure". Wrong options come from fixed synthetic pools, matched in style and length where possible, and are the same in every check for the same question (seeded from the server secret), so that restarting does not show which text is constant. An option may never also be true for this handoff (compared after normalising), and a prompt may not give away another question's answer.
 Records: first answers are stored apart from follow-ups. `GET /me/missed-facts` gives a sender counts by kind and field over their own handoffs, without naming receivers.
 
 Known limits, for the README:
-- A second tab opened beforehand, a screenshot, a printout or a colleague defeats the hiding.
+- Another browser or device opened beforehand, a screenshot, a printout or a colleague defeats the hiding. Other tabs of the same browser load again when a check opens.
+- The lists show the summary, the deadline and the offered tasks before a check. The best attacker lives on them.
 - Right answers show recall of selected facts, not clinical understanding.
 - **A passed check does not prove that the handoff was opened.** Someone who never opens it can still collect facts from the checks they are allowed on one content (3 failures and 2 free restarts, not counting checks that someone else ended): a miss shows its source line, a prompt can name another question's answer, some answers have a likely default, and the number of questions gives the severity away. A handoff with few facts is the weakest case, because soon nothing is left to ask that was not shown.
 - A sender's own wording can stand out, because the wrong options come from fixed lists. A field like that is asked only when the fact has no other question. A contingency often has none, so this limit is reduced, not removed.
 
-How often this works is measured by `experiments/receiver/unread.py`, with the strongest strategies an independent attacker found; the figures are in `experiments/results/RESULTS.md`. They are the attacks we know, not an upper bound. (On 24 December earlier versions of this section quoted figures from one-off scripts that are not in this repository. They were taken out for that reason.)
+How often this works is measured by `experiments/receiver/typed.py` (before 25 December by `unread.py`), with the strongest strategies known when it was registered; the figures are in `experiments/results/RESULTS.md`. They are the attacks we know, not an upper bound. (On 24 December earlier versions of this section quoted figures from one-off scripts that are not in this repository. They were taken out for that reason.)
 
 ## 5. Web
 Structured editor; gate findings with a reason box per warning; the check, with source line after a miss, reopen, and an override that is always visible; accept, decline or query per task, with the current owner always shown; return to sender; "still yours" list; the missed-facts page.

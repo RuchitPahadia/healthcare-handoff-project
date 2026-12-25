@@ -6,12 +6,14 @@ from itertools import product
 
 import pytest
 
+from app.models.audit_log import AuditLog
 from app.models.handoff import Handoff
 from app.models.handoff_item import HandoffItem, ItemTypeEnum
 from app.models.handoff_question import HandoffQuestion
 from app.models.user import RoleEnum, User
 from tests import helpers
 from tests.integration.common import Ward, ok
+from tests.shift import ShiftWard
 
 STATUSES = ((), ("PENDING_REVIEW",), ("ESCALATED",), ("PENDING_REVIEW", "ESCALATED"),
             ("DRAFT", "COMPLETED"))
@@ -176,3 +178,120 @@ def test_another_handoff_of_the_patient_is_hidden_with_all_it_has(client, db_ses
     assert ward.call("receiver", "GET", f"{other}/questions").status_code == (
         403 if part == "task owner" else 423)
     assert ward.call("receiver", "GET", f"{free}/questions").status_code == 200
+
+
+# ── shift handover ───────────────────────────────────────────────────────────
+
+SECRET = "Only the hidden handoff says this."
+
+
+def shift_with_a_check(client, db, who: str):
+    """A session of three patients. An open check of `who` hides the first of them, whose
+    handoff is a returned draft for the sender and waits for the receiver."""
+    ward = ShiftWard(client, db, patients=5)
+    url = ward.start(ward.patients[:3])
+    hidden, *others = (ward.draft_of(url, p) for p in ward.patients[:3])
+    ward.fill(hidden, "UNSTABLE", days=1, diagnosis_summary=SECRET)
+    ward.submit(hidden)
+    ward.send(others[0], "STABLE")
+    checked = hidden
+    if who == "sender":
+        ward.send_back(hidden)
+        # a colleague hands the same patient to the sender, who opens the check on that one
+        body = helpers.handoff_body(ward.patients[0], ward.ids["sender"])
+        checked = f"/handoffs/{ok(ward.call('colleague', 'POST', '/handoffs', body), 201)['id']}"
+        ok(helpers.submit(client, checked, ward.heads["colleague"]))
+    check = ok(ward.call(who, "POST", f"{checked}/checks"))
+    stub = {"id": hidden.rsplit("/", 1)[1], "patient_name": "Synthetic Patient 00",
+            "status": "DRAFT" if who == "sender" else "PENDING_REVIEW", "locked": True,
+            "check_id": check["id"]}
+    return ward, url, stub, others
+
+
+@pytest.mark.parametrize("who", ["sender", "receiver"])
+def test_a_shift_handover_does_not_change_with_the_hidden_handoff(client, db_session, who):
+    ward, url, stub, others = shift_with_a_check(client, db_session, who)
+    hidden = db_session.get(Handoff, stub["id"])
+
+    def answers():
+        return [ok(ward.call(who, "GET", path)) for path in (
+            url, "/shift-sessions", "/shift-sessions?open=true&limit=1",
+            "/shift-sessions/candidates", "/shift-sessions/candidates?limit=2&offset=1",
+            "/shift-sessions/candidates?q=patient")]
+
+    before = answers()
+
+    page = before[0]
+    assert page["locked"] == [stub]
+    assert {f"/handoffs/{h['id']}" for h in page["items"]} == set(others)
+    # a locked draft does not say that it was returned, so it is not counted as done
+    assert (page["total"], page["done"]) == (3, 0)
+    assert SECRET not in str(before)
+    # whoever holds the patient, the list of candidates does not say it now
+    assert not next(c for c in before[3]["items"] if c["id"] == ward.patients[0])["held"]
+
+    returned = db_session.query(AuditLog).filter(
+        AuditLog.entity_id == hidden.id, AuditLog.action == "RETURN")
+    if who == "sender":
+        assert returned.delete(synchronize_session=False) == 1
+    else:
+        db_session.add(AuditLog(id="r", entity_type="HANDOFF", entity_id=hidden.id, action="RETURN"))
+    db_session.add(AuditLog(id="a", entity_type="HANDOFF", entity_id=hidden.id, action="ACCEPT"))
+    db_session.query(Handoff).filter(Handoff.id == hidden.id).update({
+        "illness_severity": None, "priority": "CRITICAL", "responsible_id": ward.ids[who],
+        "follow_up_deadline": datetime.utcnow() + timedelta(days=400),
+        "diagnosis_summary": "Something else entirely.", "accepted_at": datetime.utcnow(),
+    }, synchronize_session=False)
+    db_session.commit()
+
+    assert answers() == before
+
+
+def test_every_change_of_a_shift_handover_hides_it_too(client, db_session):
+    ward, url, stub, others = shift_with_a_check(client, db_session, "sender")
+    call = lambda path, body: ward.call("sender", "POST", f"/shift-sessions{path}", body)
+    inside = url.removeprefix("/shift-sessions")
+    receiver = {"receiver_id": ward.ids["receiver"]}
+
+    pages = [ok(call(f"{inside}/patients", {"patient_ids": ward.patients[3:4]})),
+             ok(call(f"{inside}/take-out", {"handoff_id": others[1].rsplit("/", 1)[1]})),
+             ok(call("", {**receiver, "patient_ids": ward.patients[4:]}), 201)]
+    assert [p["locked"] for p in pages] == [[stub], [stub], []]
+    assert SECRET not in str(pages)
+
+    for path, body in (
+            (f"{inside}/take-out", {"handoff_id": stub["id"]}), (f"{inside}/end", {}),
+            (f"{inside}/patients", {"patient_ids": ward.patients[:1]}),
+            ("", {**receiver, "patient_ids": [ward.patients[0]]})):
+        response = call(path, body)
+        assert (response.status_code, response.json()["details"]) == (
+            423, {"check_id": stub["check_id"]}), response.text
+
+    # the other one reads on, and an answer to the check gives the page back
+    assert ward.page(url, "receiver")["locked"] == []
+    assert ward.page(url, "receiver")["done"] == 1
+    ok(ward.call("sender", "POST", f"/checks/{stub['check_id']}/reopen"))
+    page = ward.page(url)
+    assert (page["locked"], page["done"]) == ([], 1)
+    assert SECRET in str(page)
+
+
+def test_the_receiver_cannot_end_what_a_check_hides(client, db_session):
+    ward, url, stub, others = shift_with_a_check(client, db_session, "receiver")
+
+    response = ward.end(url, "receiver")
+
+    assert (response.status_code, response.json()["details"]) == (423, {"check_id": stub["check_id"]})
+    # the sender is told who is left, as always
+    left = ward.end(url).json()
+    assert left["error"] == "SESSION_NOT_FINISHED" and stub["id"] in left["details"]["handoff_ids"]
+
+
+def test_several_locked_handoffs_of_a_shift_are_ordered_by_id(client, db_session):
+    ward, url, stub, others = shift_with_a_check(client, db_session, "receiver")
+    ok(ward.call("receiver", "POST", f"{others[0]}/checks"))
+
+    page = ward.page(url, "receiver")
+
+    assert [e["id"] for e in page["locked"]] == sorted([stub["id"], others[0].rsplit("/", 1)[1]])
+    assert [f"/handoffs/{h['id']}" for h in page["items"]] == others[1:]

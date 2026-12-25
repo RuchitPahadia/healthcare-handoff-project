@@ -1,6 +1,6 @@
 # Results
 
-Written by `python -m experiments.run_all`. Commit 76b4ca71f7240ec48bcbd4a806a2ca7c5d92e7ee, master seed 20261224, 2026-12-25 01:31:18 UTC, Python 3.11.14. Each section states the commit, seed and date of its own run.
+Written by `python -m experiments.run_all`. Commit 206925618454ef1837155a0edca4bca1a5d94379, master seed 20261224, 2026-12-25 02:54:05 UTC, Python 3.11.14. Each section states the commit, seed and date of its own run.
 
 Synthetic data and simulated receivers: they show how the mechanism behaves, not that clinicians understand more or that patients are safer. Clarifications of the protocol are in `experiments/DEVIATIONS.md`.
 
@@ -1467,7 +1467,7 @@ The price for an honest receiver who read the handoff and misses each of 4 facts
 
 Commit 34daeac6d48b7fd56d1a867b30acfc39afe22642, seed 20261224, 2026-12-24 23:24:43 UTC, Python 3.11.14.
 
-**Measured at commit 34daeac, before later changes to app/domain/receiver_check.py.**
+**Measured at commit 34daeac, before later changes to app/domain/answers.py, app/domain/receiver_check.py.**
 
 Registered in docs/EVALUATION.md, Amendment 2. Simulated, not a finding about people. Before: commit 37ec195. Shares with 95% Wilson intervals. **These are the attacks we know, not an upper bound.**
 
@@ -1552,6 +1552,8 @@ Misses each asked fact with a chance of 10%. A missed choice is guessed. The las
 
 Commit 112a99c25b0f5684c05bef5a877bc5332133cbf2, seed 20261224, 2026-12-25 00:54:52 UTC, Python 3.11.14.
 
+**Measured at commit 112a99c, before later changes to app/domain/answers.py, app/domain/receiver_check.py.**
+
 Registered in docs/EVALUATION.md, Amendment 2. Simulated, not a finding about people. Before: commit 37ec195. Shares with 95% Wilson intervals. **These are the attacks we know, not an upper bound.**
 
 - 1. Random: a random option, or a random value the learning cases have for the field
@@ -1631,9 +1633,162 @@ Misses each asked fact with a chance of 10%. A missed choice is guessed. The las
 | one fact | UNSTABLE | after | 4.91 | 59% | 0.393 [0.372, 0.415] (786/2000) | 0.356 [0.336, 0.378] (713/2000) | 0.366 [0.346, 0.388] (733/2000) | 0.380 [0.359, 0.401] (760/2000) | 0.405 [0.384, 0.427] (810/2000) |
 
 
-## Amendment 2: marking of typed answers
+## Amendment 3: the same after the corrections, the check as it is now
+
+Commit 2a6545a02f8d30bcf975d93b082828a6794f979c, seed 20261224, 2026-12-25 02:38:31 UTC, Python 3.11.14.
+
+Registered in docs/EVALUATION.md, Amendment 2. Simulated, not a finding about people. Before: commit 37ec195. Shares with 95% Wilson intervals. **These are the attacks we know, not an upper bound.**
+
+- 1. Random: a random option, or a random value the learning cases have for the field
+- 2. Commonest: the commonest value for the field, the planned change and what is named
+- 3. Best so far: also prompts, confirmed answers, defaults and the lines shown after a miss
+- 4. Restart: attacker 3 with the 2 free restarts
+- 6. List reader: attacker 4 that has read what the lists show before the handoff is opened
+
+### Single check
+
+| handoffs | patient | version | random | commonest | best | restart | lists | best | target |
+|---|---|---|---|---|---|---|---|---|---|
+| realistic | STABLE | before | 0.061 [0.052, 0.073] (123/2000) | 0.796 [0.778, 0.814] (1593/2000) | 0.773 [0.755, 0.791] (1547/2000) | 0.773 [0.755, 0.791] (1547/2000) | 0.976 [0.968, 0.981] (1951/2000) | lists 97.5% | - |
+| realistic | STABLE | after | 0.002 [0.001, 0.004] (3/2000) | 0.035 [0.027, 0.043] (69/2000) | 0.122 [0.108, 0.137] (244/2000) | 0.122 [0.108, 0.137] (244/2000) | 0.573 [0.551, 0.595] (1146/2000) | lists 57.3% | missed |
+| realistic | WATCHER | before | 0.019 [0.014, 0.027] (39/2000) | 0.708 [0.688, 0.728] (1416/2000) | 0.696 [0.675, 0.716] (1392/2000) | 0.696 [0.675, 0.716] (1392/2000) | 0.962 [0.953, 0.970] (1924/2000) | lists 96.2% | - |
+| realistic | WATCHER | after | 0.001 [0.000, 0.003] (1/2000) | 0.023 [0.017, 0.031] (46/2000) | 0.074 [0.063, 0.086] (148/2000) | 0.074 [0.063, 0.086] (148/2000) | 0.535 [0.513, 0.557] (1070/2000) | lists 53.5% | missed |
+| realistic | UNSTABLE | before | 0.004 [0.002, 0.008] (8/2000) | 0.642 [0.621, 0.663] (1285/2000) | 0.637 [0.616, 0.658] (1274/2000) | 0.637 [0.616, 0.658] (1274/2000) | 0.941 [0.929, 0.950] (1881/2000) | lists 94.0% | - |
+| realistic | UNSTABLE | after | 0.000 [0.000, 0.002] (0/2000) | 0.013 [0.009, 0.020] (27/2000) | 0.043 [0.035, 0.052] (85/2000) | 0.043 [0.035, 0.052] (85/2000) | 0.494 [0.472, 0.516] (988/2000) | lists 49.4% | missed |
+| one fact | STABLE | before | 0.060 [0.051, 0.072] (121/2000) | 0.331 [0.311, 0.352] (662/2000) | 0.353 [0.332, 0.374] (706/2000) | 0.353 [0.332, 0.374] (706/2000) | 0.989 [0.983, 0.992] (1977/2000) | lists 98.9% | - |
+| one fact | STABLE | after | 0.000 [0.000, 0.002] (0/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.483 [0.462, 0.505] (967/2000) | lists 48.4% | missed |
+| one fact | WATCHER | before | 0.018 [0.013, 0.024] (35/2000) | 0.692 [0.671, 0.712] (1384/2000) | 0.707 [0.687, 0.727] (1414/2000) | 0.707 [0.687, 0.727] (1414/2000) | 0.987 [0.980, 0.991] (1973/2000) | lists 98.7% | - |
+| one fact | WATCHER | after | 0.000 [0.000, 0.002] (0/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.483 [0.462, 0.505] (967/2000) | lists 48.4% | missed |
+| one fact | UNSTABLE | before | 0.007 [0.004, 0.012] (14/2000) | 0.676 [0.655, 0.696] (1352/2000) | 0.690 [0.669, 0.709] (1379/2000) | 0.690 [0.669, 0.709] (1379/2000) | 0.991 [0.985, 0.994] (1981/2000) | lists 99.1% | - |
+| one fact | UNSTABLE | after | 0.000 [0.000, 0.002] (0/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.483 [0.462, 0.505] (967/2000) | lists 48.4% | missed |
+
+### Before the first failure
+
+| handoffs | patient | version | random | commonest | best | restart | lists | best | target |
+|---|---|---|---|---|---|---|---|---|---|
+| realistic | STABLE | before | 0.061 [0.052, 0.073] (123/2000) | 0.796 [0.778, 0.814] (1593/2000) | 0.773 [0.755, 0.791] (1547/2000) | 0.836 [0.819, 0.852] (1672/2000) | 0.981 [0.974, 0.986] (1962/2000) | lists 98.1% | - |
+| realistic | STABLE | after | 0.002 [0.001, 0.004] (3/2000) | 0.035 [0.027, 0.043] (69/2000) | 0.122 [0.108, 0.137] (244/2000) | 0.286 [0.267, 0.307] (573/2000) | 0.665 [0.644, 0.685] (1330/2000) | lists 66.5% | - |
+| realistic | WATCHER | before | 0.019 [0.014, 0.027] (39/2000) | 0.708 [0.688, 0.728] (1416/2000) | 0.696 [0.675, 0.716] (1392/2000) | 0.799 [0.781, 0.816] (1599/2000) | 0.969 [0.960, 0.976] (1938/2000) | lists 96.9% | - |
+| realistic | WATCHER | after | 0.001 [0.000, 0.003] (1/2000) | 0.023 [0.017, 0.031] (46/2000) | 0.074 [0.063, 0.086] (148/2000) | 0.190 [0.173, 0.207] (379/2000) | 0.642 [0.621, 0.663] (1285/2000) | lists 64.2% | - |
+| realistic | UNSTABLE | before | 0.004 [0.002, 0.008] (8/2000) | 0.642 [0.621, 0.663] (1285/2000) | 0.637 [0.616, 0.658] (1274/2000) | 0.741 [0.721, 0.760] (1482/2000) | 0.949 [0.938, 0.958] (1898/2000) | lists 94.9% | - |
+| realistic | UNSTABLE | after | 0.000 [0.000, 0.002] (0/2000) | 0.013 [0.009, 0.020] (27/2000) | 0.043 [0.035, 0.052] (85/2000) | 0.117 [0.103, 0.131] (233/2000) | 0.639 [0.618, 0.660] (1278/2000) | lists 63.9% | - |
+| one fact | STABLE | before | 0.060 [0.051, 0.072] (121/2000) | 0.331 [0.311, 0.352] (662/2000) | 0.353 [0.332, 0.374] (706/2000) | 0.364 [0.343, 0.385] (728/2000) | 1.000 [0.998, 1.000] (2000/2000) | lists 100.0% | - |
+| one fact | STABLE | after | 0.000 [0.000, 0.002] (0/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.064 [0.054, 0.075] (127/2000) | 0.953 [0.943, 0.961] (1906/2000) | lists 95.3% | - |
+| one fact | WATCHER | before | 0.018 [0.013, 0.024] (35/2000) | 0.692 [0.671, 0.712] (1384/2000) | 0.707 [0.687, 0.727] (1414/2000) | 0.720 [0.699, 0.739] (1439/2000) | 1.000 [0.998, 1.000] (2000/2000) | lists 100.0% | - |
+| one fact | WATCHER | after | 0.000 [0.000, 0.002] (0/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.064 [0.054, 0.075] (127/2000) | 0.953 [0.943, 0.961] (1906/2000) | lists 95.3% | - |
+| one fact | UNSTABLE | before | 0.007 [0.004, 0.012] (14/2000) | 0.676 [0.655, 0.696] (1352/2000) | 0.690 [0.669, 0.709] (1379/2000) | 0.709 [0.688, 0.728] (1417/2000) | 1.000 [0.998, 1.000] (2000/2000) | lists 100.0% | - |
+| one fact | UNSTABLE | after | 0.000 [0.000, 0.002] (0/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.006 [0.004, 0.011] (13/2000) | 0.064 [0.054, 0.075] (127/2000) | 0.953 [0.943, 0.961] (1906/2000) | lists 95.3% | - |
+
+### All attempts
+
+| handoffs | patient | version | random | commonest | best | restart | lists | best | target |
+|---|---|---|---|---|---|---|---|---|---|
+| realistic | STABLE | before | 0.194 [0.162, 0.231] (97/500) | 0.996 [0.986, 0.999] (498/500) | 0.990 [0.977, 0.996] (495/500) | 0.996 [0.986, 0.999] (498/500) | 1.000 [0.992, 1.000] (500/500) | lists 100.0% | - |
+| realistic | STABLE | after | 0.006 [0.002, 0.017] (3/500) | 0.566 [0.522, 0.609] (283/500) | 0.764 [0.725, 0.799] (382/500) | 0.794 [0.756, 0.827] (397/500) | 1.000 [0.992, 1.000] (500/500) | lists 100.0% | - |
+| realistic | WATCHER | before | 0.034 [0.021, 0.054] (17/500) | 0.996 [0.986, 0.999] (498/500) | 0.980 [0.964, 0.989] (490/500) | 0.990 [0.977, 0.996] (495/500) | 1.000 [0.992, 1.000] (500/500) | lists 100.0% | - |
+| realistic | WATCHER | after | 0.002 [0.000, 0.011] (1/500) | 0.534 [0.490, 0.577] (267/500) | 0.794 [0.756, 0.827] (397/500) | 0.826 [0.790, 0.857] (413/500) | 0.996 [0.986, 0.999] (498/500) | lists 99.6% | - |
+| realistic | UNSTABLE | before | 0.012 [0.006, 0.026] (6/500) | 0.976 [0.959, 0.986] (488/500) | 0.968 [0.949, 0.980] (484/500) | 0.974 [0.956, 0.985] (487/500) | 1.000 [0.992, 1.000] (500/500) | lists 100.0% | - |
+| realistic | UNSTABLE | after | 0.000 [0.000, 0.008] (0/500) | 0.478 [0.435, 0.522] (239/500) | 0.778 [0.740, 0.812] (389/500) | 0.766 [0.727, 0.801] (383/500) | 0.990 [0.977, 0.996] (495/500) | lists 99.0% | - |
+| one fact | STABLE | before | 0.148 [0.120, 0.182] (74/500) | 0.990 [0.977, 0.996] (495/500) | 0.988 [0.974, 0.994] (494/500) | 0.976 [0.959, 0.986] (488/500) | 1.000 [0.992, 1.000] (500/500) | lists 100.0% | - |
+| one fact | STABLE | after | 0.002 [0.000, 0.011] (1/500) | 0.004 [0.001, 0.014] (2/500) | 1.000 [0.992, 1.000] (500/500) | 1.000 [0.992, 1.000] (500/500) | 1.000 [0.992, 1.000] (500/500) | best 100.0% | - |
+| one fact | WATCHER | before | 0.038 [0.024, 0.059] (19/500) | 0.994 [0.983, 0.998] (497/500) | 1.000 [0.992, 1.000] (500/500) | 1.000 [0.992, 1.000] (500/500) | 1.000 [0.992, 1.000] (500/500) | best 100.0% | - |
+| one fact | WATCHER | after | 0.002 [0.000, 0.011] (1/500) | 0.004 [0.001, 0.014] (2/500) | 1.000 [0.992, 1.000] (500/500) | 1.000 [0.992, 1.000] (500/500) | 1.000 [0.992, 1.000] (500/500) | best 100.0% | - |
+| one fact | UNSTABLE | before | 0.010 [0.004, 0.023] (5/500) | 0.760 [0.721, 0.795] (380/500) | 1.000 [0.992, 1.000] (500/500) | 1.000 [0.992, 1.000] (500/500) | 1.000 [0.992, 1.000] (500/500) | best 100.0% | - |
+| one fact | UNSTABLE | after | 0.000 [0.000, 0.008] (0/500) | 0.004 [0.001, 0.014] (2/500) | 1.000 [0.992, 1.000] (500/500) | 1.000 [0.992, 1.000] (500/500) | 1.000 [0.992, 1.000] (500/500) | best 100.0% | - |
+
+### The price: how often a careful reader fails the first check
+
+Misses each asked fact with a chance of 10%. A missed choice is guessed. The last columns give the chance that a name which was not missed is misspelled; 10% is the main figure.
+
+| handoffs | patient | version | questions | typed | no lucky guess | misspelled 0% | misspelled 5% | misspelled 10% | misspelled 20% |
+|---|---|---|---|---|---|---|---|---|---|
+| realistic | STABLE | before | 2.00 | 0% | 0.188 [0.171, 0.205] (375/2000) | 0.141 [0.126, 0.157] (282/2000) | 0.141 [0.126, 0.157] (282/2000) | 0.141 [0.126, 0.157] (282/2000) | 0.141 [0.126, 0.157] (282/2000) |
+| realistic | STABLE | after | 2.06 | 100% | 0.192 [0.175, 0.210] (384/2000) | 0.192 [0.175, 0.210] (384/2000) | 0.232 [0.214, 0.251] (464/2000) | 0.266 [0.247, 0.285] (531/2000) | 0.324 [0.303, 0.344] (647/2000) |
+| realistic | WATCHER | before | 3.00 | 0% | 0.264 [0.245, 0.283] (527/2000) | 0.205 [0.188, 0.223] (410/2000) | 0.205 [0.188, 0.223] (410/2000) | 0.205 [0.188, 0.223] (410/2000) | 0.205 [0.188, 0.223] (410/2000) |
+| realistic | WATCHER | after | 3.06 | 82% | 0.269 [0.250, 0.288] (537/2000) | 0.261 [0.242, 0.280] (521/2000) | 0.294 [0.275, 0.315] (589/2000) | 0.331 [0.311, 0.352] (662/2000) | 0.391 [0.369, 0.412] (781/2000) |
+| realistic | UNSTABLE | before | 4.00 | 0% | 0.328 [0.307, 0.348] (655/2000) | 0.255 [0.236, 0.274] (509/2000) | 0.255 [0.236, 0.274] (509/2000) | 0.255 [0.236, 0.274] (509/2000) | 0.255 [0.236, 0.274] (509/2000) |
+| realistic | UNSTABLE | after | 4.06 | 74% | 0.333 [0.313, 0.354] (666/2000) | 0.318 [0.297, 0.338] (635/2000) | 0.353 [0.332, 0.374] (706/2000) | 0.381 [0.359, 0.402] (761/2000) | 0.438 [0.416, 0.460] (876/2000) |
+| one fact | STABLE | before | 2.00 | 0% | 0.172 [0.157, 0.190] (345/2000) | 0.131 [0.117, 0.146] (262/2000) | 0.131 [0.117, 0.146] (262/2000) | 0.131 [0.117, 0.146] (262/2000) | 0.131 [0.117, 0.146] (262/2000) |
+| one fact | STABLE | after | 2.91 | 100% | 0.252 [0.233, 0.271] (503/2000) | 0.252 [0.233, 0.271] (503/2000) | 0.264 [0.245, 0.283] (527/2000) | 0.280 [0.260, 0.300] (559/2000) | 0.308 [0.289, 0.329] (617/2000) |
+| one fact | WATCHER | before | 3.00 | 0% | 0.258 [0.239, 0.278] (516/2000) | 0.199 [0.182, 0.217] (398/2000) | 0.199 [0.182, 0.217] (398/2000) | 0.199 [0.182, 0.217] (398/2000) | 0.199 [0.182, 0.217] (398/2000) |
+| one fact | WATCHER | after | 3.91 | 74% | 0.320 [0.300, 0.341] (640/2000) | 0.296 [0.276, 0.316] (592/2000) | 0.306 [0.286, 0.327] (612/2000) | 0.322 [0.302, 0.343] (644/2000) | 0.351 [0.330, 0.372] (702/2000) |
+| one fact | UNSTABLE | before | 4.00 | 0% | 0.335 [0.315, 0.356] (670/2000) | 0.262 [0.243, 0.281] (523/2000) | 0.262 [0.243, 0.281] (523/2000) | 0.262 [0.243, 0.281] (523/2000) | 0.262 [0.243, 0.281] (523/2000) |
+| one fact | UNSTABLE | after | 4.91 | 59% | 0.393 [0.372, 0.415] (786/2000) | 0.356 [0.336, 0.378] (713/2000) | 0.366 [0.346, 0.388] (733/2000) | 0.380 [0.359, 0.401] (760/2000) | 0.405 [0.384, 0.427] (810/2000) |
+
+
+## Amendment 2: marking of typed answers, before the first correction
+
+Commit 308d557cecd77d8fc725bedafc22582f80e18895 with uncommitted changes, seed 20261224, 2026-12-24 20:12:27 UTC, Python 3.11.14.
+
+**Measured at commit 308d557, before later changes to app/domain/answers.py, app/domain/known_names.py.**
+
+322 hand-written cases, no people involved. Each was labelled by what a clinician would call the answer. They are not a sample of what people type, so the shares describe these cases only. Shares are over the askable cases, with their 95% Wilson interval.
+
+| group | right answers refused | wrong answers accepted | not askable |
+|---|---|---|---|
+| misspelling_one | 0.082 [0.032, 0.192] (4/49) | - (0/0) | 0 |
+| misspelling_two | 0.970 [0.847, 0.995] (32/33) | - (0/0) | 0 |
+| other_spelling | 0.000 [0.000, 0.278] (0/10) | - (0/0) | 0 |
+| other_name | 0.091 [0.025, 0.278] (2/22) | - (0/0) | 0 |
+| form_or_strength | 0.000 [0.000, 0.354] (0/7) | - (0/0) | 0 |
+| punctuation | 0.000 [0.000, 0.194] (0/16) | - (0/0) | 0 |
+| short_form | 0.000 [0.000, 0.194] (0/16) | - (0/0) | 0 |
+| unit_variant | 0.000 [0.000, 0.228] (0/13) | - (0/0) | 2 |
+| number_format | 0.000 [0.000, 0.176] (0/18) | - (0/0) | 0 |
+| similar_name | - (0/0) | 0.000 [0.000, 0.069] (0/52) | 0 |
+| other_member_of_class | - (0/0) | 0.000 [0.000, 0.228] (0/13) | 0 |
+| class_for_drug | - (0/0) | 0.000 [0.000, 0.324] (0/8) | 0 |
+| part_of_name | - (0/0) | 0.000 [0.000, 0.242] (0/12) | 0 |
+| other_test | - (0/0) | 0.000 [0.000, 0.176] (0/18) | 0 |
+| factor_ten | - (0/0) | 0.000 [0.000, 0.259] (0/11) | 0 |
+| wrong_unit | - (0/0) | 0.000 [0.000, 0.278] (0/10) | 0 |
+| wrong_amount | - (0/0) | 0.000 [0.000, 0.242] (0/12) | 0 |
+| all | 0.207 [0.154, 0.271] (38/184) | 0.000 [0.000, 0.027] (0/136) | 2 |
+
+- Right answers refused: m023, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m039, m041, m042, m043, m044, m045, m046, m047, m048, m049, m052, m063, m064, m065, m066, m067, m068, m069, m073, m077, m078, m079, m080, m081, m082, m108, m114
+- Wrong answers accepted: none
+- Right answers not askable: m165, m167
+- Wrong answers not askable: none
+
+
+## Amendment 2: marking of typed answers, after it
 
 Commit eb1aaf5ddf560191185b748bffeaed57f29bb91b, seed 20261224, 2026-12-25 01:10:54 UTC, Python 3.11.14.
+
+**Measured at commit eb1aaf5, before later changes to app/domain/answers.py.**
+
+322 hand-written cases, no people involved. Each was labelled by what a clinician would call the answer. They are not a sample of what people type, so the shares describe these cases only. Shares are over the askable cases, with their 95% Wilson interval.
+
+| group | right answers refused | wrong answers accepted | not askable |
+|---|---|---|---|
+| misspelling_one | 0.041 [0.011, 0.137] (2/49) | - (0/0) | 0 |
+| misspelling_two | 0.970 [0.847, 0.995] (32/33) | - (0/0) | 0 |
+| other_spelling | 0.000 [0.000, 0.278] (0/10) | - (0/0) | 0 |
+| other_name | 0.091 [0.025, 0.278] (2/22) | - (0/0) | 0 |
+| form_or_strength | 0.000 [0.000, 0.354] (0/7) | - (0/0) | 0 |
+| punctuation | 0.000 [0.000, 0.194] (0/16) | - (0/0) | 0 |
+| short_form | 0.000 [0.000, 0.194] (0/16) | - (0/0) | 0 |
+| unit_variant | 0.000 [0.000, 0.215] (0/14) | - (0/0) | 1 |
+| number_format | 0.000 [0.000, 0.176] (0/18) | - (0/0) | 0 |
+| similar_name | - (0/0) | 0.000 [0.000, 0.069] (0/52) | 0 |
+| other_member_of_class | - (0/0) | 0.000 [0.000, 0.228] (0/13) | 0 |
+| class_for_drug | - (0/0) | 0.000 [0.000, 0.324] (0/8) | 0 |
+| part_of_name | - (0/0) | 0.000 [0.000, 0.242] (0/12) | 0 |
+| other_test | - (0/0) | 0.000 [0.000, 0.176] (0/18) | 0 |
+| factor_ten | - (0/0) | 0.000 [0.000, 0.259] (0/11) | 0 |
+| wrong_unit | - (0/0) | 0.000 [0.000, 0.278] (0/10) | 0 |
+| wrong_amount | - (0/0) | 0.000 [0.000, 0.242] (0/12) | 0 |
+| all | 0.195 [0.144, 0.258] (36/185) | 0.000 [0.000, 0.027] (0/136) | 1 |
+
+- Right answers refused: m023, m029, m030, m031, m032, m033, m034, m035, m036, m037, m038, m039, m041, m042, m043, m044, m045, m046, m047, m048, m049, m052, m063, m064, m065, m066, m067, m068, m077, m078, m079, m080, m081, m082, m108, m114
+- Wrong answers accepted: none
+- Right answers not askable: m167
+- Wrong answers not askable: none
+
+
+## Amendment 3: marking of typed answers, the rules as they are now
+
+Commit 4bf17f614e34ed21f5982f5cdd85c3955985fcc9, seed 20261224, 2026-12-25 02:43:10 UTC, Python 3.11.14.
 
 322 hand-written cases, no people involved. Each was labelled by what a clinician would call the answer. They are not a sample of what people type, so the shares describe these cases only. Shares are over the askable cases, with their 95% Wilson interval.
 
@@ -1666,7 +1821,7 @@ Commit eb1aaf5ddf560191185b748bffeaed57f29bb91b, seed 20261224, 2026-12-25 01:10
 
 ## Amendment 2: E1 again, for its arm with the check
 
-Commit eb1aaf5ddf560191185b748bffeaed57f29bb91b, seed 20261224, 2026-12-25 01:22:46 UTC, Python 3.11.14.
+Commit 4bf17f614e34ed21f5982f5cdd85c3955985fcc9, seed 20261224, 2026-12-25 02:43:25 UTC, Python 3.11.14.
 
 Cases: 1800 (1200 faulty, 600 clean). Gate commit 0a248c89b4527a60a98de44325aaf1ea15e795a7 (frozen at 0a248c89b4527a60a98de44325aaf1ea15e795a7, files match: yes), sha256 9fcc9d84b7d12854. Intervals are 95% Wilson; they describe this generator only.
 
@@ -1842,7 +1997,7 @@ Faulty cases whose faulty record the check would ask about (not a catch): 0.444 
 
 ## Amendment 2: E3 again, with typed answers
 
-Commit eb1aaf5ddf560191185b748bffeaed57f29bb91b, seed 20261224, 2026-12-25 01:22:04 UTC, Python 3.11.14.
+Commit 4bf17f614e34ed21f5982f5cdd85c3955985fcc9, seed 20261224, 2026-12-25 02:53:33 UTC, Python 3.11.14.
 
 Arithmetic made concrete on simulated receivers, not a finding about people. 2000 synthetic handoffs per setting; p, g and the miss model share the handoffs and random draws of their n and severity. Proportions carry 95% Wilson intervals, which are too narrow under clustered misses and for shares of facts. Means carry a standard error. In every cell "f" is the exact formula.
 
@@ -3181,7 +3336,7 @@ Why, with s = t: the check leaves p(n - b) + p c g + p (b - c g) t and read-back
 
 ## Amendment 2: guess and restart again, with typed answers
 
-Commit eb1aaf5ddf560191185b748bffeaed57f29bb91b, seed 20261224, 2026-12-25 01:17:16 UTC, Python 3.11.14.
+Commit 4bf17f614e34ed21f5982f5cdd85c3955985fcc9, seed 20261224, 2026-12-25 02:49:35 UTC, Python 3.11.14.
 
 A receiver who never reads the handoff, simulated: not a finding about people. Stable patient, so 2 questions. 500 synthetic handoffs per row. Each cell is the share that had passed by the time that many checks were started, with its 95% Wilson interval. "old" rules: a restart never counts. "present" rules: a restart after a wrong answer is a failed check, at most 3.
 

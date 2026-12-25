@@ -62,7 +62,8 @@ test('the running time counts whole minutes and stops at the end', () => {
   assert.equal(minutesRunning({ started_at, ended_at: '2026-12-25T08:41:00Z' }, now), 41)
   // A clock that is behind the server's.
   assert.equal(minutesRunning({ started_at, ended_at: null }, Date.parse(started_at) - 5000), 0)
-  assert.equal(runningText({ started_at, ended_at: null }, now), 'Running for 125 min')
+  assert.equal(runningText({ started_at, ended_at: null }, now), 'Running for 2 h 5 min')
+  assert.equal(runningText({ started_at, ended_at: '2026-12-25T09:00:00Z' }, now), 'Took 1 h 0 min')
   assert.equal(runningText({ started_at, ended_at: '2026-12-25T08:41:00Z' }, now), 'Took 41 min')
   assert.equal(progressText({ done: 7, total: 20 }), '7 of 20 done')
 })

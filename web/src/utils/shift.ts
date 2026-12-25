@@ -59,10 +59,15 @@ export function minutesRunning(
   return Math.max(0, Math.floor((until - Date.parse(started_at)) / 60_000))
 }
 
-export const runningText = (
+export function runningText(
   session: Pick<ShiftSession, 'started_at' | 'ended_at'>,
   now: number,
-) => `${session.ended_at ? 'Took' : 'Running for'} ${minutesRunning(session, now)} min`
+) {
+  const minutes = minutesRunning(session, now)
+  const hours = Math.floor(minutes / 60)
+  const length = hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`
+  return `${session.ended_at ? 'Took' : 'Running for'} ${length}`
+}
 
 export const progressText = ({ done, total }: Pick<ShiftSession, 'done' | 'total'>) =>
   `${done} of ${total} done`

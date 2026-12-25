@@ -24,7 +24,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useNow } from '../hooks/useNow'
 import { useReloadOnCheck } from '../hooks/useReloadOnCheck'
 import { useResource } from '../hooks/useResource'
-import { useShift } from '../hooks/useShift'
+import { shiftPlace, useShift } from '../hooks/useShift'
 import { useToast } from '../hooks/useToast'
 import { useRun } from '../hooks/useRun'
 import type { Handoff, User } from '../types'
@@ -345,6 +345,7 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
     <Layout
       title="Handoff"
       back={BACK}
+      {...shiftPlace(shift)}
       banner={
         <div className={mayPrint ? '' : 'print:hidden'}>
           <PatientLine handoff={handoff} />

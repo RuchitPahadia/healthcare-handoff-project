@@ -22,7 +22,7 @@ import { FindingsSummary, SubmitPanel, type Findings } from '../components/hando
 import { ShiftLine } from '../components/shifts/ShiftLine'
 import { useNow } from '../hooks/useNow'
 import { useRun } from '../hooks/useRun'
-import type { Shift } from '../hooks/useShift'
+import { shiftPlace, type Shift } from '../hooks/useShift'
 import { useToast } from '../hooks/useToast'
 import type { Acknowledgement, Handoff, HandoffItem, Question, User } from '../types'
 import {
@@ -868,6 +868,7 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
     <Layout
       title="Draft handoff"
       back={{ to: '/handoffs', label: 'Handoffs' }}
+      {...shiftPlace(shift)}
       banner={
         <div className="sticky top-0 z-20 space-y-2 border-b border-line bg-surface px-4 py-2 sm:px-6 lg:px-8">
           <div className="flex min-h-11 flex-wrap items-center gap-3">

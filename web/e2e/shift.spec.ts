@@ -466,3 +466,16 @@ test('patients are told apart by their MRN, in rows of 36 px', async ({ page, co
     'Ramesh Patil, MRN TWIN-2',
   )
 })
+
+test('a handoff of an open shift handover leads back to it', async ({ page, context }) => {
+  const { id, items } = await handover('BACK', ['Back Patient'])
+  await app.signIn(context, 'nurse')
+  const main = page.getByRole('navigation', { name: 'Main' })
+  const lit = main.locator('[aria-current="page"]')
+  await page.goto(`${app.url}/handoffs/${items[0].id}`)
+  await expect(lit).toHaveText('Shift handover')
+  await page.setViewportSize({ width: 360, height: 740 })
+  await expect(main.getByRole('link', { name: 'Handoffs' })).not.toHaveAttribute('aria-current')
+  await page.locator('header').getByRole('link', { name: 'Shift handover' }).click()
+  await expect(page).toHaveURL(new RegExp(`/shifts/${id}$`))
+})

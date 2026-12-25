@@ -30,6 +30,15 @@ function slim(session: ShiftSessionPage, handoffId: string) {
 
 export type Shift = ReturnType<typeof slim>
 
+/** Where the arrow and the menu of a handoff in an open shift handover lead, else null. */
+export const shiftPlace = (shift: Shift | null) =>
+  shift?.holds && !shift.ended_at
+    ? {
+        section: '/shifts',
+        back: { to: `/shifts/${shift.id}`, label: 'Shift handover' },
+      }
+    : null
+
 /**
  * The shift handover of a handoff, or null: none, not yet read, or not for this user to
  * see. Read again when the status changes.

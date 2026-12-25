@@ -1,0 +1,88 @@
+# Findings of the final audit
+
+25 December 2026, on the code of commit `88fd6c5`. Thirteen independent auditors looked at one area each. A finding stands here only if I showed it again myself.
+
+- **Critical:** content leaks during a check, acceptance without check or override, a lost task or responsibility, access to someone else's data, or a wrong published result.
+- **High:** a documented rule the server does not enforce, a crash, lost data, or a different medicine or a tenfold dose accepted.
+- **Medium:** wrong behaviour with a workaround, or a misleading statement.
+- **Low:** everything else.
+
+Scripts are run from the project folder with `.venv/Scripts/python -m audit.repro.<name>`. They end with `FAULT` or `OK`. Those under `audit/repro/browser/` are explained in the README there.
+
+**59 findings:** 2 critical, 7 high, 25 medium, 25 low.
+
+| Number | Severity | Where | What is wrong | Shown by | State |
+|---|---|---|---|---|---|
+| F-01 | Critical | `app/api/v1/my_tasks.py:32` | During a check, `GET /me/tasks` holds an entry for the hidden handoff only if a task is offered in it. The contract promises one for each locked handoff. | `locked_tasks` | open |
+| F-02 | Critical | `app/api/v1/handoffs.py:266` | During a check, accepting with an override and a wrong `expected_version` answers `409 VERSION_CONFLICT` with `current_version`, which grows with every task and edit of the hidden handoff. Nothing is accepted and the check stays open. | `override_version` | open |
+| F-03 | High | `app/domain/answers.py:85,99` | A wrong strength inside a medicine's name counts as right: digoxin 125 mg for "Digoxin 0.125", heparin 5000 mg for 5000 units, morphine 10 mg/ml for 10 mg/5 ml. | `marking` | open |
+| F-04 | High | `app/domain/known_names.py:126` | "Normal saline" (0.9%) counts as right for sodium chloride 3% and 0.45%. | `marking` | open |
+| F-05 | High | `app/domain/answers.py:216` | "Paracetamol (with codeine)" is passed by "paracetamol", "Piperacillin (with tazobactam)" by "piperacillin". | `marking` | open |
+| F-06 | High | `app/schemas/patient.py:13` | A written rule is not enforced: spaces around a patient's MRN and name are kept, so "MRN-7", "MRN-7 " and " MRN-7" are three patients, and both fields may be blank. | `rules_not_kept` | open |
+| F-07 | High | `main.py:375` | The limit of 10 failed logins can be avoided by any program on this computer: the server believes the address in `X-Forwarded-For`. 40 of 40 further guesses were checked. Signing up is limited the same way. | `login_limits` | open |
+| F-08 | High | `migrations/env.py:40` | Each statement that changes a table is final on its own. An upgrade that is cut off, or that two starts run at once, leaves a database that no later start can upgrade ("table … already exists"). Cut off at 64 places, 52 were beyond repair; of 6 double starts, 3. After a first start that was cut off, the message also gives wrong advice (`main.py:133`). | `cut_off` | open |
+| F-09 | High | `migrations/versions/0002_receiver_check_and_custody.py:66` | Upgrading a database of revision 0001: where the receiver had accepted and an escalation was resolved later, the sender becomes responsible again and finished tasks go back as offers. Nothing records it. | `old_accept` | open |
+| F-10 | Medium | `app/domain/answers.py:304` | One wrong letter makes another test, procedure or allergen that no list holds: urethroscopy for ureteroscopy, pyelogram for myelogram, MRI ilium for ileum, custard for mustard. | `marking` | open |
+| F-11 | Medium | `app/domain/answers.py:75` | A wrong route counts as right: IV for oral vancomycin. A route may be left out, not changed. | `marking` | open |
+| F-12 | Medium | `app/domain/known_names.py:214` | The letter A is dropped from test names: "vitamin" for "Vitamin A level", "hepatitis IgM" for "Hepatitis A IgM". | `marking` | open |
+| F-13 | Medium | `app/domain/answers.py:62` | "paracetamol" is wrong for "Paracetamol PRN", "penicillin" for "Penicillin - anaphylaxis". | `marking` | open |
+| F-14 | Medium | `app/domain/custody.py:701` | After an admin has moved an accepted handoff to someone else, an escalation and its end leave only the removed receiver able to check and accept. The new responsible person cannot accept, return or complete it. If sender and old receiver are both deactivated, nobody can. | `reassigned_receiver` | open |
+| F-15 | Medium | `docs/EVALUATION.md`, Amendment 5; `experiments/receiver/unopened.py` | "6b and 7b see the severity and use it as well as they can" is not true. They never weigh a learning case by the deadline that the lists still show. An attacker that does passes more often (development seeds: 175 against 109 of 1,200 checks), so the planned run would have made part 1a look better than it is. Weighing the severity did not help. Nothing was published yet. | `attacker_terms` | open |
+| F-16 | Medium | `README.md:93,103`, `experiments/DEVIATIONS.md:145` | The races marked "Finished app" were run on 89e0401, where requests were handled one after the other (`async def`). Since c926bff they run in threads. Neither text says so. | `git log -S` | open |
+| F-17 | Medium | `app/domain/gate.py:665` | A change from IV to oral, written as STOP and START, is always blocked, and a block cannot be explained away. The benchmark cannot see it: no clean handoff names a drug twice. | `gate_counts` | open |
+| F-18 | Medium | `README.md:82` | 25 of the 282 faults that our first gate "caught" were warnings it gives on the same handoff without the fault: 25 of the 50 for which no rule was written, and 25 of the 185 that can be written down. The present gate has none. | `gate_counts` | open |
+| F-19 | Medium | `app/domain/custody.py:450` | Handoffs that nobody can move: after the steps `OWNS_OPEN_WORK` asks for, a draft or a handoff under review has a responsible person who may not edit, send, return, accept or complete it. The admin may not either. Way out: switch the old account on again. | `stuck` | open |
+| F-20 | Medium | `web/src/api/client.ts:195,206,212` | A task decision, a task reassignment and a handoff reassignment are sent without the version, so one from an old page goes through: an ACCEPT for "Recheck potassium" is stored for "Stop the potassium infusion now". | `old_pages` | open |
+| F-21 | Medium | `app/services/user_service.py:75` | Two admins changing one role at once leave a trail that names the wrong old role. | `role_race` | open |
+| F-22 | Medium | `README.md:21` | "Without a ward, a nurse can create nothing." The server refuses patients, handoffs and shift handovers, but a nurse without a ward who takes part in a handoff can add tasks and questions to it. | `ward_rules` | open |
+| F-23 | Medium | `app/auth/routes.py:111`, `app/auth/throttle.py:35` | An address that is already refused can make the app forget the failed logins of another one, by naming 10,000 made-up accounts. | `login_limits` | open |
+| F-24 | Medium | `README.md:82,148` | "Needless warning": 17 of 25 for the original rules against 8 of 25 for ours, and 600 of 600 in Results 1. Every one of the original's is the same reminder, "items are still open". Without it they would have none. The README does not say so. | `outside_facts`, `e1.md` | open |
+| F-25 | Medium | `README.md:143`, `docs/EVALUATION.md:165` | "Spoken Australian handovers, written down". The archive says that the texts were written first and spoken afterwards. | `outside_facts` | open |
+| F-26 | Medium | `experiments/outside/records.py:57` | Amendment 4 promises that nothing is dropped silently. Words that the archive gave no label (1,539 of 3,991 in the development half) are left out, and nothing says so. | `outside_facts` | open |
+| F-27 | Medium | `README.md:120,162` | Says the lists show the summary and the offered tasks before a handoff is opened, and gives the attacker's rate with them. Since part 1 they show neither. | read, `tests/test_unopened.py` | open |
+| F-28 | Medium | `docs/NOVELTY.md`, `docs/PLAN.md`, `docs/DEMO.md:69` | The missed target of under 1% is not named, and the demo answers "can it be passed without reading?" with "sometimes". It passed 48 to 57% of single checks. | read | open |
+| F-29 | Medium | `web/src/components/common/PublicPage.tsx:18`, `docs/DEMO.md:24` | "Changes only after the receiver passes a short check, or uses a logged override". An admin can also move it. | `reassigned_receiver`, first line | open |
+| F-30 | Medium | `app/study/analysis.py:43` | One answer with a pasted line separator (U+2028) or vertical tab, as Word makes them, crashes the whole analysis. | `study_files` | open |
+| F-31 | Medium | `app/study/analysis.py:52` | The analysis gives numbers for damaged files: lost lines, lines that stand twice, conditions swapped, a person missing from the list, marks given twice. One of them turns +5.6 points into -5.6. | `study_files` | open |
+| F-32 | Medium | `app/study/analysis.py:255` | "The whole interval is above 0" is written for two people as well. Without any true difference that happens in 46% of draws with 2 people, 18% with 5, 14% with 12 and 4.5% with 24. | `study_files` | open |
+| F-33 | Medium | `app/study/__main__.py:60` | An export after the cases were changed puts the new right answers beside the old answers. The server refuses such a database, the export does not. | read; test in part 3 | open |
+| F-34 | Medium | `app/study/analysis.py:328` | Nothing in an export or a report tells whether the numbers come from a study database. A report on made-up files looks like a real one. | `study_files`, `tests/study/FAKE_export.py` | open |
+| F-35 | Low | `README.md:116` | The three rows "Only one fact" are one set of cases shown three times, not three confirmations. | `typed_final.json` | open |
+| F-36 | Low | `app/domain/custody.py:650` | A task stays offered to an account that was switched off, and cannot be offered again. The owner can still complete it. | `stuck` | open |
+| F-37 | Low | `app/domain/custody.py:370` | A return or a new receiver clears a recorded task decision without an entry of its own. | `custody_small` | open |
+| F-38 | Low | `docs/API_CONTRACT.md:87` | Says that a new receiver of a draft takes over the old one's tasks, recorded as REASSIGN. They are only offered. | `custody_small` | open |
+| F-39 | Low | `app/db/versioning.py:16` | Somebody who has never opened a handoff learns its version from a refused accept (3 tasks: 5, none: 2). The lists leave it out because it counts the tasks. | `rules_not_kept` | open |
+| F-40 | Low | `docs/API_CONTRACT.md:99,139,293` | Says that an admin can return a handoff (403) and that tasks can be added unless COMPLETED (also refused under review and when escalated). `GET /auth/health` is missing. | `rules_not_kept` | open |
+| F-41 | Low | `app/api/v1/shift_sessions.py:69` | During a check the session page still gives the record number of a patient who was taken out of the session. PLAN allows id, name, status and check id only. | `ward_rules` | open |
+| F-42 | Low | `app/api/v1/patients.py:41` | A nurse of another ward can find out that a record number is in use (409 instead of 201). | `ward_rules` | open |
+| F-43 | Low | `main.py:287` | No `Content-Security-Policy`, no protection against being shown inside another page, no `nosniff`. `/api/docs` loads a script from a public server. | auditor's `headers.py` | open |
+| F-44 | Low | `app/api/v1/search.py:10` | A search that starts with a NUL character finds every record the person may see anyway. | shown once | open |
+| F-45 | Low | `README.md:141` | Leaves out some limits of the outside test: both halves have the same authors, how little fits our form (1 of 34 medicines got an entry), and that the 8 of 26 depends on which kinds of error the seed drew. | `outside.md` | open |
+| F-46 | Low | `app/domain/text.py:12` | An override reason of twelve invisible characters (U+1D159) is accepted. | `accept_small` | open |
+| F-47 | Low | `app/services/custody_service.py:179` | An override that finds the pass just used is told `CHECK_REQUIRED`. | `accept_small` | open |
+| F-48 | Low | `app/domain/custody.py:685` | A pass stays valid after an admin moves the task whose owner was asked. | `accept_small` | open |
+| F-49 | Low | `app/domain/known_names.py:214` | "international normalised ratio" for "INR" and "iodinated contrast media" for "Iodinated contrast" are refused. | `marking` | open |
+| F-50 | Low | `app/domain/answers.py:335` | A local time that a clock change skipped is accepted as a deadline. | blind list | open |
+| F-51 | Low | `docs/PLAN.md:123` | The rates of the source-line copier are those of the four-option check. With typed answers it does better: 100% for 10 facts and a stable patient, not 0%. | `e3_typed.json` | open |
+| F-52 | Low | `README.md:103` | Lists what changed since the race and crash tests, but not the wards and shift handover. | `git diff --stat 89e0401` | open |
+| F-53 | Low | `README.md:122` | "Passed exactly as often" is true for handoffs with one fact, not for the typical ones (1153 and 1146 of 2000). | `typed_final.json` | open |
+| F-54 | Low | `experiments/DEVIATIONS.md:120` | Does not say that the first committed E3 results (fc34899) were replaced by others: 1,784 of 26,274 values differ. | compared both | open |
+| F-55 | Low | `README.md` | "All tables: RESULTS.md", but `further.md`, a part of `e3.md` and `restart.md` are not in it. | read | open |
+| F-56 | Low | `app/study/analysis.py:39` | A score sheet saved in the Windows code page crashes the analysis instead of being refused with advice. | read | open |
+| F-57 | Low | `app/study/analysis.py:77` | An answer that is only a control character makes the analysis refuse the sheets with the wrong reason. | auditor's `s1_roundtrip.py` | open |
+| F-58 | Low | `app/study/session.py:158` | The reason for an override is free text and is exported. The consent form does not name it. | read | open |
+| F-59 | Low | `migrations/versions/0002_…py:150`, `0003_…py:32` | Going back to an older revision loses more than its text says: names, allergy status, severity, refused and queried tasks (they come back as accepted). The README says to copy the file first. | auditor's `after_roundtrip.py`, `losses.py` | open |
+
+## Known before and described correctly, so not counted
+
+- An admin who takes a check can find the owner of a hidden task by trying to deactivate people (KNOWN_ISSUES). I checked that such a question is only ever a follow-up: 0 of 600 first questions.
+- A task owner who is nothing else sees the row of the handoff in the list, summary included. That also holds for a receiver who was replaced and still owns a task.
+- The missed facts stay readable during a check. A helper who escalates voids a check with a wrong answer. OxyNorm counts for OxyContin. "24 hour ECG" and "12-lead ECG" count as one test.
+
+## Checked by me and found right
+
+- `twenty`: a shift of 20 patients with an override, a return and a late one. Order, responsible people and the trail agree with the database; one pass accepts nobody else; ward 5 and a nurse without a ward see and change nothing.
+- `migrations`: all seven up, down and up again on copies of two filled databases. No row, key, owner or responsible person is lost on the way up.
+- `recompute`: 9,722 rates and intervals.
+- `browser/`: 26 pages and states at two sizes in both themes, keyboard only, printing, settings, shortcuts, injected text.
+- Packages, 25 December: `pip-audit` on `requirements.txt` (44 packages) and `npm audit` find no known problem. The old packages in this folder's `.venv` that have some are not in `requirements.txt` and nothing imports them.

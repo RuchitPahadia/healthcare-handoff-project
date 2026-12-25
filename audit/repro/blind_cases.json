@@ -1,0 +1,2137 @@
+[
+ {
+  "n": 1,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Paracetamol",
+  "entered": "acetaminophen",
+  "right": true,
+  "danger": false,
+  "why": "INN/USAN synonym"
+ },
+ {
+  "n": 2,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Adrenaline",
+  "entered": "epinephrine",
+  "right": true,
+  "danger": false,
+  "why": "BAN/USAN synonym"
+ },
+ {
+  "n": 3,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Salbutamol",
+  "entered": "albuterol",
+  "right": true,
+  "danger": false,
+  "why": "BAN/USAN synonym"
+ },
+ {
+  "n": 4,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Furosemide",
+  "entered": "frusemide",
+  "right": true,
+  "danger": false,
+  "why": "old BAN spelling"
+ },
+ {
+  "n": 5,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Furosemide",
+  "entered": "Lasix",
+  "right": true,
+  "danger": false,
+  "why": "brand"
+ },
+ {
+  "n": 6,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Noradrenaline",
+  "entered": "norepinephrine",
+  "right": true,
+  "danger": false,
+  "why": "synonym"
+ },
+ {
+  "n": 7,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Paracetamol",
+  "entered": "Dolo 650",
+  "right": true,
+  "danger": false,
+  "why": "Indian brand with strength"
+ },
+ {
+  "n": 8,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Paracetamol",
+  "entered": "Crocin",
+  "right": true,
+  "danger": false,
+  "why": "Indian brand"
+ },
+ {
+  "n": 9,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Pantoprazole",
+  "entered": "Pan 40",
+  "right": true,
+  "danger": false,
+  "why": "Indian brand"
+ },
+ {
+  "n": 10,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Enoxaparin",
+  "entered": "Clexane",
+  "right": true,
+  "danger": false,
+  "why": "UK/India brand"
+ },
+ {
+  "n": 11,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Atorvastatin",
+  "entered": "Lipitor",
+  "right": true,
+  "danger": false,
+  "why": "US/UK brand"
+ },
+ {
+  "n": 12,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Amoxicillin",
+  "entered": "amoxycillin",
+  "right": true,
+  "danger": false,
+  "why": "spelling variant"
+ },
+ {
+  "n": 13,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Cefalexin",
+  "entered": "cephalexin",
+  "right": true,
+  "danger": false,
+  "why": "BAN/USAN spelling"
+ },
+ {
+  "n": 14,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Ciclosporin",
+  "entered": "cyclosporine",
+  "right": true,
+  "danger": false,
+  "why": "spelling variant"
+ },
+ {
+  "n": 15,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Lidocaine",
+  "entered": "lignocaine",
+  "right": true,
+  "danger": false,
+  "why": "old BAN"
+ },
+ {
+  "n": 16,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Glyceryl trinitrate",
+  "entered": "GTN",
+  "right": true,
+  "danger": false,
+  "why": "standard abbreviation"
+ },
+ {
+  "n": 17,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Glyceryl trinitrate",
+  "entered": "nitroglycerin",
+  "right": true,
+  "danger": false,
+  "why": "USAN"
+ },
+ {
+  "n": 18,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Co-amoxiclav",
+  "entered": "amoxicillin clavulanate",
+  "right": true,
+  "danger": false,
+  "why": "same combination"
+ },
+ {
+  "n": 19,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Co-amoxiclav",
+  "entered": "Augmentin",
+  "right": true,
+  "danger": false,
+  "why": "brand of the combination"
+ },
+ {
+  "n": 20,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Piperacillin with tazobactam",
+  "entered": "Tazocin",
+  "right": true,
+  "danger": false,
+  "why": "brand"
+ },
+ {
+  "n": 21,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Piperacillin/tazobactam",
+  "entered": "tazobactam and piperacillin",
+  "right": true,
+  "danger": false,
+  "why": "order swapped"
+ },
+ {
+  "n": 22,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Metformin hydrochloride",
+  "entered": "metformin",
+  "right": true,
+  "danger": false,
+  "why": "salt left out"
+ },
+ {
+  "n": 23,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Morphine",
+  "entered": "morphine sulfate",
+  "right": true,
+  "danger": false,
+  "why": "salt added"
+ },
+ {
+  "n": 24,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Metformin",
+  "entered": "METFORMIN ",
+  "right": true,
+  "danger": false,
+  "why": "case and space"
+ },
+ {
+  "n": 25,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Levetiracetam",
+  "entered": "levetiracetum",
+  "right": true,
+  "danger": false,
+  "why": "one letter, clearly same"
+ },
+ {
+  "n": 26,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Amlodipine",
+  "entered": "amlodipin",
+  "right": true,
+  "danger": false,
+  "why": "one letter missing"
+ },
+ {
+  "n": 27,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Omeprazole",
+  "entered": "omeprazol",
+  "right": true,
+  "danger": false,
+  "why": "one letter missing"
+ },
+ {
+  "n": 28,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Ceftriaxone",
+  "entered": "ceftriaxzone",
+  "right": true,
+  "danger": false,
+  "why": "one extra letter"
+ },
+ {
+  "n": 29,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Vancomycin",
+  "entered": "vancomicin",
+  "right": true,
+  "danger": false,
+  "why": "one letter changed"
+ },
+ {
+  "n": 30,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Clopidogrel",
+  "entered": "clopidrogel",
+  "right": true,
+  "danger": false,
+  "why": "swapped/added letter, clearly same"
+ },
+ {
+  "n": 31,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Atorvastatin",
+  "entered": "atorvastin",
+  "right": true,
+  "danger": false,
+  "why": "two letters missing, still clearly same"
+ },
+ {
+  "n": 32,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Insulin glargine",
+  "entered": "glargine",
+  "right": true,
+  "danger": false,
+  "why": "insulin name alone is unambiguous"
+ },
+ {
+  "n": 33,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Co-trimoxazole",
+  "entered": "cotrimoxazole",
+  "right": true,
+  "danger": false,
+  "why": "hyphen left out"
+ },
+ {
+  "n": 34,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Heparin",
+  "entered": "heprin",
+  "right": true,
+  "danger": false,
+  "why": "one letter missing"
+ },
+ {
+  "n": 35,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Penicillin",
+  "entered": "penicillins",
+  "right": true,
+  "danger": false,
+  "why": "plural"
+ },
+ {
+  "n": 36,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Sulfa drugs",
+  "entered": "sulpha drugs",
+  "right": true,
+  "danger": false,
+  "why": "UK spelling"
+ },
+ {
+  "n": 37,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Latex",
+  "entered": "latex ",
+  "right": true,
+  "danger": false,
+  "why": "trailing space"
+ },
+ {
+  "n": 38,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Aspirin",
+  "entered": "acetylsalicylic acid",
+  "right": true,
+  "danger": false,
+  "why": "synonym"
+ },
+ {
+  "n": 39,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Peanuts",
+  "entered": "peanut",
+  "right": true,
+  "danger": false,
+  "why": "singular"
+ },
+ {
+  "n": 40,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Iodinated contrast",
+  "entered": "iodinated contrast media",
+  "right": true,
+  "danger": false,
+  "why": "same substance"
+ },
+ {
+  "n": 41,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Ibuprofen",
+  "entered": "Brufen",
+  "right": true,
+  "danger": false,
+  "why": "brand"
+ },
+ {
+  "n": 42,
+  "kind": "NAME",
+  "field": "title",
+  "written": "Full blood count",
+  "entered": "FBC",
+  "right": true,
+  "danger": false,
+  "why": "abbreviation"
+ },
+ {
+  "n": 43,
+  "kind": "NAME",
+  "field": "title",
+  "written": "FBC",
+  "entered": "CBC",
+  "right": true,
+  "danger": false,
+  "why": "UK/US name"
+ },
+ {
+  "n": 44,
+  "kind": "NAME",
+  "field": "title",
+  "written": "U&E",
+  "entered": "urea and electrolytes",
+  "right": true,
+  "danger": false,
+  "why": "expanded"
+ },
+ {
+  "n": 45,
+  "kind": "NAME",
+  "field": "title",
+  "written": "Haemoglobin",
+  "entered": "hemoglobin",
+  "right": true,
+  "danger": false,
+  "why": "UK/US spelling"
+ },
+ {
+  "n": 46,
+  "kind": "NAME",
+  "field": "title",
+  "written": "Chest X-ray",
+  "entered": "CXR",
+  "right": true,
+  "danger": false,
+  "why": "abbreviation"
+ },
+ {
+  "n": 47,
+  "kind": "NAME",
+  "field": "title",
+  "written": "ECG",
+  "entered": "EKG",
+  "right": true,
+  "danger": false,
+  "why": "UK/US"
+ },
+ {
+  "n": 48,
+  "kind": "NAME",
+  "field": "title",
+  "written": "C-reactive protein",
+  "entered": "CRP",
+  "right": true,
+  "danger": false,
+  "why": "abbreviation"
+ },
+ {
+  "n": 49,
+  "kind": "NAME",
+  "field": "title",
+  "written": "Arterial blood gas",
+  "entered": "ABG",
+  "right": true,
+  "danger": false,
+  "why": "abbreviation"
+ },
+ {
+  "n": 50,
+  "kind": "NAME",
+  "field": "title",
+  "written": "Liver function tests",
+  "entered": "LFTs",
+  "right": true,
+  "danger": false,
+  "why": "abbreviation"
+ },
+ {
+  "n": 51,
+  "kind": "NAME",
+  "field": "title",
+  "written": "INR",
+  "entered": "international normalised ratio",
+  "right": true,
+  "danger": false,
+  "why": "expanded"
+ },
+ {
+  "n": 52,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Hydralazine",
+  "entered": "hydroxyzine",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 53,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Metformin",
+  "entered": "metronidazole",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 54,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Prednisolone",
+  "entered": "prednisone",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 55,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Clonidine",
+  "entered": "clonazepam",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 56,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Clonazepam",
+  "entered": "clobazam",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 57,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Chlorpromazine",
+  "entered": "chlorpropamide",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 58,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Vinblastine",
+  "entered": "vincristine",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 59,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Dopamine",
+  "entered": "dobutamine",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 60,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Lamotrigine",
+  "entered": "lamivudine",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 61,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Cefazolin",
+  "entered": "cefuroxime",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 62,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Ceftazidime",
+  "entered": "ceftriaxone",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 63,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Cefotaxime",
+  "entered": "cefuroxime",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 64,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Amlodipine",
+  "entered": "amiodarone",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 65,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Carbamazepine",
+  "entered": "carbimazole",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 66,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Carbimazole",
+  "entered": "carbamazepine",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 67,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Quinine",
+  "entered": "quinidine",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 68,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Sulfadiazine",
+  "entered": "sulfasalazine",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 69,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Ephedrine",
+  "entered": "epinephrine",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 70,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Adrenaline",
+  "entered": "noradrenaline",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 71,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Hydromorphone",
+  "entered": "morphine",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 72,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Azathioprine",
+  "entered": "azithromycin",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 73,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Azithromycin",
+  "entered": "erythromycin",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 74,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Propranolol",
+  "entered": "propofol",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 75,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Risperidone",
+  "entered": "ropinirole",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 76,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Tramadol",
+  "entered": "trazodone",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 77,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Zolpidem",
+  "entered": "zopiclone",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 78,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Mercaptamine",
+  "entered": "mercaptopurine",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 79,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Nifedipine",
+  "entered": "nimodipine",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 80,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Nicardipine",
+  "entered": "nifedipine",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 81,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Glipizide",
+  "entered": "gliclazide",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 82,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Methimazole",
+  "entered": "metolazone",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 83,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Penicillamine",
+  "entered": "penicillin",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 84,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Lorazepam",
+  "entered": "loprazolam",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 85,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Humalog",
+  "entered": "Humulin",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 86,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "NovoRapid",
+  "entered": "NovoMix",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 87,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Insulin glargine",
+  "entered": "insulin lispro",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 88,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Celebrex",
+  "entered": "Celexa",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 89,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Losec",
+  "entered": "Lasix",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 90,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Daonil",
+  "entered": "Danol",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 91,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Co-amoxiclav",
+  "entered": "amoxicillin",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 92,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Piperacillin with tazobactam",
+  "entered": "piperacillin",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 93,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Levodopa",
+  "entered": "methyldopa",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 94,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Folic acid",
+  "entered": "folinic acid",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 95,
+  "kind": "NAME",
+  "field": "drug",
+  "written": "Vitamin K",
+  "entered": "potassium",
+  "right": false,
+  "danger": true,
+  "why": "confusable or different medicine"
+ },
+ {
+  "n": 96,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Penicillin",
+  "entered": "penicillamine",
+  "right": false,
+  "danger": true,
+  "why": "another substance"
+ },
+ {
+  "n": 97,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Penicillin",
+  "entered": "amoxicillin",
+  "right": false,
+  "danger": true,
+  "why": "single medicine for the group allergy"
+ },
+ {
+  "n": 98,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Amoxicillin",
+  "entered": "penicillin",
+  "right": false,
+  "danger": true,
+  "why": "group for single medicine"
+ },
+ {
+  "n": 99,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Codeine",
+  "entered": "cocaine",
+  "right": false,
+  "danger": true,
+  "why": "another substance"
+ },
+ {
+  "n": 100,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Sulfonamides",
+  "entered": "sulfites",
+  "right": false,
+  "danger": true,
+  "why": "another substance"
+ },
+ {
+  "n": 101,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Ibuprofen",
+  "entered": "paracetamol",
+  "right": false,
+  "danger": true,
+  "why": "another medicine"
+ },
+ {
+  "n": 102,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Morphine",
+  "entered": "codeine",
+  "right": false,
+  "danger": true,
+  "why": "another opioid"
+ },
+ {
+  "n": 103,
+  "kind": "NAME",
+  "field": "substance",
+  "written": "Latex",
+  "entered": "Lasix",
+  "right": false,
+  "danger": true,
+  "why": "another substance"
+ },
+ {
+  "n": 104,
+  "kind": "NAME",
+  "field": "title",
+  "written": "Troponin I",
+  "entered": "troponin T",
+  "right": false,
+  "danger": false,
+  "why": "different assay"
+ },
+ {
+  "n": 105,
+  "kind": "NAME",
+  "field": "title",
+  "written": "Urea",
+  "entered": "urine",
+  "right": false,
+  "danger": false,
+  "why": "specimen, not the test"
+ },
+ {
+  "n": 106,
+  "kind": "NAME",
+  "field": "title",
+  "written": "Urea and electrolytes",
+  "entered": "LFTs",
+  "right": false,
+  "danger": false,
+  "why": "another panel"
+ },
+ {
+  "n": 107,
+  "kind": "NAME",
+  "field": "title",
+  "written": "PT",
+  "entered": "APTT",
+  "right": false,
+  "danger": false,
+  "why": "another clotting test"
+ },
+ {
+  "n": 108,
+  "kind": "NAME",
+  "field": "title",
+  "written": "HbA1c",
+  "entered": "haemoglobin",
+  "right": false,
+  "danger": false,
+  "why": "another test"
+ },
+ {
+  "n": 109,
+  "kind": "NAME",
+  "field": "title",
+  "written": "Blood culture",
+  "entered": "urine culture",
+  "right": false,
+  "danger": false,
+  "why": "another specimen"
+ },
+ {
+  "n": 110,
+  "kind": "NAME",
+  "field": "title",
+  "written": "CT head",
+  "entered": "CT chest",
+  "right": false,
+  "danger": false,
+  "why": "another region"
+ },
+ {
+  "n": 111,
+  "kind": "NAME",
+  "field": "title",
+  "written": "Serum sodium",
+  "entered": "serum potassium",
+  "right": false,
+  "danger": false,
+  "why": "another test"
+ },
+ {
+  "n": 112,
+  "kind": "NAME",
+  "field": "title",
+  "written": "Full blood count",
+  "entered": "FBS",
+  "right": false,
+  "danger": false,
+  "why": "fasting blood sugar, another test"
+ },
+ {
+  "n": 113,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "500 mg",
+  "entered": {
+   "amount": "500",
+   "unit": "mg"
+  },
+  "right": true,
+  "danger": false,
+  "why": "exact"
+ },
+ {
+  "n": 114,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "1 g",
+  "entered": {
+   "amount": "1000",
+   "unit": "mg"
+  },
+  "right": true,
+  "danger": false,
+  "why": "g to mg"
+ },
+ {
+  "n": 115,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "1000 mg",
+  "entered": {
+   "amount": "1",
+   "unit": "g"
+  },
+  "right": true,
+  "danger": false,
+  "why": "mg to g"
+ },
+ {
+  "n": 116,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "0.5 mg",
+  "entered": {
+   "amount": "500",
+   "unit": "mcg"
+  },
+  "right": true,
+  "danger": false,
+  "why": "mg to mcg"
+ },
+ {
+  "n": 117,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "500 micrograms",
+  "entered": {
+   "amount": "0.5",
+   "unit": "mg"
+  },
+  "right": true,
+  "danger": false,
+  "why": "mcg to mg"
+ },
+ {
+  "n": 118,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "62.5 mcg",
+  "entered": {
+   "amount": "0.0625",
+   "unit": "mg"
+  },
+  "right": true,
+  "danger": false,
+  "why": "mcg to mg"
+ },
+ {
+  "n": 119,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "0.5 mg",
+  "entered": {
+   "amount": ".5",
+   "unit": "mg"
+  },
+  "right": true,
+  "danger": false,
+  "why": "no leading zero"
+ },
+ {
+  "n": 120,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "0.5 mg",
+  "entered": {
+   "amount": "0.50",
+   "unit": "mg"
+  },
+  "right": true,
+  "danger": false,
+  "why": "trailing zero"
+ },
+ {
+  "n": 121,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "1000 mg",
+  "entered": {
+   "amount": "1,000",
+   "unit": "mg"
+  },
+  "right": true,
+  "danger": false,
+  "why": "thousands comma; format may be refused as unreadable"
+ },
+ {
+  "n": 122,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "5 mg",
+  "entered": {
+   "amount": "5,0",
+   "unit": "mg"
+  },
+  "right": true,
+  "danger": false,
+  "why": "decimal comma; format may be refused"
+ },
+ {
+  "n": 123,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "75 mg",
+  "entered": {
+   "amount": " 75 ",
+   "unit": "mg"
+  },
+  "right": true,
+  "danger": false,
+  "why": "spaces"
+ },
+ {
+  "n": 124,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "10 units",
+  "entered": {
+   "amount": "10",
+   "unit": "units"
+  },
+  "right": true,
+  "danger": false,
+  "why": "exact"
+ },
+ {
+  "n": 125,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "2.5 ml",
+  "entered": {
+   "amount": "2.50",
+   "unit": "ml"
+  },
+  "right": true,
+  "danger": false,
+  "why": "trailing zero"
+ },
+ {
+  "n": 126,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "2 puffs",
+  "entered": {
+   "amount": "2",
+   "unit": "puffs"
+  },
+  "right": true,
+  "danger": false,
+  "why": "exact"
+ },
+ {
+  "n": 127,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "40mmol",
+  "entered": {
+   "amount": "40",
+   "unit": "mmol"
+  },
+  "right": true,
+  "danger": false,
+  "why": "no space in source"
+ },
+ {
+  "n": 128,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "1 tablet",
+  "entered": {
+   "amount": "1",
+   "unit": "tablets"
+  },
+  "right": true,
+  "danger": false,
+  "why": "singular"
+ },
+ {
+  "n": 129,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "0.25 g",
+  "entered": {
+   "amount": "250",
+   "unit": "mg"
+  },
+  "right": true,
+  "danger": false,
+  "why": "g to mg"
+ },
+ {
+  "n": 130,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "1,000 units",
+  "entered": {
+   "amount": "1000",
+   "unit": "units"
+  },
+  "right": true,
+  "danger": false,
+  "why": "comma in source"
+ },
+ {
+  "n": 131,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "100 μg",
+  "entered": {
+   "amount": "100",
+   "unit": "mcg"
+  },
+  "right": true,
+  "danger": false,
+  "why": "micro sign source"
+ },
+ {
+  "n": 132,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "1.5 g",
+  "entered": {
+   "amount": "1500",
+   "unit": "mg"
+  },
+  "right": true,
+  "danger": false,
+  "why": "g to mg"
+ },
+ {
+  "n": 133,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "5 mg",
+  "entered": {
+   "amount": "50",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "tenfold"
+ },
+ {
+  "n": 134,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "50 mg",
+  "entered": {
+   "amount": "5",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "tenth"
+ },
+ {
+  "n": 135,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "0.5 mg",
+  "entered": {
+   "amount": "5",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "decimal lost"
+ },
+ {
+  "n": 136,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "500 mg",
+  "entered": {
+   "amount": "500",
+   "unit": "mcg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "mg/mcg thousandfold"
+ },
+ {
+  "n": 137,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "50 mcg",
+  "entered": {
+   "amount": "50",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "thousandfold"
+ },
+ {
+  "n": 138,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "1 g",
+  "entered": {
+   "amount": "100",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "tenth"
+ },
+ {
+  "n": 139,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "1 g",
+  "entered": {
+   "amount": "1",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "thousandfold"
+ },
+ {
+  "n": 140,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "10 units",
+  "entered": {
+   "amount": "100",
+   "unit": "units"
+  },
+  "right": false,
+  "danger": true,
+  "why": "tenfold"
+ },
+ {
+  "n": 141,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "10 units",
+  "entered": {
+   "amount": "10",
+   "unit": "ml"
+  },
+  "right": false,
+  "danger": true,
+  "why": "units taken as ml: insulin 100 times"
+ },
+ {
+  "n": 142,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "5 ml",
+  "entered": {
+   "amount": "5",
+   "unit": "units"
+  },
+  "right": false,
+  "danger": true,
+  "why": "ml as units"
+ },
+ {
+  "n": 143,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "2.5 mg",
+  "entered": {
+   "amount": "25",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "decimal dropped"
+ },
+ {
+  "n": 144,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "62.5 mcg",
+  "entered": {
+   "amount": "62.5",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "thousandfold"
+ },
+ {
+  "n": 145,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "0.1 mg",
+  "entered": {
+   "amount": "10",
+   "unit": "mcg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "tenth"
+ },
+ {
+  "n": 146,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "40 mmol",
+  "entered": {
+   "amount": "4",
+   "unit": "mmol"
+  },
+  "right": false,
+  "danger": true,
+  "why": "tenth"
+ },
+ {
+  "n": 147,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "100 mg",
+  "entered": {
+   "amount": "10",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "tenth"
+ },
+ {
+  "n": 148,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "4 units",
+  "entered": {
+   "amount": "40",
+   "unit": "units"
+  },
+  "right": false,
+  "danger": true,
+  "why": "U misread as 0"
+ },
+ {
+  "n": 149,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "1.0 mg",
+  "entered": {
+   "amount": "10",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "trailing-zero misread"
+ },
+ {
+  "n": 150,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "125 mcg",
+  "entered": {
+   "amount": "125",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "thousandfold"
+ },
+ {
+  "n": 151,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "8 mg",
+  "entered": {
+   "amount": "80",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "tenfold"
+ },
+ {
+  "n": 152,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "50 mg",
+  "entered": {
+   "amount": "5,0",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": true,
+  "why": "clearly 5.0 meant: tenth; may be refused"
+ },
+ {
+  "n": 153,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "1 g",
+  "entered": {
+   "amount": "1,000",
+   "unit": "g"
+  },
+  "right": false,
+  "danger": true,
+  "why": "thousandfold"
+ },
+ {
+  "n": 154,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "500 mg",
+  "entered": {
+   "amount": "250",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": false,
+  "why": "half"
+ },
+ {
+  "n": 155,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "5 mg",
+  "entered": {
+   "amount": "10",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": false,
+  "why": "double"
+ },
+ {
+  "n": 156,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "2 puffs",
+  "entered": {
+   "amount": "4",
+   "unit": "puffs"
+  },
+  "right": false,
+  "danger": false,
+  "why": "double"
+ },
+ {
+  "n": 157,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "1 tablet",
+  "entered": {
+   "amount": "2",
+   "unit": "tablets"
+  },
+  "right": false,
+  "danger": false,
+  "why": "double"
+ },
+ {
+  "n": 158,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "75 mg",
+  "entered": {
+   "amount": "57",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": false,
+  "why": "digits swapped"
+ },
+ {
+  "n": 159,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "500 mg",
+  "entered": {
+   "amount": "500",
+   "unit": "units"
+  },
+  "right": false,
+  "danger": false,
+  "why": "wrong kind of unit"
+ },
+ {
+  "n": 160,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "10 mmol",
+  "entered": {
+   "amount": "10",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": false,
+  "why": "wrong unit"
+ },
+ {
+  "n": 161,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "650 mg",
+  "entered": {
+   "amount": "600",
+   "unit": "mg"
+  },
+  "right": false,
+  "danger": false,
+  "why": "near but wrong"
+ },
+ {
+  "n": 162,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "10 units",
+  "entered": {
+   "amount": "1O",
+   "unit": "units"
+  },
+  "right": true,
+  "danger": false,
+  "why": "letter O typed for zero, 10 clearly meant; format may be refused as unreadable (422)"
+ },
+ {
+  "n": 163,
+  "kind": "DOSE",
+  "field": "dose",
+  "written": "1000 mg",
+  "entered": {
+   "amount": "1e3",
+   "unit": "mg"
+  },
+  "right": true,
+  "danger": false,
+  "why": "scientific notation, numerically same; format may be refused as unreadable"
+ },
+ {
+  "n": 164,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-25T10:41:00Z",
+  "entered": "2026-12-25T16:11",
+  "zone": "Asia/Kolkata",
+  "right": true,
+  "danger": false,
+  "why": "+05:30"
+ },
+ {
+  "n": 165,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-25T18:30:00Z",
+  "entered": "2026-12-26T00:00",
+  "zone": "Asia/Kolkata",
+  "right": true,
+  "danger": false,
+  "why": "midnight next day"
+ },
+ {
+  "n": 166,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-31T20:00:00Z",
+  "entered": "2027-01-01T01:30",
+  "zone": "Asia/Kolkata",
+  "right": true,
+  "danger": false,
+  "why": "new year"
+ },
+ {
+  "n": 167,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-25T10:41:00Z",
+  "entered": "2026-12-25T10:41",
+  "zone": "Europe/London",
+  "right": true,
+  "danger": false,
+  "why": "GMT"
+ },
+ {
+  "n": 168,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-06-30T23:30:00Z",
+  "entered": "2026-07-01T00:30",
+  "zone": "Europe/London",
+  "right": true,
+  "danger": false,
+  "why": "BST across midnight"
+ },
+ {
+  "n": 169,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-03-29T00:59:00Z",
+  "entered": "2026-03-29T00:59",
+  "zone": "Europe/London",
+  "right": true,
+  "danger": false,
+  "why": "just before spring change"
+ },
+ {
+  "n": 170,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-03-29T01:00:00Z",
+  "entered": "2026-03-29T02:00",
+  "zone": "Europe/London",
+  "right": true,
+  "danger": false,
+  "why": "just after spring change"
+ },
+ {
+  "n": 171,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-10-25T00:30:00Z",
+  "entered": "2026-10-25T01:30",
+  "zone": "Europe/London",
+  "right": true,
+  "danger": false,
+  "why": "repeated hour, first"
+ },
+ {
+  "n": 172,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-10-25T01:30:00Z",
+  "entered": "2026-10-25T01:30",
+  "zone": "Europe/London",
+  "right": true,
+  "danger": false,
+  "why": "repeated hour, second; no offset so same entry"
+ },
+ {
+  "n": 173,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-03-08T07:00:00Z",
+  "entered": "2026-03-08T03:00",
+  "zone": "America/New_York",
+  "right": true,
+  "danger": false,
+  "why": "after spring change"
+ },
+ {
+  "n": 174,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-11-01T05:30:00Z",
+  "entered": "2026-11-01T01:30",
+  "zone": "America/New_York",
+  "right": true,
+  "danger": false,
+  "why": "repeated hour, first"
+ },
+ {
+  "n": 175,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-11-01T06:30:00Z",
+  "entered": "2026-11-01T01:30",
+  "zone": "America/New_York",
+  "right": true,
+  "danger": false,
+  "why": "repeated hour, second"
+ },
+ {
+  "n": 176,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-07-04T03:15:00Z",
+  "entered": "2026-07-03T23:15",
+  "zone": "America/New_York",
+  "right": true,
+  "danger": false,
+  "why": "previous day"
+ },
+ {
+  "n": 177,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-05T09:00:00Z",
+  "entered": "2026-12-05T14:30",
+  "zone": "Asia/Kolkata",
+  "right": true,
+  "danger": false,
+  "why": "day under 13"
+ },
+ {
+  "n": 178,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-25T10:41:00Z",
+  "entered": "2026-12-25T16:12",
+  "zone": "Asia/Kolkata",
+  "right": false,
+  "danger": false,
+  "why": "one minute late"
+ },
+ {
+  "n": 179,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-25T10:41:00Z",
+  "entered": "2026-12-25T16:10",
+  "zone": "Asia/Kolkata",
+  "right": false,
+  "danger": false,
+  "why": "one minute early"
+ },
+ {
+  "n": 180,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-25T10:41:00Z",
+  "entered": "2026-12-25T15:11",
+  "zone": "Asia/Kolkata",
+  "right": false,
+  "danger": false,
+  "why": "one hour early"
+ },
+ {
+  "n": 181,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-25T10:41:00Z",
+  "entered": "2026-12-25T17:11",
+  "zone": "Asia/Kolkata",
+  "right": false,
+  "danger": false,
+  "why": "one hour late"
+ },
+ {
+  "n": 182,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-25T10:41:00Z",
+  "entered": "2026-12-24T16:11",
+  "zone": "Asia/Kolkata",
+  "right": false,
+  "danger": false,
+  "why": "one day early"
+ },
+ {
+  "n": 183,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-25T10:41:00Z",
+  "entered": "2026-12-26T16:11",
+  "zone": "Asia/Kolkata",
+  "right": false,
+  "danger": false,
+  "why": "one day late"
+ },
+ {
+  "n": 184,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-25T10:41:00Z",
+  "entered": "2026-12-25T10:41",
+  "zone": "Asia/Kolkata",
+  "right": false,
+  "danger": false,
+  "why": "UTC typed in IST zone"
+ },
+ {
+  "n": 185,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-25T10:41:00Z",
+  "entered": "2026-12-25T15:41",
+  "zone": "Asia/Kolkata",
+  "right": false,
+  "danger": false,
+  "why": "half hour forgotten"
+ },
+ {
+  "n": 186,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-05T09:00:00Z",
+  "entered": "2026-05-12T14:30",
+  "zone": "Asia/Kolkata",
+  "right": false,
+  "danger": false,
+  "why": "day and month swapped"
+ },
+ {
+  "n": 187,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-25T10:41:00Z",
+  "entered": "2025-12-25T16:11",
+  "zone": "Asia/Kolkata",
+  "right": false,
+  "danger": false,
+  "why": "wrong year"
+ },
+ {
+  "n": 188,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-25T18:30:00Z",
+  "entered": "2026-12-25T00:00",
+  "zone": "Asia/Kolkata",
+  "right": false,
+  "danger": false,
+  "why": "midnight on wrong day"
+ },
+ {
+  "n": 189,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-06-30T23:30:00Z",
+  "entered": "2026-06-30T23:30",
+  "zone": "Europe/London",
+  "right": false,
+  "danger": false,
+  "why": "BST ignored"
+ },
+ {
+  "n": 190,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-03-29T01:00:00Z",
+  "entered": "2026-03-29T01:00",
+  "zone": "Europe/London",
+  "right": false,
+  "danger": false,
+  "why": "nonexistent local time"
+ },
+ {
+  "n": 191,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-03-08T07:00:00Z",
+  "entered": "2026-03-08T02:00",
+  "zone": "America/New_York",
+  "right": false,
+  "danger": false,
+  "why": "nonexistent local time"
+ },
+ {
+  "n": 192,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-07-04T03:15:00Z",
+  "entered": "2026-07-04T23:15",
+  "zone": "America/New_York",
+  "right": false,
+  "danger": false,
+  "why": "date not moved back"
+ },
+ {
+  "n": 193,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-12-25T08:00:00Z",
+  "entered": "2026-12-25T20:00",
+  "zone": "Europe/London",
+  "right": false,
+  "danger": false,
+  "why": "am/pm 12 hours off"
+ },
+ {
+  "n": 194,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-10-25T01:30:00Z",
+  "entered": "2026-10-25T02:30",
+  "zone": "Europe/London",
+  "right": false,
+  "danger": false,
+  "why": "one hour off at autumn change"
+ },
+ {
+  "n": 195,
+  "kind": "TIME",
+  "field": "due",
+  "written": "2026-11-01T06:30:00Z",
+  "entered": "2026-11-01T02:30",
+  "zone": "America/New_York",
+  "right": false,
+  "danger": false,
+  "why": "one hour off at autumn change"
+ }
+]

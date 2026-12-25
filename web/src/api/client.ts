@@ -79,9 +79,9 @@ http.interceptors.response.use(
   },
 )
 
-const get = <T>(url: string, params?: object, config?: AxiosRequestConfig) =>
+export const get = <T>(url: string, params?: object, config?: AxiosRequestConfig) =>
   http.get<T>(url, { ...config, params }).then((res) => res.data)
-const post = <T>(url: string, body: object = {}, config?: AxiosRequestConfig) =>
+export const post = <T>(url: string, body: object = {}, config?: AxiosRequestConfig) =>
   http.post<T>(url, body, config).then((res) => res.data)
 const patch = <T>(url: string, body: object, config?: AxiosRequestConfig) =>
   http.patch<T>(url, body, config).then((res) => res.data)

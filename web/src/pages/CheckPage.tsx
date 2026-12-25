@@ -1,6 +1,6 @@
 // The receiver check. This page loads the check only: while one is open, nothing of
 // the handoff itself may be on screen or in memory. It is reached by a full page load.
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { errorMessage, errorStatus } from '../api/errors'
@@ -13,7 +13,7 @@ import { OverrideButton } from '../components/handoffs/OverrideButton'
 import { announceCheck } from '../hooks/useReloadOnCheck'
 import { useResource } from '../hooks/useResource'
 import { useToast } from '../hooks/useToast'
-import type { AnswerBody, Check, CheckQuestion } from '../types'
+import type { AnswerBody, Check, CheckAnswer, CheckQuestion } from '../types'
 import {
   answerBody,
   answerProblem,
@@ -25,9 +25,41 @@ import {
 import { MAX_LOCAL_INPUT } from '../utils/format'
 import { buttonClass } from '../utils/ui'
 
+/** Where a check's calls go, and where its handoff is read. The study has its own. */
+export interface CheckPlace {
+  get: () => Promise<Check>
+  answer: (questionId: string, answer: AnswerBody) => Promise<CheckAnswer>
+  reopen: () => Promise<unknown>
+  override: (check: Check, reason: string) => Promise<unknown>
+  /** Asked only when the check is over, and the handoff may be read again. */
+  attemptsLeft: (check: Check) => Promise<number | null>
+  handoffPage: (check: Check) => string
+  /** What to do after passing, and when no attempt is left. */
+  passed: { text: string; link: string }
+  noneLeft: string
+  back: { to: string; label: string }
+}
+
+const placeOf = (id: string): CheckPlace => ({
+  get: () => api.getCheck(id),
+  answer: (questionId, answer) => api.answerCheck(id, questionId, answer),
+  reopen: () => api.reopenCheck(id),
+  override: (check, reason) => api.override(check.handoff_id, reason),
+  attemptsLeft: (check) => api.getHandoff(check.handoff_id).then((h) => h.check.attempts_left),
+  handoffPage: (check) => `/handoffs/${check.handoff_id}`,
+  passed: {
+    text: 'You have not accepted yet. Go to the handoff, finish any task decisions, then choose "Accept handoff".',
+    link: 'Go to the handoff to accept',
+  },
+  noneLeft:
+    'No attempts are left for this content. Talk to the sender and return the handoff to them from the handoff page, or use the emergency override.',
+  back: { to: '/handoffs', label: 'Back to handoffs' },
+})
+
 export const CheckPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
-  return <CheckView key={id} id={id!} />
+  const place = useMemo(() => placeOf(id!), [id])
+  return <CheckView key={id} place={place} />
 }
 
 /** No navigation and nothing of the handoff: only the name of the step and the override. */
@@ -386,12 +418,13 @@ const QuestionForm: React.FC<{
   )
 }
 
-const Failed: React.FC<{ handoffId: string }> = ({ handoffId }) => {
-  // The check is over, so the handoff may be read; only the count is kept.
-  const load = useCallback(
-    () => api.getHandoff(handoffId).then((h) => h.check.attempts_left),
-    [handoffId],
-  )
+interface OutcomeProps {
+  check: Check
+  place: CheckPlace
+}
+
+const Failed: React.FC<OutcomeProps> = ({ check, place }) => {
+  const load = useCallback(() => place.attemptsLeft(check), [place, check])
   const { data: left, error } = useResource(load)
 
   return (
@@ -399,10 +432,7 @@ const Failed: React.FC<{ handoffId: string }> = ({ handoffId }) => {
       <StepHeading>Check not passed</StepHeading>
       <ErrorMessage message={error} />
       {left === 0 ? (
-        <p>
-          No attempts are left for this content. Talk to the sender and return the handoff to them
-          from the handoff page, or use the emergency override.
-        </p>
+        <p>{place.noneLeft}</p>
       ) : (
         <p>
           Read the handoff again, then start a new check.
@@ -413,20 +443,17 @@ const Failed: React.FC<{ handoffId: string }> = ({ handoffId }) => {
   )
 }
 
-const Outcome: React.FC<{ check: Check }> = ({ check }) => {
+const Outcome: React.FC<OutcomeProps> = ({ check, place }) => {
   switch (check.status) {
     case 'PASSED':
       return (
         <>
           <StepHeading>Check passed</StepHeading>
-          <p>
-            You have not accepted yet. Go to the handoff, finish any task decisions, then choose
-            "Accept handoff".
-          </p>
+          <p>{place.passed.text}</p>
         </>
       )
     case 'FAILED':
-      return <Failed handoffId={check.handoff_id} />
+      return <Failed check={check} place={place} />
     case 'VOID':
       return (
         <>
@@ -451,9 +478,12 @@ const Outcome: React.FC<{ check: Check }> = ({ check }) => {
   }
 }
 
-const CheckView: React.FC<{ id: string }> = ({ id }) => {
-  const load = useCallback(() => api.getCheck(id), [id])
-  const resource = useResource(load)
+/** `place` must be stable. `extra` stands beside the override. */
+export const CheckView: React.FC<{ place: CheckPlace; extra?: React.ReactNode }> = ({
+  place,
+  extra,
+}) => {
+  const resource = useResource(place.get)
   // The newest state from an answer; before the first one, the loaded state.
   const [answered, setAnswered] = useState<Check | null>(null)
   /** Set after a wrong answer: shown before anything that follows. */
@@ -490,7 +520,7 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
 
   // The check may have moved on in another tab. What is on screen stays if this fails,
   // and what was typed with it.
-  const catchUp = () => api.getCheck(id).then(setAnswered, () => {})
+  const catchUp = () => place.get().then(setAnswered, () => {})
 
   const answer = async (questionId: string, given: AnswerBody) => {
     // A second press while the first is on its way sends nothing and says nothing.
@@ -500,7 +530,7 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
     let refused = ''
     const failure = await write(async () => {
       try {
-        const result = await api.answerCheck(id, questionId, given)
+        const result = await place.answer(questionId, given)
         setAnswered(result.check)
         setAnnounce(result.correct ? 'Correct.' : 'Not correct.')
         if (!result.correct) setMissed({ sourceLine: result.source_line })
@@ -517,11 +547,11 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
     return refused
   }
 
-  const handoffPage = check ? `/handoffs/${check.handoff_id}` : '/handoffs'
+  const handoffPage = check ? place.handoffPage(check) : place.back.to
 
   const readAgain = async () => {
     const failure = await write(async () => {
-      await api.reopenCheck(id)
+      await place.reopen()
       navigate(handoffPage, { replace: true })
     })
     if (failure) {
@@ -536,8 +566,8 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
         {resource.isLoading ? <p>Loading the check...</p> : null}
         <ErrorMessage message={resource.error} />
         <p className="mt-4">
-          <Link to="/handoffs" className="link inline-flex min-h-11 items-center">
-            Back to handoffs
+          <Link to={place.back.to} className="link inline-flex min-h-11 items-center">
+            {place.back.label}
           </Link>
         </p>
       </CheckFrame>
@@ -559,7 +589,7 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
             replace
             className={buttonClass(missed ? 'secondary' : 'primary')}
           >
-            {check.status === 'PASSED' ? 'Go to the handoff to accept' : 'Read the handoff again'}
+            {check.status === 'PASSED' ? place.passed.link : 'Read the handoff again'}
           </Link>
         )}
       </div>
@@ -575,19 +605,22 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
   return (
     <CheckFrame
       action={
-        check.status !== 'CONSUMED' && (
-          <OverrideButton
-            className="border-on-shell! bg-transparent! text-on-shell! hover:bg-shell-current! focus-visible:outline-on-shell"
-            disabled={busy}
-            onSubmit={(reason) =>
-              write(async () => {
-                await api.override(check.handoff_id, reason)
-                addToast('Handoff accepted by override', 'success')
-                navigate(handoffPage, { replace: true })
-              })
-            }
-          />
-        )
+        <div className="flex flex-wrap gap-3">
+          {check.status !== 'CONSUMED' && (
+            <OverrideButton
+              className="border-on-shell! bg-transparent! text-on-shell! hover:bg-shell-current! focus-visible:outline-on-shell"
+              disabled={busy}
+              onSubmit={(reason) =>
+                write(async () => {
+                  await place.override(check, reason)
+                  addToast('Handoff accepted by override', 'success')
+                  navigate(handoffPage, { replace: true })
+                })
+              }
+            />
+          )}
+          {extra}
+        </div>
       }
     >
       <p role="status" className="sr-only">
@@ -621,7 +654,7 @@ const CheckView: React.FC<{ id: string }> = ({ id }) => {
           />
         ) : (
           <div className="space-y-3">
-            <Outcome check={check} />
+            <Outcome check={check} place={place} />
             {actions()}
           </div>
         )}

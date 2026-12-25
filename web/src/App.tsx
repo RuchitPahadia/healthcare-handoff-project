@@ -1,4 +1,4 @@
-import React, { Fragment } from 'react'
+import React, { Fragment, lazy, Suspense } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { ToastProvider } from './context/ToastContext'
@@ -23,6 +23,10 @@ import { ShiftPage } from './pages/ShiftPage'
 import { ShiftsPage } from './pages/ShiftsPage'
 import { WardsPage } from './pages/WardsPage'
 import { SettingsPage } from './pages/SettingsPage'
+
+// A file of its own, loaded only at its address: the app never needs it. It has no sign-in,
+// and says "not found" unless the server runs in study mode.
+const StudyPages = lazy(() => import('./study/StudyPages'))
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth()
@@ -73,6 +77,14 @@ const AppContent: React.FC = () => {
           />
         ))}
 
+        <Route
+          path="/study/*"
+          element={
+            <Suspense fallback={<p className="p-6">Loading...</p>}>
+              <StudyPages />
+            </Suspense>
+          }
+        />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
 

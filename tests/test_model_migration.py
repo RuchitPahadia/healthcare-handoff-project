@@ -1,4 +1,4 @@
-"""Migrations 0002 to 0005 on a database that already holds rows."""
+"""Migrations 0002 to 0006 on a database that already holds rows."""
 
 import json
 
@@ -246,6 +246,59 @@ def test_downgrade_leaves_rows_the_code_before_typed_answers_can_read(old_databa
                      "status, budget, created_at) VALUES ('old', 'draft', 'receiver', 1, "
                      "'FAILED', 2, :at)")
     run(old_database, add_check_row, at=WHEN)
+
+    command.upgrade(alembic_config(), "head")
+    assert schema_differences(old_database) == []
+
+
+def every_row(engine):
+    """{table: rows}, of all tables but the one that names the revision."""
+    tables = [t for t in inspect(engine).get_table_names() if t != "alembic_version"]
+    with engine.connect() as connection:
+        return {table: [dict(row._mapping) for row in connection.execute(
+            text(f"SELECT * FROM {table} ORDER BY id"))] for table in tables}
+
+
+def test_wards_come_and_go_without_touching_a_row(old_database):
+    """A table that was rebuilt with foreign keys on would take its facts and checks along."""
+    command.upgrade(alembic_config(), "0005")
+    add_check(old_database, "open", "pending", "OPEN", answered=1)
+    run(old_database, "INSERT INTO handoff_facts (id, handoff_id, kind, payload, position, "
+                      "created_at) VALUES ('f', 'pending', 'ALLERGY', '{}', 0, :at)", at=WHEN)
+    before = every_row(old_database)
+    assert all(before[t] for t in ("handoff_facts", "handoff_items", "receiver_check_questions"))
+
+    command.upgrade(alembic_config(), "0006")
+
+    assert schema_differences(old_database) == []
+    after = every_row(old_database)
+    assert (after.pop("wards"), after.pop("shift_sessions")) == ([], [])
+    for table, column in (("users", "ward_id"), ("patients", "ward_id"),
+                          ("handoffs", "session_id")):
+        assert {row.pop(column) for row in after[table]} == {None}
+    assert after == before
+
+    run(old_database, "INSERT INTO wards (id, name, name_key, created_at) "
+                      "VALUES ('w', 'Ward 4', 'ward 4', :at)", at=WHEN)
+    run(old_database, "INSERT INTO shift_sessions (id, ward_id, sender_id, receiver_id, "
+                      "started_at) VALUES ('s', 'w', 'sender', 'receiver', :at)", at=WHEN)
+    run(old_database, "UPDATE handoffs SET session_id = 's'")
+    run(old_database, "UPDATE users SET ward_id = 'w'")
+    run(old_database, "UPDATE patients SET ward_id = 'w'")
+    actions = ("SESSION_START", "SESSION_ADD", "SESSION_TAKE_OUT", "SESSION_END")
+    for action in actions:
+        run(old_database, "INSERT INTO audit_logs (id, entity_type, entity_id, action, reason, "
+                          "created_at) VALUES (:id, 'SHIFT_SESSION', 's', :id, 'why', :at)",
+            id=action, at=WHEN)
+
+    command.downgrade(alembic_config(), "0005")
+
+    after = every_row(old_database)
+    renamed = {row["id"]: (row["action"], row["reason"]) for row in after["audit_logs"]
+               if row["entity_type"] == "SHIFT_SESSION"}
+    assert renamed == {action: ("UPDATE", f"[{action}] why") for action in actions}
+    after["audit_logs"] = [row for row in after["audit_logs"] if row["id"] not in actions]
+    assert after == before
 
     command.upgrade(alembic_config(), "head")
     assert schema_differences(old_database) == []

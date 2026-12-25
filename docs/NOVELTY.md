@@ -1,6 +1,6 @@
 # What is new here, and what is not
 
-Searches ran to 24 December 2026. Sources and search limits are in `docs/RESEARCH.md`.
+Searches ran to 25 December 2026. The last one, made to prove the claim wrong, found nothing that required a narrower claim. Four patents that matched its query words could not be opened (CN110838363A, CN120634179A, CN110458395A, CN114694808A). Sources and search limits are in `docs/RESEARCH.md`.
 
 ## Claim, in one sentence
 
@@ -30,6 +30,9 @@ Three independent sceptics were asked to show that the idea is not new. All thre
 | Source | What it already has | What it does not have |
 |---|---|---|
 | [shift-handoff-kit](https://github.com/moataz-eldekin/shift-handoff-kit), December 2026 | A clinical app whose server refuses acceptance until plain code finds every key point said back or ticked; misses are shown to the sender. We read this in its source (`app/lib/readback.ts`, `acceptHandoff` in `app/lib/pipeline.ts`). | The handoff is visible while reading back. A tick clears a miss. No questions. |
+| [ShiftShield AI](https://github.com/vigneshwari099/Shiftshield-AI), hackathon prototype, November to December 2026 | A server that refuses a shift transfer until typed answers about critical instructions pass | Industrial, not clinical. The instruction summary stays on screen. A supervisor can acknowledge a miss. Keyword rules on free text make the question; we saw no answer key computed from a field. |
+| [Botminds shift handover](https://www.botminds.ai/solutions/shift-handover-management), vendor page | Says each item moves to the incoming lead only after a read-back naming the tag or state | Process industry. No questions. Its example shows the text while it is read back. Product not seen. |
+| [Berger et al. 2012](https://pubmed.ncbi.nlm.nih.gov/23135334/), doi 10.3233/jrs-2012-0573 | A structured handoff tool for the receiver, so that the oncoming clinician is certain to have heard the relevant information | Full text not read. In the abstract and later descriptions we saw no scored questions, hidden handoff or software block. |
 | [Handoff Quiz](https://github.com/warmarkn/handoff-quiz), October 2026 | Rule-built questions from a clinical sign-out, asked without showing it, quoting the source line | A study aid. No transfer of responsibility. |
 | [Sealed-Plan publication](https://github.com/unpatentable/innovation-sealed-plan-handoff-fit-test-with-receptor-model-inversion-of-receiver-understan), December 2026 | Hides parts of the handoff, weights by criticality, shows gaps to both sides, logged bypass | A proposal that relies on language models and opens by itself after 90 seconds |
 | [Research proposal, Unjuno issue 6112](https://github.com/Unjuno/agent-interface/issues/6112), 2026 | The receiver restates critical fields; mismatches are resolved before responsibility starts, with deterministic checks and an emergency release | A proposal for AI-to-human takeover: not clinical, no participants |
@@ -37,7 +40,9 @@ Three independent sceptics were asked to show that the idea is not new. All thre
 | [Beskow et al. 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC5391302/) and [US5799282A](https://patents.google.com/patent/US5799282A/en), 1998 | Show supporting text after a wrong answer (Beskow: the matching consent section; the patent: a new explanation), then ask a different or differently worded question | Consent, not handoff. The patent does not quote the source line. |
 | [US12325453B2](https://patents.google.com/patent/US12325453B2/en), 2025 | Its description discloses that a wrong multiple-choice answer can block handover | Car to driver. The claims cover a confusion gate, not the question. |
 
-The four closest items appeared between October and December 2026. Several groups are working on this at once, so the search should be repeated before anything is submitted.
+Read on 25 December 2026: shift-handoff-kit, Handoff Quiz, the Sealed-Plan publication and the issue still lack what the table says. Typed answers, wards and a shift handover are not claimed as new.
+
+The four closest clinical or takeover items appeared between October and December 2026, and ShiftShield in the same months. Several groups are working on this at once, so the search should be repeated before anything is submitted.
 
 ## Do not write
 - "the first", "novel loop", "nobody checks the receiver", "ensures" or "proves understanding"

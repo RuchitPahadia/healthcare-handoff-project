@@ -30,7 +30,7 @@ export const HandoffEditorPage: React.FC = () => {
           <HandoffEditor onSaved={saved} onCancel={() => navigate('/handoffs')} />
         ) : (
           <p>
-            Only doctors and admins can start a handoff.{' '}
+            A nurse or intern needs a ward to start a handoff. An admin can add you to one.{' '}
             <Link to="/handoffs" className="link">
               Back to handoffs
             </Link>

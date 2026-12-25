@@ -59,7 +59,11 @@ export const HandoffRow: React.FC<HandoffRowProps> = ({
             name
           )}
         </Title>
-        <p className="line-clamp-2">{handoff.diagnosis_summary}</p>
+        {handoff.diagnosis_summary ? (
+          <p className="line-clamp-2">{handoff.diagnosis_summary}</p>
+        ) : (
+          <p className="text-muted">No summary yet</p>
+        )}
       </div>
 
       <div className="min-w-0 space-y-0.5 text-sm break-words">

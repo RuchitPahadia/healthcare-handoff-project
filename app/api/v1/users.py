@@ -3,7 +3,9 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
+from typing import Optional
 
+from app import policy
 from app.api.v1.serializers import user_response
 from app.auth.schemas import UserResponse
 from app.db.database import get_db
@@ -21,13 +23,17 @@ router = APIRouter(prefix="/users", tags=["users"])
 @router.get("", response_model=UserList)
 def list_users(
     q: str = Query("", max_length=255),
+    ward: Optional[str] = Query(None, max_length=36),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0, le=MAX_OFFSET),
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(get_current_user),
 ):
-    """Active users, for the assignee picker."""
+    """Active users, for the assignee picker. Those of one ward only for its own people."""
     query = db.query(User).filter(User.is_active.is_(True))
+    if ward is not None:
+        policy.require_own_ward(current_user, ward)
+        query = query.filter(policy.in_ward(User, ward))
     if q:
         query = query.filter(or_(
             func.lower(column).contains(q.lower(), autoescape=True)
@@ -49,10 +55,10 @@ def update_user(
     db: Session = Depends(get_db),
     current_user: CurrentUser = Depends(require_role("admin")),
 ):
-    """Change a user's role or active flag (admin only)."""
+    """Change a user's role, active flag or ward (admin only)."""
     with unit_of_work(db):
         user = UserService(db).update_user(
-            user_id, current_user.user_id, role=request.role, is_active=request.is_active
+            user_id, current_user.user_id, **request.model_dump(exclude_unset=True)
         )
-        response = user_response(user)
+        response = user_response(db, user)
     return response

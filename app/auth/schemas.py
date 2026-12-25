@@ -3,6 +3,7 @@
 from pydantic import AfterValidator, BaseModel, EmailStr, Field, ConfigDict, model_validator
 from typing import Annotated, Optional
 from app.models.user import RoleEnum
+from app.schemas.ward import WardResponse
 from app.services.people import clean_name
 
 DisplayName = Annotated[str, Field(max_length=1000), AfterValidator(clean_name)]
@@ -50,6 +51,7 @@ class UserResponse(BaseModel):
     role: str
     is_active: bool
     created_at: str
+    ward: Optional[WardResponse] = None
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -33,6 +33,7 @@ from app.services.audit_service import AuditService
 from app.services.escalation_service import EscalationService
 from app.services.handoff_service import HandoffService
 from app.services.user_service import UserService
+from app.services.ward_service import create_ward
 
 PASSWORD_VARIABLE = "SEED_ADMIN_PASSWORD"
 
@@ -42,8 +43,10 @@ DEMO_ACCOUNTS = (
     ("medic", "demo.doctor1@example.com", RoleEnum.DOCTOR, "Meera Iyer"),
     ("surgeon", "demo.doctor2@example.com", RoleEnum.DOCTOR, "Rohan Kapadia"),
     ("nurse", "demo.nurse@example.com", RoleEnum.NURSE, "Sunita Pawar"),
+    ("nurse2", "demo.nurse2@example.com", RoleEnum.NURSE, "Lata Kadam"),
     ("intern", "demo.intern@example.com", RoleEnum.INTERN, "Dev Malhotra"),
 )
+DEMO_WARD = "Ward 4"
 
 
 class SeedError(Exception):
@@ -78,10 +81,10 @@ def _random_password() -> str:
     return "A1!" + secrets.token_urlsafe(12)
 
 
-def _patient(db: Session, mrn: str, name: str, born: date, creator_id: str) -> str:
+def _patient(db: Session, mrn: str, name: str, born: date, creator_id: str, ward_id: str) -> str:
     patient = PatientRepository(db).create(
         Patient(id=f"demo-{mrn.lower()}", mrn=mrn, name=name, date_of_birth=born,
-                created_by=creator_id)
+                created_by=creator_id, ward_id=ward_id)
     )
     AuditService(db).log_action(
         user_id=creator_id,
@@ -102,7 +105,7 @@ def _plan(condition, action):
     return ("CONTINGENCY", {"condition": condition, "action": action})
 
 
-def _demo_records(db: Session, ids: dict) -> None:
+def _demo_records(db: Session, ids: dict, ward_id: str) -> None:
     """Synthetic handoffs in every status, built by the same services the API uses.
 
     Accepted ones use the audited override, so the data does not pretend that anybody
@@ -111,9 +114,9 @@ def _demo_records(db: Session, ids: dict) -> None:
     handoffs = HandoffService(db)
     now = datetime.utcnow()
 
-    first = _patient(db, "DEMO-001", "Synthetic Patient One", date(1958, 3, 12), ids["medic"])
-    second = _patient(db, "DEMO-002", "Synthetic Patient Two", date(1971, 8, 4), ids["medic"])
-    third = _patient(db, "DEMO-003", "Synthetic Patient Three", date(1990, 1, 27), ids["surgeon"])
+    first = _patient(db, "DEMO-001", "Synthetic Patient One", date(1958, 3, 12), ids["medic"], ward_id)
+    second = _patient(db, "DEMO-002", "Synthetic Patient Two", date(1971, 8, 4), ids["medic"], ward_id)
+    third = _patient(db, "DEMO-003", "Synthetic Patient Three", date(1990, 1, 27), ids["surgeon"], ward_id)
 
     def handoff(patient_id, sender, receiver, priority, severity, summary,
                 allergies=(), facts=()):
@@ -230,7 +233,12 @@ def create_demo(db: Session) -> str:
             ids[key] = users.create_user(
                 email, password, role, reason="Demo data", display_name=name).id
             lines.append(f"  {email}  {role.value}  {password}")
-        _demo_records(db, ids)
+        # as in the app: the admin makes the ward and puts everybody else in it
+        ward_id = create_ward(db, DEMO_WARD, ids["admin"]).id
+        for key, user_id in ids.items():
+            if key != "admin":
+                users.update_user(user_id, ids["admin"], ward_id=ward_id)
+        _demo_records(db, ids, ward_id)
 
     # only once everything is saved
     return "\n".join(

@@ -12,9 +12,12 @@ import uuid
 from app import policy
 from app.db.versioning import check_version, touch
 from app.domain import custody, gate
-from app.exceptions import Forbidden, InvalidStateTransition, ResourceNotFound
+from app.exceptions import (
+    Forbidden, HandoffInSession, InvalidStateTransition, ResourceNotFound,
+)
 from app.models.handoff import Handoff, HandoffStatusEnum, HandoffPriorityEnum
 from app.models.handoff_item import HandoffItem, ItemStatusEnum, ItemTypeEnum
+from app.models.shift_session import ShiftSession
 from app.repositories.fact_repo import HandoffFactRepository
 from app.repositories.handoff_repo import HandoffRepository
 from app.repositories.item_repo import HandoffItemRepository
@@ -70,6 +73,11 @@ class HandoffService:
             raise ResourceNotFound("HandoffItem", item_id)
         return item
 
+    def _session_is_open(self, handoff: Handoff) -> bool:
+        """No lock is needed: a session never opens again, and no handoff goes into one later."""
+        return handoff.session_id is not None and self.db.query(ShiftSession.id).filter(
+            ShiftSession.id == handoff.session_id, ShiftSession.ended_at.is_(None)).first() is not None
+
     def create_handoff(
         self,
         patient_id: str,
@@ -84,6 +92,7 @@ class HandoffService:
         illness_severity: Optional[str] = None,
         allergy_status: str = "UNKNOWN",
         facts: Sequence[Tuple[str, dict]] = (),
+        session_id: Optional[str] = None,
     ) -> Handoff:
         """Create a new handoff in DRAFT status."""
         
@@ -104,6 +113,7 @@ class HandoffService:
             patient_id=patient_id,
             created_by=created_by,
             assigned_to=assigned_to,
+            session_id=session_id,
             status=HandoffStatusEnum.DRAFT,
             priority=HandoffPriorityEnum(priority),
             diagnosis_summary=diagnosis_summary,
@@ -150,6 +160,8 @@ class HandoffService:
 
         receiver = changes.pop("assigned_to", None)
         if receiver is not None:
+            if receiver != handoff.assigned_to and self._session_is_open(handoff):
+                raise HandoffInSession()
             policy.require_valid_receiver(self.db, receiver, handoff.created_by)
 
         old_values = handoff.to_dict()

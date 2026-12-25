@@ -89,3 +89,9 @@ export function isVersionConflict(error: unknown): boolean {
     error.response.data?.error === 'VERSION_CONFLICT'
   )
 }
+
+/** The ids a refusal names under `key` in its details, else none. */
+export function namedIds(error: unknown, key: string): string[] {
+  const ids = isAxiosError<ErrorBody>(error) ? error.response?.data?.details?.[key] : null
+  return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : []
+}

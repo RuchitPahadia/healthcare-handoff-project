@@ -2,7 +2,7 @@ import React from 'react'
 import { LogOut } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Layout } from '../components/common/Layout'
-import { MORE } from '../components/common/navigation'
+import { more } from '../components/common/navigation'
 import { PageHeading } from '../components/common/PageHeading'
 import { useAuth } from '../hooks/useAuth'
 import { useLogout } from '../hooks/useLogout'
@@ -22,7 +22,7 @@ export const MorePage: React.FC = () => {
         Signed in as {user && ownName(user)}, {user?.role} ({user?.email}).
       </p>
       <ul className="rows mt-6 max-w-xl">
-        {MORE.map(({ to, label, icon: Icon }) => (
+        {more(user).map(({ to, label, icon: Icon }) => (
           <li key={to}>
             <Link to={to} className={entry}>
               <Icon size={20} aria-hidden="true" /> {label}

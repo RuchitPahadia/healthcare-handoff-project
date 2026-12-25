@@ -5,6 +5,7 @@ from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from app.models.user import RoleEnum
+from app.schemas.common import Id
 
 
 class UserSummary(BaseModel):
@@ -24,12 +25,13 @@ class UserList(BaseModel):
 
 
 class UserPatch(BaseModel):
-    """Body of PATCH /users/{id}. Leave a field out to keep it."""
+    """Body of PATCH /users/{id}. Leave a field out to keep it. A null ward means none."""
 
     model_config = ConfigDict(extra="forbid")
 
     role: Optional[RoleEnum] = None
     is_active: Optional[bool] = None
+    ward_id: Optional[Id] = None
 
     @field_validator("role", "is_active")
     @classmethod

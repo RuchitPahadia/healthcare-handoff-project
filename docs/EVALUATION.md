@@ -351,3 +351,14 @@ Nobody has taken part yet. Amendment 6 says that missing lines are refused, but 
 ## What is run
 
 The list of Amendment 6, once, on the final code. `unopened.py --keep` now also names the learning cases in its kept files, so that a folder of other learning cases is never reused. **Expected:** as in Amendment 6, nearly no change, and the target stays missed.
+
+## Addition to amendment 7
+
+26 December 2026, 00:24 IST. Another reviewer read the code written for the points above before it was committed. **Still before any run of the list above.** Changed or added:
+- **Point 1.** Where both sides say normal saline, a percentage that the sender did not write, other than 0.9, is wrong: "normal saline 3%" for "Normal saline". "1/2 normal saline" is half-normal saline.
+- **Point 2.** The bracket is a combination if **one of the things it lists** is a medicine we know, not only if all of them are: "(with codeine and caffeine)". "(with aspirin cover)" lists one thing, and that is not a medicine. "Caffeine", "clavulanate", "potassium clavulanate", "sulbactam" and "tazobactam sodium" join the list of known medicines. A second bracket with another medicine does not count alone: "warfarin" for "Aspirin (with clopidogrel) (warfarin)".
+- **Point 4** is narrower. An answer is refused if it is the name without its one letter. "Abdominl xray" for "Abdominal X-ray" has that letter, and one slip, so it stays right.
+- **Point 5.** A point begins a number only after a space or a bracket: "inj.10 mg" is 10 mg.
+- **New: the decimal comma.** "Digoxin 0,125 mg" accepted "digoxin 125 mg", and "Warfarin 1,5 mg" accepted "warfarin 15 mg". This is as old as Amendment 2. A comma now separates thousands only where it can ("5,000", "12,00,000"), and is a decimal point otherwise. So "0.125 mg" and "0,125 mg" are the same, and "heparin 5,000" is newly right for "Heparin 5000 units".
+
+The study's analysis also refuses a file without one of its columns and a cell that should be a number and is not.

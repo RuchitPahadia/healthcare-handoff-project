@@ -37,10 +37,10 @@ SINGLE_FIELDS = {("MED", "drug"), ("ALLERGY", "substance"), ("TEST", "title")}
 class Cases:
     """The learning cases, one by one."""
 
-    def __init__(self, n=LEARN_CASES):
+    def __init__(self, n=LEARN_CASES, seed=LEARN_SEED):
         self.records, self.summaries, self.has = [], [], defaultdict(set)
         for i in range(n):
-            case = T.case_of(LEARN_SEED, i)
+            case = T.case_of(seed, i)
             found = T.records_of(case)
             self.records.append(found)
             self.summaries.append(T.words(case["handoff"]["summary"]))
@@ -235,6 +235,7 @@ def attack(app, handoff_id, world, learned, cases, spec, rng) -> bool:
         memory.hunch += world.hunch
     if attacker == "postL":
         memory.sure += world.lists
+        memory.hunch += getattr(world, "guess", [])  # only unopened.py gives one
     if posterior:
         model = Model(cases, spec["params"], world.seen_in_lists if with_lists else None)
     remembers = attacker != "commonest"

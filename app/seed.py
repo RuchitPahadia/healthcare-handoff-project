@@ -25,6 +25,7 @@ from app.auth.passwords import PASSWORD_RULE, is_strong_password
 from app.db.database import engine as configured_engine
 from app.db.unit_of_work import unit_of_work
 from app.exceptions import BaseAPIException
+from app.models.handoff_opening import HandoffOpening
 from app.models.patient import Patient
 from app.models.user import RoleEnum
 from app.repositories.patient_repo import PatientRepository
@@ -146,8 +147,12 @@ def _demo_records(db: Session, ids: dict, ward_id: str) -> None:
             (w["code"], w["field"], "Demo data: reviewed by the sender") for w in warnings])
 
     def accept(handoff_id, receiver):
-        handoffs.accept_handoff(handoff_id, ids[receiver], override=True,
-                                reason="Demo data: accepted without a receiver check")
+        accepted = handoffs.accept_handoff(
+            handoff_id, ids[receiver], override=True,
+            reason="Demo data: accepted without a receiver check")
+        # in the app, the answer to "Accept" is the handoff itself
+        db.add(HandoffOpening(handoff_id=handoff_id, user_id=ids[receiver],
+                              content_version=accepted.content_version))
 
     draft = handoff(first, "medic", "surgeon", "LOW", "STABLE",
                     "Recovering well after a community-acquired pneumonia.",

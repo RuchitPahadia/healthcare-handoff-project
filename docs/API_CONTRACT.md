@@ -168,7 +168,7 @@ Item: `assigned_to` and `assigned_to_email` are replaced by `owner_id, owner_ema
 | `POST /checks/{check_id}/reopen` | **Check** with status VOID, or FAILED (uses up an attempt) if a first answer in it was already wrong or the receiver has already had 2 VOID reopens on this content |
 | `GET /me/missed-facts` | `{total_checks, by_kind: [{kind, field, asked, missed}], time: {checks, median_seconds}}` for handoffs I sent; `by_kind` counts first answers only; `time`: see Time per check |
 
-**Check**: `{id, handoff_id, status: OPEN|PASSED|FAILED|VOID|CONSUMED, asked, budget, question: {id, prompt, is_follow_up, answer_type, options: [{id, text}], units, timezone} | null}`; see Exact answers. In a choice "I am not sure" is always the last option.
+**Check**: `{id, handoff_id, status: OPEN|PASSED|FAILED|VOID|CONSUMED, asked, budget, question: {id, prompt, is_follow_up, answer_type, options: [{id, text}], units, timezone} | null, attempts_left}`; see Exact answers. `attempts_left` is null while the check is OPEN, and afterwards how many more may fail on this content: the page of a finished check must not load the handoff to say it. In a choice "I am not sure" is always the last option.
 
 An escalation ends an open check (VOID). An accept with an override ends it as FAILED, which uses up an attempt. The receiver is never asked about tasks they added themselves after an earlier accept, nor who owns a task they already hold.
 
@@ -251,6 +251,16 @@ While a user has an OPEN check, **every handoff of that patient** is locked for 
 The seconds of a check run from the `asked_at` of its first question to the `answered_at` of its last, as whole seconds. Only checks answered to the end have one: not VOID ones, nor those ended by reopening, by an override or by an escalation. Reading a line shown after a miss is part of it.
 - History: `seconds` on CHECK_PASSED and CHECK_FAILED, null if the check was not answered to the end.
 - `GET /me/missed-facts`: `time.checks` is how many such checks there are on handoffs I sent, `time.median_seconds` their median, rounded, or null if there are none. No handoff or person is named.
+
+## Lists before a handoff is opened
+Added 25 December 2026 (`docs/EVALUATION.md`, Amendment 5). The receiver of a handoff has **opened** it once an answer of the API gave them the whole handoff as it is now: `GET /handoffs/{id}`, or an accept, return, resolve, complete or reassign that returns it. New content (`content_version`) or another receiver starts again from "not opened". The calls under the handoff that return only a part of it (`items`, `questions`, `readiness-check`), and the line shown after a missed question, do not count.
+
+Until then, in every list (`GET /handoffs`, a Session page, `GET /me/tasks`):
+- An entry has `opened: false`, and `diagnosis_summary`, `priority`, `override`, `version`, `content_version`, and the `reason` and `action_taken` of `returned` and `escalation` are null. (Every task and every edit adds one to the versions, so they would count the tasks.) Everything else is as before: patient, people, severity, deadline, status, times and the state of the check. For everybody else, and afterwards, `opened` is true.
+- `proposed` in `GET /me/tasks` leaves the tasks of that handoff out. They are on the handoff's page.
+- `owned` gives a task of that handoff as `{id, handoff_id, patient_name, handoff_status, unopened: true}` and nothing more. These come after the locked entries and before the others, ordered by id.
+
+This holds for the receiver of the handoff only, an admin included. It does not depend on any filter, order or page, and no order or count uses a hidden field.
 
 # Wards and shift handover (added 25 December 2026; replaces the above where they differ)
 

@@ -163,18 +163,19 @@ class Override(BaseModel):
 
 
 class ReturnRecord(BaseModel):
-    """Why a draft came back."""
+    """Why a draft came back. No reason in a list before the reader has opened the handoff."""
 
-    reason: str
+    reason: Optional[str]
     at: str
     by_email: Optional[str] = None
     by_name: Optional[str] = None
 
 
 class EscalationRecord(BaseModel):
-    """Why an escalated handoff was escalated. No email: the system did it."""
+    """Why an escalated handoff was escalated. No email: the system did it. No reason in a
+    list before the reader has opened the handoff."""
 
-    reason: str
+    reason: Optional[str]
     action_taken: Optional[str] = None
     at: str
     by_email: Optional[str] = None
@@ -192,9 +193,14 @@ class LockedHandoff(BaseModel):
 
 
 class HandoffEntry(BaseModel):
-    """A handoff in a list: what a row shows, and nothing else the receiver check asks."""
+    """A handoff in a list: what a row shows, and nothing else the receiver check asks.
+
+    `opened` is false for a receiver who has not opened it: then the summary, the priority,
+    the override, the reasons and both versions are null.
+    """
 
     id: str
+    opened: bool = True
     patient_id: str
     patient_name: Optional[str] = None
     patient_mrn: Optional[str] = None
@@ -206,11 +212,11 @@ class HandoffEntry(BaseModel):
     assigned_to_name: Optional[str] = None
     session_id: Optional[str] = None
     status: str
-    priority: str
+    priority: Optional[str]
     is_ready: bool
-    diagnosis_summary: str
+    diagnosis_summary: Optional[str]
     follow_up_deadline: Optional[str]
-    version: int
+    version: Optional[int]
     created_at: str
     updated_at: str
     sent_at: Optional[str] = None
@@ -220,7 +226,7 @@ class HandoffEntry(BaseModel):
     responsible_id: Optional[str] = None
     responsible_email: Optional[str] = None
     responsible_name: Optional[str] = None
-    content_version: int = 1
+    content_version: Optional[int] = 1
     check: CheckSummary = Field(default_factory=CheckSummary)
     override: Optional[Override] = None
     returned: Optional[ReturnRecord] = None
@@ -230,6 +236,11 @@ class HandoffEntry(BaseModel):
 class HandoffResponse(HandoffEntry):
     """A handoff, as listed in docs/API_CONTRACT.md."""
 
+    # never null here, only in a list
+    priority: str
+    diagnosis_summary: str
+    version: int
+    content_version: int = 1
     pending_tests: Optional[str]
     medication_changes: Optional[str]
     additional_notes: Optional[str]

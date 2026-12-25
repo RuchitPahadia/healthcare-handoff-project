@@ -123,6 +123,7 @@ def test_my_tasks_lists_owned_and_proposed(world):
     item = world.add_item()
     assert get(world, "/me/tasks", world.receiver) == {"owned": [], "proposed": [], "questions": []}
     world.submit()
+    get(world, world.url, world.receiver)  # a list offers nothing before that
 
     proposed = get(world, "/me/tasks", world.receiver)["proposed"]
     owned = get(world, "/me/tasks", world.sender)["owned"]

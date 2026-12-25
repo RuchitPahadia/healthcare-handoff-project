@@ -46,6 +46,7 @@ SECTIONS = (
     ("typed", "Amendment 2: passing without opening the handoff, before and after typed answers"),
     ("typed_extra", "Amendment 2: the same with one more question on short handoffs"),
     ("typed_final", "Amendment 3: the same after the corrections, the check as it is now"),
+    ("unopened", "Amendment 5: the same before and after the lists hid what is not opened"),
     ("marking_first", "Amendment 2: marking of typed answers, before the first correction"),
     ("marking", "Amendment 2: marking of typed answers, after it"),
     ("marking_final", "Amendment 3: marking of typed answers, the rules as they are now"),
@@ -58,11 +59,12 @@ SECTIONS = (
     ("outside", "E4. Records that somebody else wrote"))
 # working processes of each job: E1 has the original-rules worker; races runs two servers and
 # the worker that calls them; builds is given the whole limit because it is heavy
-WEIGHTS = {"e1_ablation": 2, "e1_revised": 2, "typed_final": 3, "marking_final": 1,
+WEIGHTS = {"e1_ablation": 2, "e1_revised": 2, "typed_final": 3, "unopened": 3, "marking_final": 1,
            "e1_typed": 2, "e3_typed": 1, "restart_typed": 1, "model": 1, "builds": 3, "races": 3, "outside": 2}
 WRITERS = {"e1_ablation": "experiments.benchmark.ablation",
            "e1_revised": "experiments.benchmark.revised",
            "typed_final": "experiments.receiver.typed",
+           "unopened": "experiments.receiver.unopened",
            "marking_final": "experiments.receiver.marking",
            "e1_typed": "experiments.benchmark.score", "e3_typed": "experiments.receiver.e3",
            "restart_typed": "experiments.receiver.restart",
@@ -84,6 +86,7 @@ DEPENDS_ON = {
     "e1_revised": ("app/domain/gate.py", "app/domain/types.py"),
     "e3": ("app/domain",), "restart": ("app/domain",), "unread": ("app",),
     **dict.fromkeys(("typed", "typed_extra", "typed_final"), ("app/domain", "app/services")),
+    "unopened": ("app/domain", "app/services", "app/api"),
     **dict.fromkeys(("marking_first", "marking", "marking_final"),
                     ("app/domain/answers.py", "app/domain/known_names.py")),
     "e1_typed": ("app/domain/receiver_check.py", "app/domain/answers.py"),
@@ -94,7 +97,7 @@ DEPENDS_ON = {
                 "app/domain/answers.py", "experiments/outside")}
 TIMEOUT = 900
 # one call of compare_builds searches one SEARCHES entry, at most 2 x 900 s plus extraction
-TIMEOUTS = {"experiments.receiver.typed": 7200,
+TIMEOUTS = {"experiments.receiver.typed": 7200, "experiments.receiver.unopened": 7200,
             "experiments.custody.explore_model": 3600,  # 2 tasks runs without a time limit
             "experiments.custody.compare_builds": 2400, "experiments.custody.races": 3600}
 
@@ -194,7 +197,8 @@ def not_run(report) -> list:
 def run_job(name: str, out: Path, dev: bool) -> str:
     began = time.perf_counter()
     target = out / f"{FILES.get(name, name)}.json"
-    if dev and name in ("e1_ablation", "e1_revised", "typed_final", "marking_final", "outside"):
+    if dev and name in ("e1_ablation", "e1_revised", "typed_final", "unopened", "marking_final",
+                        "outside"):
         return f"{name}: skipped, it runs the real rules on the test cases"
     if name == "outside" and outside.missing_data():
         return (f"{name}: skipped, no records in {outside.convert.data_folder()} (set "

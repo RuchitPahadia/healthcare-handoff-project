@@ -78,3 +78,26 @@ export async function checkAndAccept(app: App, to: Person, id: string) {
   const { version } = (await app.api(to, 'GET', `/handoffs/${id}`)) as { version: number }
   await app.api(to, 'POST', `/handoffs/${id}/accept`, { expected_version: version })
 }
+
+/** Start a check through the API and miss every question. Resolves to its id. */
+export async function failCheck(app: App, to: Person, id: string) {
+  interface Check {
+    id: string
+    status: string
+    question: { id: string; options: { id: string }[] } | null
+  }
+  let check = (await app.api(to, 'POST', `/handoffs/${id}/checks`, {
+    timezone: 'Asia/Kolkata',
+  })) as Check
+  while (check.question) {
+    const { id: asked, options } = check.question
+    const [{ body }] = storedQuestions(app, 'c.id = ? AND q.id = ?', check.id, asked)
+    const wrong = options.find((option) => option.id !== body.option_id)
+    const answered = await app.api(to, 'POST', `/checks/${check.id}/answers`, {
+      question_id: asked,
+      ...(wrong ? { option_id: wrong.id } : { not_sure: true }),
+    })
+    check = (answered as { check: Check }).check
+  }
+  return check.id
+}

@@ -132,9 +132,14 @@ export interface CreatePatientRequest {
   date_of_birth?: string
 }
 
-/** A handoff in a list: what a row shows, without what the receiver check asks. */
+/**
+ * A handoff in a list: what a row shows, without what the receiver check asks. Before its
+ * receiver has opened it, they get no summary, priority, override, reason or version either.
+ */
 export interface HandoffEntry {
   id: string
+  /** Missing in an answer of an older server, which means true. */
+  opened?: boolean
   patient_id: string
   patient_name: string | null
   patient_mrn: string | null
@@ -145,11 +150,11 @@ export interface HandoffEntry {
   assigned_to_email: string | null
   assigned_to_name: string | null
   status: HandoffStatus
-  priority: Priority
+  priority: Priority | null
   is_ready: boolean
-  diagnosis_summary: string
+  diagnosis_summary: string | null
   follow_up_deadline: string | null
-  version: number
+  version: number | null
   created_at: string
   updated_at: string
   /** The latest submit; null while the handoff is a draft. */
@@ -160,7 +165,7 @@ export interface HandoffEntry {
   responsible_id: string
   responsible_email: string | null
   responsible_name: string | null
-  content_version: number
+  content_version: number | null
   /** The shift handover it belongs to; stays after the end. */
   session_id: string | null
   check: CheckSummary
@@ -172,6 +177,10 @@ export interface HandoffEntry {
 }
 
 export interface Handoff extends HandoffEntry {
+  priority: Priority
+  diagnosis_summary: string
+  version: number
+  content_version: number
   pending_tests: string | null
   medication_changes: string | null
   additional_notes: string | null
@@ -181,14 +190,14 @@ export interface Handoff extends HandoffEntry {
 }
 
 export interface Returned {
-  reason: string
+  reason: string | null
   at: string
   by_email: string | null
   by_name: string | null
 }
 
 export interface Escalation {
-  reason: string
+  reason: string | null
   action_taken: string | null
   at: string
   by_email: string | null
@@ -215,6 +224,15 @@ export interface Override {
   reason: string
   at: string
   skipped: string[]
+}
+
+/** A task the user owns in a handoff they receive and have not opened. */
+export interface UnopenedTask {
+  id: string
+  handoff_id: string
+  patient_name: string | null
+  handoff_status: string
+  unopened: true
 }
 
 /** All a receiver may see of a handoff while their check on it is open. */
@@ -299,7 +317,7 @@ export interface MyTask extends HandoffItem {
 }
 
 export interface MyTasks {
-  owned: (MyTask | LockedHandoff)[]
+  owned: (MyTask | LockedHandoff | UnopenedTask)[]
   proposed: (MyTask | LockedHandoff)[]
   /** Unanswered questions on handoffs the user sent, oldest first. */
   questions: InboxQuestion[]
@@ -383,6 +401,8 @@ export interface Check {
   asked: number
   budget: number
   question: CheckQuestion | null
+  /** Once the check is over. Null while it is open. */
+  attempts_left?: number | null
 }
 
 export interface CheckAnswer {

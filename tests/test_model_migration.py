@@ -1,4 +1,4 @@
-"""Migrations 0002 to 0006 on a database that already holds rows."""
+"""Migrations 0002 to 0007 on a database that already holds rows."""
 
 import json
 
@@ -270,7 +270,9 @@ def test_wards_come_and_go_without_touching_a_row(old_database):
 
     command.upgrade(alembic_config(), "0006")
 
-    assert schema_differences(old_database) == []
+    # only what 0007 adds is missing
+    assert {d[1].name for d in schema_differences(old_database)} == {
+        "handoff_openings", "ix_handoff_openings_user_id"}
     after = every_row(old_database)
     assert (after.pop("wards"), after.pop("shift_sessions")) == ([], [])
     for table, column in (("users", "ward_id"), ("patients", "ward_id"),
@@ -302,3 +304,22 @@ def test_wards_come_and_go_without_touching_a_row(old_database):
 
     command.upgrade(alembic_config(), "head")
     assert schema_differences(old_database) == []
+
+
+def test_whoever_accepted_has_opened_and_nobody_else(old_database):
+    """Nothing says who read what before 0007. The rows of the other tables stay as they are."""
+    command.upgrade(alembic_config(), "0006")
+    run(old_database, "UPDATE handoffs SET content_version = 4 WHERE id = 'accepted'")
+    before = every_row(old_database)
+
+    command.upgrade(alembic_config(), "0007")
+
+    assert schema_differences(old_database) == []
+    opened = rows(old_database, "SELECT handoff_id, user_id, content_version FROM handoff_openings")
+    assert opened == {"accepted": ("receiver", 4), "completed": ("receiver", 1),
+                      "esc_after": ("receiver", 1)}
+
+    command.downgrade(alembic_config(), "0006")
+    assert every_row(old_database) == before
+    command.upgrade(alembic_config(), "head")
+    assert len(rows(old_database, "SELECT handoff_id, user_id FROM handoff_openings")) == 3

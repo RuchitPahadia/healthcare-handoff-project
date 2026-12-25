@@ -7,6 +7,7 @@ from app.models.handoff import Handoff, HandoffStatusEnum, IllnessSeverityEnum
 from app.models.patient import Patient
 
 from app.api.check_lock import ensure_not_locked, locked_entries, locked_stub
+from app.api.openings import note_opened
 from app.api.v1.search import MAX_SEARCH, patient_matches
 from app.api.v1.serializers import entries_for, handoff_response, patient_names
 from app import policy
@@ -56,6 +57,14 @@ URGENT = (
 
 router = APIRouter(prefix="/handoffs", tags=["handoffs"])
 
+
+def _whole(db: Session, user: CurrentUser, handoff: Handoff) -> HandoffResponse:
+    """The handoff with its content. Its receiver has opened it from here on: the caller
+    commits that together with the rest."""
+    note_opened(db, user, handoff)
+    return handoff_response(db, handoff)
+
+
 # Every mutating route keeps the row it authorised in a variable until the write
 # is done. The session then hands the service that same object, so the version
 # check refuses the write if anyone changed the row after the access check.
@@ -97,7 +106,7 @@ def create_handoff(
         # does not, as it gives sight of the patient itself.
         policy.require_may_hand_over(
             db, caller_now(db, current_user), patient.id, besides=handoff.id)
-        response = handoff_response(db, handoff)
+        response = _whole(db, current_user, handoff)
 
     return response
 
@@ -163,7 +172,10 @@ def get_handoff(
     policy.require_participant(current_user, handoff)
     ensure_not_locked(db, handoff, current_user)
 
-    return handoff_response(db, handoff)
+    response = handoff_response(db, handoff)
+    if note_opened(db, current_user, handoff):  # the first time only
+        db.commit()
+    return response
 
 
 @router.patch("/{handoff_id}", response_model=HandoffResponse)
@@ -189,7 +201,7 @@ def update_handoff(
             else [(f.kind, stored_payload(f)) for f in request.facts],
             **request.model_dump(exclude_unset=True, exclude={"expected_version", "facts"}),
         )
-        response = handoff_response(db, handoff)
+        response = _whole(db, current_user, handoff)
 
     return response
 
@@ -232,7 +244,7 @@ def submit_handoff(
         handoff = service.submit_handoff(
             handoff_id, current_user.user_id, _expected(request),
             [(a.code, a.field, a.reason) for a in (request.acknowledgements if request else [])])
-        response = handoff_response(db, handoff)
+        response = _whole(db, current_user, handoff)
 
     return response
 
@@ -260,7 +272,7 @@ def accept_handoff(
         # an override ends the check on this handoff only; one on another may still hide it
         check_id = policy.open_check_id(db, current_user.user_id, handoff_id)
         if check_id is None:
-            response = handoff_response(db, handoff)
+            response = _whole(db, current_user, handoff)
         else:
             names = patient_names(db, {handoff.patient_id})
             response = locked_stub(handoff, names.get(handoff.patient_id), check_id)
@@ -284,7 +296,7 @@ def return_handoff(
         ensure_not_locked(db, authorised, current_user)
         handoff = service.return_handoff(
             handoff_id, current_user.user_id, request.reason, request.expected_version)
-        response = handoff_response(db, handoff)
+        response = _whole(db, current_user, handoff)
 
     return response
 
@@ -305,7 +317,7 @@ def reassign_handoff(
         handoff = service.reassign_handoff(
             handoff_id, current_user.user_id, request.to, request.reason,
             request.expected_version)
-        response = handoff_response(db, handoff)
+        response = _whole(db, current_user, handoff)
 
     return response
 
@@ -326,7 +338,7 @@ def resolve_escalation(
         ensure_not_locked(db, authorised, current_user)
         handoff = service.resolve_escalation(
             handoff_id, current_user.user_id, request.action_taken, request.expected_version)
-        response = handoff_response(db, handoff)
+        response = _whole(db, current_user, handoff)
 
     return response
 
@@ -397,6 +409,6 @@ def complete_handoff(
         ensure_not_locked(db, authorised, current_user)
         handoff = service.complete_handoff(
             handoff_id, current_user.user_id, _expected(request))
-        response = handoff_response(db, handoff)
+        response = _whole(db, current_user, handoff)
 
     return response

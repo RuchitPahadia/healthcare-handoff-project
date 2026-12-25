@@ -10,7 +10,7 @@ from app.services.check_service import CheckService
 from tests import helpers
 from tests.check_api.conftest import right_body, right_texts, wrong_body
 
-CHECK_KEYS = {"id", "handoff_id", "status", "asked", "budget", "question"}
+CHECK_KEYS = {"id", "handoff_id", "status", "asked", "budget", "question", "attempts_left"}
 QUESTION_KEYS = {"id", "prompt", "is_follow_up", "answer_type", "options", "units", "timezone"}
 UNITS = ["mg", "mcg", "g", "units", "ml", "mmol", "puffs", "tablets"]
 
@@ -22,6 +22,7 @@ def rows(db, check_id):
 
 def assert_shows_only_current(db, check: dict, source_line=None):
     assert set(check) == CHECK_KEYS
+    assert (check["attempts_left"] is None) == (check["status"] == "OPEN")
     text = json.dumps(check)
     question = check["question"]
     current = None if question is None else question["id"]
@@ -270,6 +271,7 @@ def test_an_override_during_a_check_uses_up_an_attempt(api):
         assert api.check_row(check["id"]).status.value == "FAILED"
         summary = api.client.get(f"/handoffs/{handoff_id}", headers=api.sender).json()["check"]
         assert (summary["failed_count"], summary["attempts_left"]) == (used, 3 - used)
+        assert api.get(check["id"]).json()["attempts_left"] == 3 - used  # says it by itself
     refused = api.start(handoff_id)
     assert (refused.status_code, refused.json()["error"]) == (409, "CHECK_ATTEMPTS_USED")
     # urgent care is never blocked

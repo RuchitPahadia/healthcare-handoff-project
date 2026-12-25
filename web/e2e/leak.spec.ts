@@ -5,7 +5,7 @@ import { chromium, expect, test, type Page } from '@playwright/test'
 import {
   checkIsOpen, closeChecks, demoHandoffs, settled, startApp, storedQuestions, type App,
 } from './app'
-import { inHours, sentHandoff, writeAndSend, type Content } from './make'
+import { failCheck, inHours, sentHandoff, writeAndSend, type Content } from './make'
 
 let app: App
 
@@ -156,6 +156,55 @@ test('an open check hides everything, and nothing changes with the severity', as
     await page.goto(`${app.url}/handoffs/${id}`)
     await expect(page).toHaveURL(/\/checks\//)
   }
+})
+
+test('before a receiver opens a handoff, the lists show nothing of what it says', async ({
+  page,
+  context,
+}) => {
+  const words = ['Quokka', 'Narwhal', 'Critical priority']
+  const id = await sentHandoff(app, 'doctor1', 'intern', {
+    illness_severity: 'UNSTABLE',
+    priority: 'CRITICAL',
+    diagnosis_summary: 'Quokka fever, watched overnight.',
+    facts: [{ kind: 'CONTINGENCY', payload: { condition: 'Fever', action: 'Take cultures' } }],
+    tasks: [{ title: 'Repeat Narwhal level', item_type: 'LAB_TEST', due_date: inHours(5) }],
+  })
+  await app.signIn(context, 'intern')
+  const answers: string[] = []
+  page.on('response', async (response) => {
+    const { pathname } = new URL(response.url())
+    if (pathname.startsWith('/api/')) answers.push(await response.text().catch(() => ''))
+  })
+  const paths = ['/', '/handoffs', '/handoffs?filter=waiting&sort=newest', '/tasks']
+  const read = async () => {
+    const seen: string[] = []
+    for (const path of paths) {
+      await page.goto(app.url + path)
+      await settled(page)
+      seen.push(await text(page))
+    }
+    return seen.join('\n')
+  }
+
+  const before = await read()
+  expect(before).toContain('Open the handoff to read it')
+  expect(before).toContain('Unstable')
+  expect(words.filter((word) => before.includes(word))).toEqual([])
+
+  // The page of a check that is over has not shown the handoff either.
+  const checkId = await failCheck(app, 'intern', id)
+  await page.goto(`${app.url}/checks/${checkId}`)
+  await expect(page.getByText('Attempts left: 2.')).toBeVisible()
+  expect(await read()).toBe(before)
+  const sent = answers.join('\n')
+  expect(sent).toContain(id)
+  expect(['Quokka', 'Narwhal', 'CRITICAL'].filter((word) => sent.includes(word))).toEqual([])
+
+  await page.goto(`${app.url}/handoffs/${id}`)
+  await expect(page.getByText('Quokka fever, watched overnight.')).toBeVisible()
+  const after = await read()
+  expect(words.filter((word) => !after.includes(word))).toEqual([])
 })
 
 test('Back does not bring the old page out of the memory of the browser', async ({ channel }) => {
@@ -331,6 +380,8 @@ test('an open check shows nothing of it on the shift handover pages', async ({
     }
   })
 
+  // Opened before the first reading: a row fills in once its handoff has been opened.
+  await app.api('nurse2', 'GET', `/handoffs/${open}`)
   const paths = [`/shifts/${session.id}`, '/shifts', '/', '/shifts/new']
   const at = new Date()
   await page.clock.setFixedTime(at)

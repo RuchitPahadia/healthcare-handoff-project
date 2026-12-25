@@ -103,6 +103,9 @@ def test_a_list_does_not_send_what_the_check_asks(world):
 
     alone = world.handoff()
     assert CONTENT <= set(alone) and "Canaricillin" in str(alone)
+    unread = get(world, "/handoffs", world.receiver)["items"][0]
+    assert "canar" not in str(unread).lower() and unread["diagnosis_summary"] is None
+    get(world, world.url, world.receiver)  # from here on the lists say what the page said
     for headers in (world.sender, world.receiver, owner, admin):
         for query in ("", "?sort=urgent", "?status=DRAFT", "?q=Synthetic"):
             listed = get(world, f"/handoffs{query}", headers)["items"]
@@ -129,6 +132,8 @@ def test_who_only_owns_a_task_gets_no_reason_in_the_list(world):
         assert done.status_code == 200, done.text
 
     act("escalate", world.sender, reason="Canary rash after amoxicillin")
+    assert "Canary" not in str(listed(world.receiver))  # who has not opened it either
+    get(world, world.url, world.receiver)
     assert "Canary" in str(listed(world.receiver)) and "Canary" not in str(listed(owner))
     act("accept", world.receiver, override=True, reason="Canary cannot wait")
     assert "Canary" in str(world.handoff()) and "Canary" not in str(listed(owner))

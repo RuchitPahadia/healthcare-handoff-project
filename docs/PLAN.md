@@ -93,7 +93,7 @@ Records: first answers are stored apart from follow-ups. `GET /me/missed-facts` 
 
 Known limits, for the README:
 - Another browser or device opened beforehand, a screenshot, a printout or a colleague defeats the hiding. Other tabs of the same browser load again when a check opens.
-- The lists show the summary, the deadline and the offered tasks before a check. The best attacker lives on them.
+- The lists show the severity and the deadline before a handoff is opened, and the summary and the tasks from then on. Until 25 December 2026 they showed all of it at once, and the best attacker lived on it.
 - Right answers show recall of selected facts, not clinical understanding.
 - **A passed check does not prove that the handoff was opened.** Someone who never opens it can still collect facts from the checks they are allowed on one content (3 failures and 2 free restarts, not counting checks that someone else ended): a miss shows its source line, a prompt can name another question's answer, some answers have a likely default, and the number of questions gives the severity away. A handoff with few facts is the weakest case, because soon nothing is left to ask that was not shown.
 - A sender's own wording can stand out, because the wrong options come from fixed lists. A field like that is asked only when the fact has no other question. A contingency often has none, so this limit is reduced, not removed.

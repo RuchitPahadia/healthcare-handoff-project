@@ -276,7 +276,7 @@ def test_a_database_with_a_revision_is_upgraded(tmp_path, monkeypatch):
     main.run_migrations()
 
     with contextlib.closing(sqlite3.connect(path)) as connection:
-        assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == ("0006",)
+        assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == ("0007",)
 
 
 # --- --demo on a database that has the demo accounts -------------------------

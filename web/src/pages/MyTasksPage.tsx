@@ -5,7 +5,7 @@ import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Layout } from '../components/common/Layout'
 import { PageHeading } from '../components/common/PageHeading'
-import { LockedRow } from '../components/handoffs/HandoffRow'
+import { LockedRow, UnopenedTasksRow } from '../components/handoffs/HandoffRow'
 import { InboxRow } from '../components/handoffs/Questions'
 import { TaskCard } from '../components/handoffs/TaskCard'
 import { useAuth } from '../hooks/useAuth'
@@ -50,7 +50,12 @@ export const MyTasksPage: React.FC = () => {
     : []
   const questions = data?.tasks.questions ?? []
   const nothing =
-    groups && !own.length && !groups.locked.length && !groups.offered.length && !questions.length
+    groups &&
+    !own.length &&
+    !groups.locked.length &&
+    !groups.unopened.length &&
+    !groups.offered.length &&
+    !questions.length
 
   const card = (task: MyTask) => (
     <TaskCard
@@ -78,7 +83,12 @@ export const MyTasksPage: React.FC = () => {
   return (
     <Layout title="My tasks" noPrint>
       <div className="space-y-7">
-        <PageHeading>My tasks</PageHeading>
+        <div>
+          <PageHeading>My tasks</PageHeading>
+          <p className="mt-1 text-muted">
+            A task offered to you is listed here once you have opened its handoff.
+          </p>
+        </div>
         <ErrorMessage message={error} quiet={!!data} />
         {!data && !isLoading && (
           <Button variant="secondary" onClick={() => void reload()}>
@@ -86,7 +96,7 @@ export const MyTasksPage: React.FC = () => {
           </Button>
         )}
         {!data && isLoading && <p>Loading...</p>}
-        {nothing && <p>You have no open tasks, and none is offered to you.</p>}
+        {nothing && <p>You have no open tasks here.</p>}
 
         {groups && groups.locked.length > 0 && (
           <Section title="Continue your check">
@@ -99,6 +109,13 @@ export const MyTasksPage: React.FC = () => {
           <Section title="Questions for you">
             {questions.map((question) => (
               <InboxRow key={question.id} question={question} now={data.loadedAt} />
+            ))}
+          </Section>
+        )}
+        {groups && groups.unopened.length > 0 && (
+          <Section title="Read the handoff first">
+            {groups.unopened.map((entry) => (
+              <UnopenedTasksRow key={entry.handoff_id} entry={entry} />
             ))}
           </Section>
         )}

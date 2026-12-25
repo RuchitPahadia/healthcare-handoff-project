@@ -6,7 +6,7 @@ import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Layout } from '../components/common/Layout'
 import { PageHeading } from '../components/common/PageHeading'
 import { Due } from '../components/common/Tags'
-import { HandoffRow, LockedRow } from '../components/handoffs/HandoffRow'
+import { HandoffRow, LockedRow, UnopenedTasksRow } from '../components/handoffs/HandoffRow'
 import { InboxRow } from '../components/handoffs/Questions'
 import { SessionRow } from '../components/shifts/SessionRow'
 import { useAuth } from '../hooks/useAuth'
@@ -237,7 +237,7 @@ export const HomePage: React.FC = () => {
         </Section>
       )}
 
-      {view && view.tasks.length > 0 && (
+      {view && (view.tasks.length > 0 || view.unopened.length > 0) && (
         <Section
           title="Your tasks"
           after={
@@ -248,6 +248,9 @@ export const HomePage: React.FC = () => {
             </p>
           }
         >
+          {view.unopened.map((entry) => (
+            <UnopenedTasksRow key={entry.handoff_id} entry={entry} />
+          ))}
           {view.tasks.map(({ task, workable }) => (
             <TaskRow
               key={task.id}

@@ -1,6 +1,7 @@
 """python -m app.seed: the first admin, and synthetic demo data."""
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -180,3 +181,18 @@ def test_a_demo_nurse_can_hand_the_ward_over_to_the_other(client, db_engine, cap
         "receiver_id": receiver["id"], "patient_ids": [p["id"] for p in patients]})
 
     assert (page.status_code, page.json()["total"]) == (201, 3), page.text
+
+
+def test_what_the_demo_people_accepted_counts_as_opened(client, db_engine, capsys):
+    """Otherwise their own tasks would be hidden from them on the first page of the demo."""
+    assert seed.main(["demo"], engine=db_engine) == 0
+    password = re.search(r"demo.doctor1@example.com\s+\w+\s+(\S+)", capsys.readouterr().out).group(1)
+    meera = helpers.login(client, "demo.doctor1@example.com", password)
+
+    tasks = client.get("/me/tasks", headers=meera).json()["owned"]
+    received = client.get("/handoffs?role=receiver", headers=meera).json()["items"]
+
+    assert {t["title"] for t in tasks if t["handoff_status"] == "ACCEPTED"} == {
+        "Record glucose before meals", "Review the metformin dose"}
+    assert {h["status"]: h["opened"] for h in received} == {
+        "ACCEPTED": True, "COMPLETED": True, "ESCALATED": False}

@@ -8,6 +8,7 @@ from typing import List
 from sqlalchemy.orm import Session
 
 from app import policy
+from app.api.openings import unopened_ids
 from app.auth.schemas import UserResponse
 from app.dependencies import CurrentUser
 from app.domain import custody
@@ -224,10 +225,26 @@ def handoff_entries(db: Session, handoffs: List[Handoff]) -> List[HandoffEntry]:
     ]
 
 
+# what a list keeps from a receiver who has not opened the handoff, besides the reasons;
+# each task and each edit adds one to the versions, so they would count the tasks
+UNOPENED = dict.fromkeys(
+    ("diagnosis_summary", "priority", "override", "version", "content_version"))
+
+
 def entries_for(db: Session, user: CurrentUser, handoffs: List[Handoff]) -> List[HandoffEntry]:
     """The entries as this reader may see them."""
     entries = handoff_entries(db, handoffs)
-    for handoff, entry in zip(handoffs, entries):
+    unopened = unopened_ids(db, user, handoffs)
+    for place, handoff in enumerate(handoffs):
+        if handoff.id in unopened:
+            # whoever takes the check reads the handoff first, not the lists
+            entries[place] = entries[place].model_copy(update={**UNOPENED, "opened": False})
+        entry = entries[place]
+        if handoff.id in unopened:
+            if entry.returned:
+                entry.returned.reason = None
+            if entry.escalation:
+                entry.escalation.reason = entry.escalation.action_taken = None
         if not policy.is_participant(user, handoff):
             # who only owns a task may not open it, and people write clinical text as a reason
             entry.returned = entry.escalation = entry.override = None

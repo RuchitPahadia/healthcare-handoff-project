@@ -17,7 +17,17 @@ class MyTask(ItemResponse):
     may_open: bool
 
 
+class UnopenedTask(BaseModel):
+    """A task the caller owns in a handoff they receive and have not opened: that it is there."""
+
+    id: str
+    handoff_id: str
+    patient_name: Optional[str] = None
+    handoff_status: str
+    unopened: bool = True
+
+
 class MyTasksResponse(BaseModel):
-    owned: List[Union[MyTask, LockedHandoff]]
+    owned: List[Union[MyTask, LockedHandoff, UnopenedTask]]
     proposed: List[Union[MyTask, LockedHandoff]]
     questions: List[MyQuestion]

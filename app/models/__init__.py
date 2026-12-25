@@ -11,6 +11,7 @@ from app.models.audit_log import AuditLog
 from app.models.handoff_fact import HandoffFact
 from app.models.receiver_check import ReceiverCheck, ReceiverCheckQuestion
 from app.models.handoff_question import HandoffQuestion
+from app.models.handoff_opening import HandoffOpening
 
 __all__ = [
     "Ward",
@@ -25,4 +26,5 @@ __all__ = [
     "ReceiverCheck",
     "ReceiverCheckQuestion",
     "HandoffQuestion",
+    "HandoffOpening",
 ]

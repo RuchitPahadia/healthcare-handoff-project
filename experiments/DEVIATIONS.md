@@ -215,3 +215,12 @@ registered run.
     earlier report is kept as `results/typed_final_2a6545a.json` and `.md`. Any difference is
     reported here. *Result, added after the run at commit 7eeae29:* every number is the same; only
     the commit and the date differ.
+
+## The lists hide what is not opened (amendment 5)
+44. **The new attackers were changed after a trial, and before the registered run** (25 December 2026).
+    The trial used development seeds (777, learning 778, 60 handoffs a cell). There 6b and 7b passed
+    none of the unstable patients with one fact. The cause was in our test handoffs: they always give
+    an unstable patient the priority High, and the learning cases say Critical. The two are now told
+    the priority. That makes them stronger, and is written down in the addition to amendment 5, which
+    was committed before the code (9e6eefd). `further.py` got two optional inputs for this, a seed
+    and the guess at the priority. Without them it plays as before.

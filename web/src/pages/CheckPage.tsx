@@ -45,7 +45,8 @@ const placeOf = (id: string): CheckPlace => ({
   answer: (questionId, answer) => api.answerCheck(id, questionId, answer),
   reopen: () => api.reopenCheck(id),
   override: (check, reason) => api.override(check.handoff_id, reason),
-  attemptsLeft: (check) => api.getHandoff(check.handoff_id).then((h) => h.check.attempts_left),
+  // Never from the handoff: loading it here would count as having opened it.
+  attemptsLeft: (check) => Promise.resolve(check.attempts_left ?? null),
   handoffPage: (check) => `/handoffs/${check.handoff_id}`,
   passed: {
     text: 'You have not accepted yet. Go to the handoff, finish any task decisions, then choose "Accept handoff".',

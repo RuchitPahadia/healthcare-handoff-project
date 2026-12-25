@@ -196,6 +196,23 @@ test('tasks are grouped by when they are due', () => {
   const ids = (list: { id: string }[]) => list.map((t) => t.id)
   assert.deepEqual(
     Object.values(groups).map(ids),
-    [['x'], ['offer'], ['late'], ['today'], ['later'], ['none']],
+    // the empty one: tasks in handoffs that have to be opened first
+    [['x'], ['offer'], [], ['late'], ['today'], ['later'], ['none']],
   )
+})
+
+test('a task in a handoff that is not opened yet is one row, and is never lost', () => {
+  const unopened = (id: string, handoff_id: string) => ({
+    id, handoff_id, patient_name: 'Asha Rao', handoff_status: 'PENDING_REVIEW', unopened: true as const,
+  })
+  const tasks = {
+    owned: [unopened('t1', 'h1'), unopened('t2', 'h1'), unopened('t3', 'h2')],
+    proposed: [],
+    questions: [],
+  }
+  const view = homeView(data({ tasks }), me, now)
+  assert.deepEqual(view.unopened.map((e) => [e.handoff_id, e.tasks]), [['h1', 2], ['h2', 1]])
+  assert.equal(isQuiet(view), false)
+  assert.equal(homeSummary(view), '')
+  assert.deepEqual(groupTasks(tasks, now).unopened.map((e) => e.tasks), [2, 1])
 })

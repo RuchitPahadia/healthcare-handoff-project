@@ -1,5 +1,5 @@
 // What the home page and the task page list, picked from what was loaded.
-import type { HandoffList, LockedHandoff, MyTask, MyTasks, User } from '../types'
+import type { HandoffList, LockedHandoff, MyTask, MyTasks, UnopenedTask, User } from '../types'
 import { mayOpen } from './permissions.ts'
 import { newestFirst, sickestFirst } from './worklist.ts'
 
@@ -29,14 +29,22 @@ export function lockedChecks(locked: LockedHandoff[]): LockedCheck[] {
   return [...rows.values()]
 }
 
-function splitTasks(entries: (MyTask | LockedHandoff)[]) {
+/** The tasks of one handoff that the user has to open first. */
+export type UnopenedTasks = UnopenedTask & { tasks: number }
+
+function splitTasks(entries: (MyTask | LockedHandoff | UnopenedTask)[]) {
   const locked: LockedHandoff[] = []
+  const unopened = new Map<string, UnopenedTasks>()
   const open: MyTask[] = []
   for (const entry of entries) {
     if ('locked' in entry) locked.push(entry)
-    else if (entry.status !== 'COMPLETED') open.push(entry)
+    else if ('unopened' in entry) {
+      const row = unopened.get(entry.handoff_id)
+      if (row) row.tasks++
+      else unopened.set(entry.handoff_id, { ...entry, tasks: 1 })
+    } else if (entry.status !== 'COMPLETED') open.push(entry)
   }
-  return { locked, open }
+  return { locked, unopened: [...unopened.values()], open }
 }
 
 const due = (task: MyTask) =>
@@ -58,6 +66,7 @@ export function homeView(data: HomeData, user: Pick<User, 'id' | 'role'>, now: n
       [waiting, escalated, mine, owned, proposed].flatMap((list) => list.locked),
     ),
     waiting: waiting.items.toSorted(sickestFirst),
+    unopened: owned.unopened,
     // The server's list also has handoffs where the user only owns a task.
     escalated: escalated.items.filter((h) => mayOpen(h, user)).sort(sickestFirst),
     tasks: owned.open
@@ -146,6 +155,7 @@ export function groupTasks(tasks: MyTasks, now: number) {
   return {
     locked: lockedChecks([...proposed.locked, ...owned.locked]),
     offered: proposed.open,
+    unopened: owned.unopened,
     overdue,
     today: dueToday,
     later,

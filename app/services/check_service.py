@@ -487,7 +487,18 @@ class CheckService:
         return CheckResponse(
             id=check.id, handoff_id=check.handoff_id, status=check.status.value,
             asked=sum(1 for r in rows if r.asked_at is not None and not r.is_follow_up),
-            budget=check.budget, question=question)
+            budget=check.budget, question=question, attempts_left=self._attempts_left(check))
+
+    def _attempts_left(self, check: ReceiverCheck) -> Optional[int]:
+        """So that the page of a finished check need not load the handoff to say it."""
+        if check.status == CheckStatusEnum.OPEN:
+            return None
+        failed = self.db.query(ReceiverCheck.id).filter(
+            ReceiverCheck.handoff_id == check.handoff_id,
+            ReceiverCheck.receiver_id == check.receiver_id,
+            ReceiverCheck.content_version == check.content_version,
+            ReceiverCheck.status == CheckStatusEnum.FAILED).count()
+        return max(0, custody.MAX_FAILED_CHECKS - failed)
 
 
 def _option_rng(handoff_id: str) -> receiver_check.OptionRng:

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import type { HandoffEntry } from '../../types'
 import { useAuth } from '../../hooks/useAuth'
 import { acceptedByOverride } from '../../utils/custody'
-import type { LockedCheck } from '../../utils/home'
+import type { LockedCheck, UnopenedTasks } from '../../utils/home'
 import { PRIORITY_LABELS } from '../../utils/format'
 import { personName } from '../../utils/people'
 import { mayOpen } from '../../utils/permissions'
@@ -59,7 +59,9 @@ export const HandoffRow: React.FC<HandoffRowProps> = ({
             name
           )}
         </Title>
-        {handoff.diagnosis_summary ? (
+        {handoff.opened === false ? (
+          <p className="text-muted">Open the handoff to read it</p>
+        ) : handoff.diagnosis_summary ? (
           <p className="line-clamp-2">{handoff.diagnosis_summary}</p>
         ) : (
           <p className="text-muted">No summary yet</p>
@@ -86,18 +88,22 @@ export const HandoffRow: React.FC<HandoffRowProps> = ({
             <Person name={handoff.responsible_name} email={handoff.responsible_email} />
           </p>
         )}
-        <p className={priority === 'CRITICAL' ? 'font-semibold' : ''}>
-          {PRIORITY_LABELS[priority]} priority
-        </p>
+        {priority && (
+          <p className={priority === 'CRITICAL' ? 'font-semibold' : ''}>
+            {PRIORITY_LABELS[priority]} priority
+          </p>
+        )}
         {acceptedByOverride(handoff) && (
           <p>
             <OverrideTag />
           </p>
         )}
-        {status === 'ESCALATED' && handoff.escalation && (
+        {status === 'ESCALATED' && handoff.escalation?.reason && (
           <p className="text-unstable">Reason: {handoff.escalation.reason}</p>
         )}
-        {status === 'DRAFT' && handoff.returned && <p>Returned: {handoff.returned.reason}</p>}
+        {status === 'DRAFT' && handoff.returned && (
+          <p>{handoff.returned.reason ? `Returned: ${handoff.returned.reason}` : 'Returned'}</p>
+        )}
         {extra}
       </div>
 
@@ -109,6 +115,26 @@ export const HandoffRow: React.FC<HandoffRowProps> = ({
       ) : (
         <p className="text-sm text-muted">You only own a task here.</p>
       )}
+    </li>
+  )
+}
+
+/** Tasks the user owns in a handoff they have to open first: whose, and how many. */
+export const UnopenedTasksRow: React.FC<{ entry: UnopenedTasks }> = ({ entry }) => {
+  const name = entry.patient_name ?? 'Unknown patient'
+  return (
+    <li className="row flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-5">
+      <div className="min-w-0 break-words">
+        <h3>{name}</h3>
+        <p className="text-muted">
+          {entry.tasks === 1 ? 'One task of yours is' : `${entry.tasks} tasks of yours are`} in a
+          handoff you have not opened
+        </p>
+      </div>
+      <Link to={`/handoffs/${entry.handoff_id}`} className={`${buttonClass('secondary')} shrink-0`}>
+        Read handoff
+        <span className="sr-only"> for {name}</span>
+      </Link>
     </li>
   )
 }

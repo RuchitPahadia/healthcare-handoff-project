@@ -67,6 +67,7 @@ class CheckResponse(BaseModel):
     asked: int
     budget: int
     question: Optional[QuestionResponse] = None
+    attempts_left: Optional[int] = None  # on this content, once the check is over
 
 
 class AnswerResponse(BaseModel):

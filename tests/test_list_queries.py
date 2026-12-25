@@ -257,6 +257,9 @@ def test_tasks_name_who_they_are_offered_to_and_the_state_of_their_handoff(file_
     admin = helpers.user(file_client, "admin@example.com", "admin")[1]
     mine = lambda headers, kind: file_client.get("/me/tasks", headers=headers).json()[kind][0]
 
+    # what is offered shows once the receiver has opened the handoff
+    assert file_client.get("/me/tasks", headers=world.receiver).json()["proposed"] == []
+    assert file_client.get(world.url, headers=world.receiver).status_code == 200
     offered = mine(world.receiver, "proposed")
     assert (offered["handoff_status"], offered["handoff_assigned_to"], offered["may_open"],
             offered["proposed_to_name"]) == (

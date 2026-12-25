@@ -8,7 +8,7 @@ import { Modal } from '../components/common/Modal'
 import { PageHeading } from '../components/common/PageHeading'
 import { LockedRow } from '../components/handoffs/HandoffRow'
 import { AddPatients, EndShift, TakeOut } from '../components/shifts/ShiftDialogs'
-import { ShiftPatientRow } from '../components/shifts/ShiftPatientRow'
+import { ShiftHeadings, ShiftPatientRow } from '../components/shifts/ShiftPatientRow'
 import { useAuth } from '../hooks/useAuth'
 import { useNow } from '../hooks/useNow'
 import { useReloadOnCheck } from '../hooks/useReloadOnCheck'
@@ -114,6 +114,7 @@ const Shift: React.FC<{ id: string }> = ({ id }) => {
           <section aria-label="Patients">
             <h2 className="mb-2 text-lg">Patients</h2>
             <ul className="rows">
+              <ShiftHeadings />
               {data.items.map((handoff) => (
                 <ShiftPatientRow key={handoff.id} handoff={handoff} user={user!} now={now} />
               ))}

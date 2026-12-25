@@ -15,6 +15,20 @@ function actionFor(handoff: HandoffEntry, userId: string) {
   return 'Open'
 }
 
+const GRID =
+  'grid items-center gap-x-3 gap-y-1 px-4 md:grid-cols-[8.25rem_minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,1fr)_7.5rem]'
+
+/** The column names, from the width where there are columns. Each row says them too. */
+export const ShiftHeadings: React.FC = () => (
+  <li aria-hidden="true" className={`${GRID} hidden py-1 text-sm font-semibold md:grid`}>
+    <span>Severity</span>
+    <span>Patient</span>
+    <span>Deadline</span>
+    <span>Status</span>
+    <span>Responsible</span>
+  </li>
+)
+
 /** A compact row: 36 px high on a desktop, with targets of 44 px below that. */
 export const ShiftPatientRow: React.FC<{ handoff: HandoffEntry; user: User; now: number }> = ({
   handoff,
@@ -26,7 +40,7 @@ export const ShiftPatientRow: React.FC<{ handoff: HandoffEntry; user: User; now:
   return (
     <li
       data-handoff={handoff.id}
-      className="grid items-center gap-x-3 gap-y-1 px-4 py-2 md:grid-cols-[8.25rem_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_8rem] lg:min-h-9 lg:py-0"
+      className={`${GRID} py-2 lg:min-h-9 lg:py-0`}
     >
       <div className="justify-self-start">
         <Severity value={handoff.illness_severity} />
@@ -48,7 +62,8 @@ export const ShiftPatientRow: React.FC<{ handoff: HandoffEntry; user: User; now:
         )}
       </p>
       <p className="min-w-0 text-sm break-words" title={handoff.responsible_email ?? undefined}>
-        Responsible: {personName(handoff.responsible_name)}
+        <span className="md:sr-only">Responsible: </span>
+        {personName(handoff.responsible_name)}
       </p>
       {mayOpen(handoff, user) ? (
         <Link

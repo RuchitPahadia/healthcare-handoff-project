@@ -24,7 +24,8 @@ export const ShiftLine: React.FC<{
         to={list}
         className="link inline-flex min-h-11 items-center"
         onClick={(e) => {
-          if (!onBack) return
+          // A new tab leaves this page as it is.
+          if (!onBack || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return
           e.preventDefault()
           onBack(list)
         }}

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { Printer } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api, leaveForCheck } from '../api/client'
@@ -32,6 +32,7 @@ import { formatDateTime } from '../utils/format'
 import { ownName, personName } from '../utils/people'
 import { handoffPermissions, type HandoffPermissions } from '../utils/permissions'
 import { nextPatient } from '../utils/shift'
+import { UNSENT, unsentBox } from '../utils/unsent'
 import { DraftPage } from './DraftPage'
 
 type Dialog = 'item' | 'return' | 'escalate' | 'resolve' | null
@@ -115,6 +116,7 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
   useReloadOnCheck(!data || !handoffPermissions(data.handoff, user).edit)
   const shift = useShift(data?.handoff)
   const navigate = useNavigate()
+  const page = useRef<HTMLDivElement>(null)
 
   if (!data) {
     return (
@@ -183,9 +185,20 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
     main = { label: 'Resolve escalation', run: () => setDialog('resolve') }
   }
 
+  /** Nothing here saves itself: leaving would lose a question or a note not sent yet. */
+  const maySetOff = () => {
+    setError('')
+    const box = unsentBox(page.current!)
+    if (!box) return true
+    setError(UNSENT)
+    // After the message, which takes the focus when it appears.
+    setTimeout(() => box.focus())
+    return false
+  }
+
   // Picked when pressed: the list may have moved on since this page was read.
   const openNext = async () => {
-    setError('')
+    if (!maySetOff()) return
     try {
       const fresh = await api.getShiftSession(shift!.id)
       const next = nextPatient(fresh, user.id, id)
@@ -331,13 +344,13 @@ const HandoffDetail: React.FC<{ id: string; user: User }> = ({ id, user }) => {
       {!mayPrint && (
         <p className="hidden print:block">Printing is possible after you have accepted this handoff.</p>
       )}
-      <div className={`space-y-5 ${mayPrint ? '' : 'print:hidden'}`}>
+      <div ref={page} className={`space-y-5 ${mayPrint ? '' : 'print:hidden'}`}>
         <PrintedBy name={ownName(user)} />
         <ErrorMessage message={error} />
         <ErrorMessage message={loadError} quiet />
 
         {shift?.holds && (
-          <ShiftLine shift={shift}>
+          <ShiftLine shift={shift} onBack={(to) => maySetOff() && navigate(to)}>
             {hasNext && (
               // The page's one filled button, if nothing else on it is.
               <Button variant={main ? 'secondary' : 'primary'} onClick={() => void openNext()}>

@@ -95,3 +95,10 @@ test('the texts of what is left', () => {
     { id: 'z', name: 'A patient not listed here', need: 'Not done yet: load the page again' },
   ])
 })
+
+// The contract's rule as it is: a draft saved but not sent is still the first one.
+test('saving without sending goes back and forth between the first two drafts', () => {
+  const items = [entry('a'), entry('b'), entry('c')]
+  assert.equal(nextPatient(session(items), 's', 'a'), 'b')
+  assert.equal(nextPatient(session(items), 's', 'b'), 'a')
+})

@@ -71,7 +71,8 @@ export const PatientPicker: React.FC<{
                   type="checkbox"
                   className="size-5 shrink-0 accent-accent"
                   checked={chosen.has(patient.id)}
-                  disabled={!!patient.session_id}
+                  // One ticked before it went elsewhere can still be unticked.
+                  disabled={!!patient.session_id && !chosen.has(patient.id)}
                   onChange={(e) => tick(patient.id, e.target.checked)}
                 />
                 <span className="min-w-0 break-words">

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
-import { errorMessage } from '../api/errors'
+import { errorMessage, namedIds } from '../api/errors'
 import { Button } from '../components/common/Button'
 import { ErrorMessage } from '../components/common/ErrorMessage'
 import { Layout } from '../components/common/Layout'
@@ -74,7 +74,15 @@ const NewShift: React.FC<{ userId: string; ward: { id: string; name: string } }>
       addToast('Shift handover started', 'success')
       navigate(`/shifts/${session.id}`, { replace: true })
     } catch (failure) {
-      setError(errorMessage(failure))
+      // Those already in another open handover of mine are unticked.
+      const taken = namedIds(failure, 'patient_ids')
+      if (taken.length) {
+        setChosen(new Set([...chosen].filter((id) => !taken.includes(id))))
+      }
+      const unticked = taken.length
+        ? `\n${taken.length} of those ticked are in another open shift handover and are unticked now.`
+        : ''
+      setError(errorMessage(failure) + unticked)
       setBusy(false)
     }
   }

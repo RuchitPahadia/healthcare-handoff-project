@@ -46,6 +46,7 @@ import {
 import { setPendingWork } from '../utils/pending'
 import { personName } from '../utils/people'
 import { nextPatient } from '../utils/shift'
+import { UNSENT, unsentBox } from '../utils/unsent'
 
 interface DraftProps {
   handoff: Handoff
@@ -532,12 +533,10 @@ const Draft: React.FC<DraftProps & { onNewest: (handoff: Handoff) => void }> = (
     if (leaving || sending) return
     setStays('')
     // What saves itself is covered below. A reason or an answer is kept only when sent.
-    const unsent = [
-      ...page.current!.querySelectorAll<HTMLTextAreaElement>('[data-unsent] textarea'),
-    ].find((box) => box.value.trim())
+    const unsent = unsentBox(page.current!, '[data-unsent] textarea')
     if (unsent) {
       unsent.focus()
-      setStays('Something you typed here is not sent yet. Send it or clear it first.')
+      setStays(UNSENT)
       return
     }
     setLeaving(true)

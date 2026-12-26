@@ -1,0 +1,7 @@
+attempt 1 FAILED attempts_left 2
+attempt 2 FAILED attempts_left 1
+attempt 3 FAILED attempts_left 0
+after new content: GET /checks/{old} attempts_left = 0 | handoff check.attempts_left = 3
+content_version 1 -> 1
+list, receiver has not fetched it since: opened = True priority = CRITICAL
+questions of the next check: ['Which medication is to be started?', 'What is this patient recorded as allergic to?', 'In the contingency plan, which situation is written for this step: "Take blood cultures"?', 'Which priority is this handoff marked with?']

@@ -1,0 +1,3 @@
+GET hidden handoff: 423
+(200, '{"id":"97df752e-30ea-42dc-82f7-6be5a9c9dbd0","patient_name":"Synthetic Patient","status":"ACCEPTED","locked":true,"check_id":"1e8aa7de4606b8eec19d173be45a31aa"}')
+(409, '{"error":"VERSION_CONFLICT","message":"The record was changed by someone else. Reload and try again.","details":{"current_version":6}}')

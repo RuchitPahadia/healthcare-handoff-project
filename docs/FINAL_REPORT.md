@@ -29,14 +29,15 @@ Tests on 26 December, on the final code: 3,225 Python, 71 web unit and 83 browse
 
 ## The final audit
 
-103 findings: 2 critical, 23 high, 37 medium and 41 low ([FINDINGS.md](../audit/FINDINGS.md)). Every critical and high one is fixed, each with a test or a script that failed before. 44 of them came from fresh reviewers who checked the audit's own fixes, and most of those were faults that the audit had made itself. What stays open is in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+103 findings: 2 critical, 23 high, 37 medium and 41 low ([FINDINGS.md](../audit/FINDINGS.md)). Both critical and 22 of the 23 high ones are fixed, each with a test or a script that failed before. **One high finding is open (F-103): another medicine can pass as a spelling slip if our own list does not have it,** for example clorazepam for lorazepam. The audit is therefore not signed off. 43 of the 103 came from fresh reviewers who checked the audit's own fixes, and most of those were faults that the audit had made itself. What stays open is in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
-**Left for the author to decide:** what an admin's reassignment should hand over (F-14, F-19); whether STOP by drip and START by mouth of one medicine is a contradiction (F-17); whether extra words in a name, such as "PRN", may be left out (F-13); one sentence in the consent form, that the reason typed for an override is kept (F-58).
+**Left for the author to decide:** whether a medicine or allergen may be typed with one wrong letter at all, or an official list is used (F-103); what an admin's reassignment should hand over (F-14, F-19); whether STOP by drip and START by mouth of one medicine is a contradiction (F-17); whether extra words in a name, such as "PRN", may be left out (F-13); one sentence in the consent form, that the reason typed for an override is kept (F-58).
 
 ## Not verified
 
 - People: how long a check takes, whether it helps memory, whether anybody would accept it.
 - The last change to the marking of names was read by no fresh reviewer. A comparison shows that it accepts nothing new, not that nothing wrong is left: every one of the last four reviews still found something.
+- How often an attacker passes a check on a handoff with names that are not asked by typing. The rates come from made-up handoffs with none of those names.
 - PostgreSQL, several server processes, browsers other than Edge, screen readers, real clinical wording.
 - Whether the college must approve the pilot, and whether the original author agrees to the reuse of their code: that repository has no licence file.
 - What 131 references say, line by line: titles, authors and years were checked, and the claims that rest on an abstract. Those that rest on a full text, a patent or a vendor's page were not read again.

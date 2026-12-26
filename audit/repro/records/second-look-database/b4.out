@@ -1,0 +1,29 @@
+down/up/down/up: other tables unchanged: True | schema same after: True | 0006 schema same twice: True
+
+accepted: status=ACCEPTED accepted_at_set=True responsible=receiver openings after upgrade=['receiver']
+   receiver's list before down/up: {'opened': True, 'diagnosis_summary': 'Pneumonia on day two. Monitor closely overnight.', 'priority': 'MEDIUM', 'status': 'ACCEPTED'}
+   receiver's list after        : {'opened': True, 'diagnosis_summary': 'Pneumonia on day two. Monitor closely overnight.', 'priority': 'MEDIUM', 'status': 'ACCEPTED'}
+
+passed check: status=ACCEPTED accepted_at_set=True responsible=receiver openings after upgrade=['receiver']
+   receiver's list before down/up: {'opened': True, 'diagnosis_summary': 'Pneumonia on day two. Monitor closely overnight.', 'priority': 'MEDIUM', 'status': 'ACCEPTED'}
+   receiver's list after        : {'opened': True, 'diagnosis_summary': 'Pneumonia on day two. Monitor closely overnight.', 'priority': 'MEDIUM', 'status': 'ACCEPTED'}
+
+accepted, escalated: status=ESCALATED accepted_at_set=True responsible=receiver openings after upgrade=['receiver']
+   receiver's list before down/up: {'opened': True, 'diagnosis_summary': 'Pneumonia on day two. Monitor closely overnight.', 'priority': 'MEDIUM', 'status': 'ESCALATED'}
+   receiver's list after        : {'opened': True, 'diagnosis_summary': 'Pneumonia on day two. Monitor closely overnight.', 'priority': 'MEDIUM', 'status': 'ESCALATED'}
+
+accepted, escalated, resolved: status=PENDING_REVIEW accepted_at_set=False responsible=receiver openings after upgrade=[]
+   receiver's list before down/up: {'opened': True, 'diagnosis_summary': 'Pneumonia on day two. Monitor closely overnight.', 'priority': 'MEDIUM', 'status': 'PENDING_REVIEW'}
+   receiver's list after        : {'opened': False, 'diagnosis_summary': None, 'priority': None, 'status': 'PENDING_REVIEW'}
+
+not accepted, opened: status=PENDING_REVIEW accepted_at_set=False responsible=sender openings after upgrade=[]
+   receiver's list before down/up: {'opened': True, 'diagnosis_summary': 'Pneumonia on day two. Monitor closely overnight.', 'priority': 'MEDIUM', 'status': 'PENDING_REVIEW'}
+   receiver's list after        : {'opened': False, 'diagnosis_summary': None, 'priority': None, 'status': 'PENDING_REVIEW'}
+
+never accepted, escalated, then handoff reassigned: status=PENDING_REVIEW accepted_at_set=False responsible=colleague openings after upgrade=[]
+   receiver's list before down/up: {'opened': False, 'diagnosis_summary': None, 'priority': None, 'status': 'PENDING_REVIEW'}
+   receiver's list after        : {'opened': False, 'diagnosis_summary': None, 'priority': None, 'status': 'PENDING_REVIEW'}
+
+foreign_key_check: []
+compare_metadata (with types and server defaults): []
+handoff_openings migrated == models: True ([('handoff_id', 'VARCHAR(36)', False), ('user_id', 'VARCHAR(36)', False), ('content_version', 'INTEGER', False), ('opened_at', 'DATETIME', False)], ['handoff_id', 'user_id', 'content_version'], [('handoff_id', 'handoffs', "{'ondelete': 'CASCADE'}"), ('user_id', 'users', '{}')], [('ix_handoff_openings_user_id', ('user_id',), 0)])

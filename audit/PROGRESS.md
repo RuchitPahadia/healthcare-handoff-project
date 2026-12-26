@@ -60,7 +60,7 @@ For a new session: read this first, then `audit/FINDINGS.md`. The branch is `fin
 
 ## Parts 4 and 5 again, 26 December 2026
 
-- Three more reviewers (Sonnet, one after the other) read what the seventh had not seen: the code of the first addition to Amendment 7, the correction of that, and the gate that replaced both. F-90 to F-103, of which 10 high; all shown again by the main session and fixed.
+- Three more reviewers (Sonnet, one after the other) read what the seventh had not seen: the code of the first addition to Amendment 7, the correction of that, and the gate that replaced both. F-90 to F-103, of which 10 high; all shown again by the main session. All are fixed except **F-103 (High), which is only partly fixed and waits for a decision. The audit is not signed off.**
 - The second (`809ca61`) and third addition (`a3fac56`) to Amendment 7 were each committed alone before their code (`f7cd639`). Decisions 130 to 133, deviations 54 to 57.
 - All runs that depend on the marking were made again at `f7cd639`. No figure changed.
 - Tests on that code: 3,225 Python tests; 71 web unit tests and types; build, main script 143.87 kB gzipped; 83 browser tests in two halves (65 and 18); load test passed (40 people 1.1 s, 100 logins 6.0 s, worst wait 39 ms).
